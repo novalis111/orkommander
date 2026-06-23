@@ -39,27 +39,36 @@ function cmdOpen(){
   let el=$('#commander');
   if(!el){ el=document.createElement('div'); el.id='commander'; el.className='commander'; document.body.appendChild(el); }
   el.innerHTML=`
-    <nav class="cmd-quickbar">
+    <nav class="cmd-quickbar" id="cmd-quickbar">
       <img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander">
-      <button class="qb-btn" id="act-tree" title="Ordnerbaum (T)">🌳</button>
-      <div class="qb-sep"></div>
-      <button class="qb-btn" id="act-txt2img" title="Bild erschaffen (FLUX)">🎨</button>
-      <button class="qb-btn" id="act-agy" title="agy — Premium-Bild">✨</button>
-      <button class="qb-btn" id="act-basket" title="Orko-Korb (Paket an Orko)">🧺</button>
-      <button class="qb-btn" id="act-queue" title="Render-Queue">⚙</button>
+      <button class="qb-toggle" id="qb-toggle" title="Leiste ein-/ausklappen">»</button>
+      <div class="qb-grp">
+        <div class="qb-glabel">Navigation</div>
+        <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">🌳</span><span class="qb-l">Baum</span></button>
+      </div>
+      <div class="qb-grp">
+        <div class="qb-glabel">Erschaffen</div>
+        <button class="qb-btn" id="act-txt2img" data-help="Neues Bild aus Text erzeugen (FLUX, lokal). Landet im aktiven Ordner."><span class="qb-i">🎨</span><span class="qb-l">Bild</span></button>
+        <button class="qb-btn" id="act-agy" data-help="Premium-Bild via agy (Nano Banana, Cloud). Landet im aktiven Ordner."><span class="qb-i">✨</span><span class="qb-l">agy</span></button>
+      </div>
+      <div class="qb-grp">
+        <div class="qb-glabel">System</div>
+        <button class="qb-btn" id="act-basket" data-help="Dateien als Paket an Orko schicken (Auftrag + Notiz)."><span class="qb-i">🧺</span><span class="qb-l">Korb</span></button>
+        <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">⚙</span><span class="qb-l">Queue</span></button>
+      </div>
       <div class="qb-grow"></div>
       <div class="qb-runes" id="cmd-runes">
-        <span class="rune" id="r-comfy" title="Bild-Engine">◆</span>
+        <span class="rune" id="r-comfy" title="Bild-Engine (ComfyUI/FLUX)">◆</span>
         <span class="rune" id="r-agy" title="agy">✦</span>
-        <span class="rune" id="r-prox" title="orkoprox">❋</span>
+        <span class="rune" id="r-prox" title="orkoprox-LLM">❋</span>
       </div>
     </nav>
+    <div class="qb-help" id="qb-help"></div>
     <div class="cmd-body">
       <div class="cmd-bar">
         <span class="cmd-title">orkommander</span>
         <span class="cmd-subtitle">Norton × ChatGPT · lokale Werkbank</span>
       </div>
-      <div class="cmd-favs" id="cmd-favs"></div>
       <div class="cmd-panes">
         <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
         <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
@@ -92,8 +101,23 @@ function cmdOpen(){
   $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
   $('#act-queue').onclick=()=>openQueue();
   $('#act-tree').onclick=()=>treeToggle();
+  // Quickbar ein-/ausklappen (schmal=Icons, breit=Icon+Label), persistiert
+  const qb=$('#cmd-quickbar');
+  if(localStorage.getItem('orkoQb')==='wide') qb.classList.add('wide');
+  $('#qb-toggle').onclick=()=>{ qb.classList.toggle('wide');
+    localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim');
+    $('#qb-toggle').textContent = qb.classList.contains('wide')?'«':'»'; };
+  $('#qb-toggle').textContent = qb.classList.contains('wide')?'«':'»';
+  // Hilfe-Popup: Hover auf Quickbar-Button zeigt was es macht
+  const help=$('#qb-help');
+  qb.querySelectorAll('.qb-btn[data-help]').forEach(b=>{
+    b.onmouseenter=()=>{ help.textContent=b.dataset.help; const r=b.getBoundingClientRect();
+      help.style.top=r.top+'px'; help.style.left=(r.right+8)+'px'; help.classList.add('show'); };
+    b.onmouseleave=()=>help.classList.remove('show');
+  });
   cmdApplyHash();                       // Deeplink: #root=X&path=Y öffnet linken Pane dort
-  renderFavs(); cmdRender(0); cmdRender(1); cmdHealth();
+  cmdRender(0); cmdRender(1); cmdHealth();
+  if(TREE.open) $('#act-tree').classList.add('on');
   document.addEventListener('keydown', cmdKeys);
 }
 async function cmdHealth(){
@@ -544,10 +568,17 @@ async function treeChildren(root, path){
   try{ return (await (await fetch(`${ROOT}/api/fs/tree?root=${root}&path=${encodeURIComponent(path)}`)).json()).dirs||[]; }
   catch(e){ return []; }
 }
-function renderTree(){
+// Sidebar navigiert den AKTIVEN Pane (egal ob links/rechts)
+function sideGo(root, path){ const t=tab(CMD.active); t.root=root; t.path=path||''; cmdLoad(CMD.active); }
+let ROOTS_CACHE=null;
+async function loadRoots(){ if(ROOTS_CACHE) return ROOTS_CACHE;
+  try{ ROOTS_CACHE=await (await fetch(`${ROOT}/api/fs/roots`)).json(); }catch(e){ ROOTS_CACHE=[]; }
+  return ROOTS_CACHE; }
+const ROOT_ICON={orko_data:'🏠', orko:'📦', inbox:'☁', outbox:'☁'};
+
+async function renderTree(){
   let el=$('#cmd-tree');
   if(!el){
-    // Baum + Panes in einen horizontalen Wrapper (Baum links als Sidebar)
     const panes=$('.cmd-panes');
     let wrap=$('#cmd-main');
     if(panes && !wrap){ wrap=document.createElement('div'); wrap.id='cmd-main'; wrap.className='cmd-main';
@@ -557,15 +588,47 @@ function renderTree(){
   }
   el.classList.toggle('open', TREE.open);
   if(!TREE.open){ el.innerHTML=''; return; }
-  TREE.root = tab(0).root;   // Baum folgt der Wurzel des linken Panes
-  el.innerHTML=`<div class="tree-head">🌳 ${esc(TREE.root)}</div><div class="tree-body" id="tree-body"></div>`;
+  const roots=await loadRoots(); const favList=favs();
+  const at=tab(CMD.active);
+  // SEKTION 1: Mountpoints (mit Pfad, .env-CRUD-Hinweis)
+  const mounts=roots.map(r=>{
+    const lbl=CMD.roots.find(x=>x[0]===r.key); const nm=lbl?lbl[1]:r.key;
+    const active=at.root===r.key?'on':'';
+    return `<div class="sb-row mount ${active}" data-mr="${r.key}" title="${esc(r.path)}">
+      <span class="sb-ic">${ROOT_ICON[r.key]||'📁'}</span><span class="sb-nm">${esc(nm.replace(/^\S+\s/,''))}</span>
+      <span class="sb-path">${esc(r.path)}</span></div>`;
+  }).join('');
+  // SEKTION 2: Favoriten (CRUD)
+  const favs_html=favList.length? favList.map((f,idx)=>
+    `<div class="sb-row fav-row" data-fav="${idx}" title="${esc(f.root)}/${esc(f.path)}">
+      <span class="sb-ic">★</span><span class="sb-nm">${esc(f.label)}</span>
+      <span class="sb-act"><i data-favren="${idx}" title="Umbenennen">✎</i><i data-favdel="${idx}" title="Entfernen">×</i></span>
+    </div>`).join('') : `<div class="sb-empty">— noch keine —</div>`;
+  // SEKTION 3: Baum (für aktive Wurzel)
+  TREE.root = at.root;
+  el.innerHTML=`
+    <div class="sb-sec"><div class="sb-h">📌 Mountpoints</div>${mounts}
+      <div class="sb-hint">CRUD via .env (ORKO_DATA_DIR …)</div></div>
+    <div class="sb-sec"><div class="sb-h">★ Favoriten <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>${favs_html}</div>
+    <div class="sb-sec sb-treesec"><div class="sb-h">🌳 Baum · ${esc(TREE.root)}</div><div class="tree-body" id="tree-body"></div></div>`;
+  // Mountpoint-Klick = aktiver Pane dorthin
+  el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=()=>sideGo(r.dataset.mr,''));
+  // Favoriten: navigieren + CRUD
+  el.querySelectorAll('.fav-row').forEach(r=>r.onclick=(ev)=>{
+    const idx=+r.dataset.fav;
+    if(ev.target.dataset.favdel!=null){ const f=favs(); f.splice(+ev.target.dataset.favdel,1); setFavs(f); renderTree(); return; }
+    if(ev.target.dataset.favren!=null){ const f=favs(); const nn=prompt('Favorit umbenennen:', f[idx].label); if(nn){ f[idx].label=nn; setFavs(f); renderTree(); } return; }
+    const f=favs()[idx]; sideGo(f.root, f.path);
+  });
+  $('#sb-favadd').onclick=(ev)=>{ ev.stopPropagation(); const t=tab(CMD.active); const f=favs();
+    f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f); renderTree(); };
   treeRenderLevel($('#tree-body'), '', 0);
 }
 async function treeRenderLevel(container, path, depth){
   if(!container) return;
   const dirs=await treeChildren(TREE.root, path);
   for(const d of dirs){
-    const row=document.createElement('div'); row.className='tree-row'; row.style.paddingLeft=(8+depth*16)+'px';
+    const row=document.createElement('div'); row.className='tree-row'; row.style.paddingLeft=(6+depth*14)+'px';
     const exp=TREE.expanded.has(TREE.root+':'+d.rel);
     row.innerHTML=`<span class="tree-tw">${d.has_sub?(exp?'▾':'▸'):'·'}</span><span class="tree-nm">${esc(d.name)}</span>`;
     container.appendChild(row);
@@ -576,7 +639,7 @@ async function treeRenderLevel(container, path, depth){
       if(TREE.expanded.has(key)){ TREE.expanded.delete(key); kids.innerHTML=''; row.querySelector('.tree-tw').textContent='▸'; }
       else { TREE.expanded.add(key); row.querySelector('.tree-tw').textContent='▾'; await treeRenderLevel(kids, d.rel, depth+1); }
     };
-    row.querySelector('.tree-nm').onclick=()=>{ tab(0).root=TREE.root; tab(0).path=d.rel; CMD.active=0; cmdLoad(0); };
+    row.querySelector('.tree-nm').onclick=()=>sideGo(TREE.root, d.rel);   // aktiver Pane
     if(exp) await treeRenderLevel(kids, d.rel, depth+1);
   }
 }

@@ -1315,6 +1315,18 @@ async def fs_tree(root: str = "orko_data", path: str = "") -> JSONResponse:
     return JSONResponse({"root": root, "path": path, "dirs": dirs})
 
 
+@app.get(f"{ROOT}/api/fs/roots")
+async def fs_roots() -> JSONResponse:
+    """Gemountete Wurzeln mit echtem Pfad (~ gekürzt) — für die Sidebar-Mountpoints.
+    CRUD vorerst via .env/Code (ORKO_DATA_DIR etc.), hier nur Anzeige."""
+    home = str(HOME)
+    out = []
+    for key, p in ROOTS.items():
+        disp = str(p).replace(home, "~", 1)
+        out.append({"key": key, "path": disp, "exists": p.exists()})
+    return JSONResponse(out)
+
+
 @app.get(f"{ROOT}/api/fs/raw")
 async def fs_raw(root: str, path: str, download: int = 0) -> FileResponse:
     target = _safe(root, path)
