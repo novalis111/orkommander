@@ -642,3 +642,12 @@ footer span{color:var(--gold)}
   .cmd-view[data-layout="split"] .cv-prev-pane{display:none}
   .cv-fab{flex-wrap:wrap; max-width:90vw}
 }
+
+/* ── Quickbar-Fuß: Modul-Status + Settings + Toggle ── */
+.qb-foot{margin-top:auto}
+.qb-mod .qb-i{transition:color .3s, text-shadow .3s; color:#3a4a48}
+.qb-mod.mod-up .qb-i{color:var(--cyan); text-shadow:0 0 8px var(--cyan)}
+.qb-mod.mod-down .qb-i{color:var(--ember); text-shadow:0 0 6px var(--ember)}
+.qb-settings,.qb-toggle{width:100%; opacity:.85}
+.qb-settings:hover,.qb-toggle:hover{opacity:1}
+.qb-toggle{margin-bottom:var(--space-1)}

@@ -41,7 +41,6 @@ function cmdOpen(){
   el.innerHTML=`
     <nav class="cmd-quickbar" id="cmd-quickbar">
       <img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander">
-      <button class="qb-toggle" id="qb-toggle" title="Leiste ein-/ausklappen">»</button>
       <div class="qb-grp">
         <div class="qb-glabel">Navigation</div>
         <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">🌳</span><span class="qb-l">Baum</span></button>
@@ -57,7 +56,16 @@ function cmdOpen(){
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">⚙</span><span class="qb-l">Queue</span></button>
       </div>
       <div class="qb-grow"></div>
-      <div class="qb-runes" id="cmd-runes">
+      <!-- FUSS: nützlicher Modul-Status (klickbar) + Settings + Ein-/Ausklappen -->
+      <div class="qb-grp qb-foot">
+        <div class="qb-glabel">Module</div>
+        <button class="qb-btn qb-mod" id="mod-comfy" data-help="Bild-Engine (lokales FLUX via ComfyUI). Klick: Status."><span class="qb-i">◆</span><span class="qb-l">Bild-Engine</span></button>
+        <button class="qb-btn qb-mod" id="mod-prox" data-help="LLM-Endpoint (OpenAI-kompatibel, via .env konfiguriert). Klick: Status."><span class="qb-i">❋</span><span class="qb-l">LLM</span></button>
+        <button class="qb-btn qb-mod" id="mod-agy" data-help="agy (Nano Banana, Cloud-Bild). Klick: Status."><span class="qb-i">✦</span><span class="qb-l">agy</span></button>
+      </div>
+      <button class="qb-btn qb-settings" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">⚙</span><span class="qb-l">Einstellungen</span></button>
+      <button class="qb-btn qb-toggle" id="qb-toggle" title="Leiste ein-/ausklappen"><span class="qb-i">»</span><span class="qb-l">Einklappen</span></button>
+      <div class="qb-runes" id="cmd-runes" hidden>
         <span class="rune" id="r-comfy" title="Bild-Engine (ComfyUI/FLUX)">◆</span>
         <span class="rune" id="r-agy" title="agy">✦</span>
         <span class="rune" id="r-prox" title="orkoprox-LLM">❋</span>
@@ -101,13 +109,22 @@ function cmdOpen(){
   $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
   $('#act-queue').onclick=()=>openQueue();
   $('#act-tree').onclick=()=>treeToggle();
-  // Quickbar ein-/ausklappen (schmal=Icons, breit=Icon+Label), persistiert
+  // Quickbar ein-/ausklappen (schmal=Icons, breit=Icon+Label), persistiert — Toggle UNTEN
   const qb=$('#cmd-quickbar');
   if(localStorage.getItem('orkoQb')==='wide') qb.classList.add('wide');
+  const setTgl=()=>{ $('#qb-toggle .qb-i').textContent = qb.classList.contains('wide')?'«':'»'; };
   $('#qb-toggle').onclick=()=>{ qb.classList.toggle('wide');
-    localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim');
-    $('#qb-toggle').textContent = qb.classList.contains('wide')?'«':'»'; };
-  $('#qb-toggle').textContent = qb.classList.contains('wide')?'«':'»';
+    localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim'); setTgl(); };
+  setTgl();
+  // Settings-Dialog (ungefährliche Werte)
+  $('#act-settings').onclick=()=>openSettings();
+  // Modul-Status klickbar: zeigt was angeschlossen ist
+  const modInfo={'mod-comfy':['◆ Bild-Engine','comfyui','Lokales FLUX über ComfyUI (Bilderzeugung)'],
+    'mod-prox':['❋ LLM','orkoprox','LLM-Endpoint (Text, Companion, Vision) — via .env konfiguriert'],
+    'mod-agy':['✦ agy','agy','Nano Banana (Cloud-Premium-Bild)']};
+  Object.entries(modInfo).forEach(([id,[label,key,desc]])=>{ const b=$('#'+id); if(b) b.onclick=()=>{
+    const up = key==='comfyui' ? _health.comfyui==='up' : _health[key];
+    toast(up?'🟢':'🔴', label, (up?'verbunden — ':'nicht erreichbar — ')+desc, null,null,!up); }; });
   // Hilfe-Popup: Hover auf Quickbar-Button zeigt was es macht
   const help=$('#qb-help');
   qb.querySelectorAll('.qb-btn[data-help]').forEach(b=>{
@@ -120,13 +137,14 @@ function cmdOpen(){
   if(TREE.open) $('#act-tree').classList.add('on');
   document.addEventListener('keydown', cmdKeys);
 }
+let _health={};
 async function cmdHealth(){
-  try{ const h=await (await fetch(`${ROOT}/api/health`)).json();
-    rune('r-comfy', h.comfyui==='up'); rune('r-agy', h.agy); rune('r-prox', h.orkoprox);
+  try{ _health=await (await fetch(`${ROOT}/api/health`)).json();
+    modState('mod-comfy', _health.comfyui==='up'); modState('mod-agy', _health.agy); modState('mod-prox', _health.orkoprox);
   }catch(e){}
   setTimeout(cmdHealth, 15000);
 }
-function rune(id, on){ const r=$('#'+id); if(r) r.classList.toggle('lit', !!on); }
+function modState(id, up){ const b=$('#'+id); if(b){ b.classList.toggle('mod-up', !!up); b.classList.toggle('mod-down', !up); } }
 function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'); document.removeEventListener('keydown', cmdKeys); }
 
 // Sortiert t.entries IN PLACE = einzige SSOT (Anzeige, cur, sel teilen den Index-Raum)
@@ -780,6 +798,25 @@ async function treeRenderLevel(container, path, depth){
     row.querySelector('.tree-nm').onclick=()=>sideGo(TREE.root, d.rel);   // aktiver Pane
     if(exp) await treeRenderLevel(kids, d.rel, depth+1);
   }
+}
+
+// Settings-Dialog (nur ungefährliche Werte aus Server-Allowlist, editierbar)
+async function openSettings(){
+  const scrim=$('#scrim'), body=$('#panel-body'); $('#panel').classList.remove('wide');
+  scrim.classList.add('open');
+  body.innerHTML=`<h2>⚙ Einstellungen</h2><div class="pst">Ungefährliche Werte · Secrets/Pfade nur via .env</div>
+    <div id="set-list"><div class="casting"><div class="ring"></div>lädt…</div></div>`;
+  let d; try{ d=await (await fetch(`${ROOT}/api/settings`)).json(); }
+  catch(e){ $('#set-list').innerHTML='<div class="errbox">Konnte Einstellungen nicht laden</div>'; return; }
+  $('#set-list').innerHTML = d.schema.map(s=>`
+    <div class="field"><label>${esc(s.label)}</label>
+      <select data-skey="${s.key}">${s.options.map(o=>`<option ${o===s.value?'selected':''}>${esc(o)}</option>`).join('')}</select>
+    </div>`).join('') + `<div class="pst">Änderungen werden sofort gespeichert.</div>`;
+  $('#set-list').querySelectorAll('select[data-skey]').forEach(sel=>sel.onchange=async()=>{
+    const fd=new FormData(); fd.append('key',sel.dataset.skey); fd.append('value',sel.value);
+    try{ await fetch(`${ROOT}/api/settings`,{method:'POST',body:fd}); toast('⚙','Gespeichert', sel.value, null,null,false); }
+    catch(e){ toast('⚠️','Fehler', ''+e, null,null,true); }
+  });
 }
 
 function cmdInit(){

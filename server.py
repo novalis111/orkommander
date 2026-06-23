@@ -48,7 +48,7 @@ ROOT = os.environ.get("ORKO_WEB_ROOT", "/orko").rstrip("/")
 
 # --- orkoprox (LLM-Proxy, EU-AI-Act-SSOT) ----------------------------------
 # Credentials aus orko-web/.env (gitignored). orkoprox = Nachfolger tc-llm-proxy,
-# OpenAI-kompatibel. Instanz aktuell unter llm.example.com erreichbar.
+# OpenAI-kompatibel. Endpoint via .env (LLM_BASE_URL/ORKOPROX_URL) — KEINE interne URL im Code.
 def _load_env_file(path: Path) -> None:
     if not path.is_file():
         return
@@ -1327,6 +1327,50 @@ async def fs_tree(root: str = "orko_data", path: str = "") -> JSONResponse:
                 pass
             dirs.append({"name": p.name, "rel": str(rel), "has_sub": has_sub})
     return JSONResponse({"root": root, "path": path, "dirs": dirs})
+
+
+# Settings: NUR ungefährliche Werte (Allowlist). Secrets/URLs/Pfade NIE im UI.
+SETTINGS_FILE = OUT_DIR / "settings.json"
+SETTINGS_ALLOW = {
+    "default_quality": {"label": "Standard-Qualität", "default": "Standard",
+                        "options": ["Schnell", "Standard", "Maximal (Hi-Res-Refine)"]},
+    "default_aspect": {"label": "Standard-Format", "default": "Quadrat 1:1",
+                       "options": ["Quadrat 1:1", "Quer 3:2", "Hoch 2:3", "Breit 16:9"]},
+    "default_image_engine": {"label": "Standard-Bild-Engine", "default": "lokal (flux)",
+                             "options": ["lokal (flux)", "agy (Cloud)"]},
+    "fx_mode": {"label": "Effekte (Scanlines/Glow)", "default": "minimal",
+                "options": ["voll", "minimal", "aus"]},
+}
+
+
+def _load_settings() -> dict:
+    if SETTINGS_FILE.is_file():
+        try:
+            return json.loads(SETTINGS_FILE.read_text())
+        except Exception:  # noqa: BLE001
+            pass
+    return {}
+
+
+@app.get(f"{ROOT}/api/settings")
+async def get_settings() -> JSONResponse:
+    cur = _load_settings()
+    schema = []
+    for key, meta in SETTINGS_ALLOW.items():
+        schema.append({"key": key, "label": meta["label"], "options": meta["options"],
+                       "value": cur.get(key, meta["default"])})
+    return JSONResponse({"schema": schema})
+
+
+@app.post(f"{ROOT}/api/settings")
+async def set_settings(key: str = Form(...), value: str = Form(...)) -> JSONResponse:
+    if key not in SETTINGS_ALLOW:
+        raise HTTPException(400, "Unbekannte/geschützte Einstellung")
+    if value not in SETTINGS_ALLOW[key]["options"]:
+        raise HTTPException(400, "Ungültiger Wert")
+    cur = _load_settings(); cur[key] = value
+    SETTINGS_FILE.write_text(json.dumps(cur, indent=2))
+    return JSONResponse({"ok": True})
 
 
 @app.get(f"{ROOT}/api/fs/roots")
