@@ -660,3 +660,26 @@ footer span{color:var(--gold)}
 .qb-dot.st-err{background:var(--ember); box-shadow:0 0 10px var(--ember), 0 0 18px #e0734a55; animation:dotpulse 1.3s ease-in-out infinite}
 @keyframes dotpulse{0%,100%{opacity:1} 50%{opacity:.5}}
 .qb-help{white-space:pre-line}   /* mehrzeilige Modul-Status-Hilfe */
+
+/* ── Matrix-Iconset: SVG-Glyphen einheitlich, glühen mit currentColor ── */
+.qb-i svg{display:block; width:20px; height:20px}
+.qb-btn:hover .qb-i svg{filter:drop-shadow(0 0 5px var(--cyan))}
+.qb-btn.on .qb-i svg{filter:drop-shadow(0 0 6px var(--cyan))}
+/* ── Mittiger Dock-Orb: Toggle + Status-Dot zusammen, Matrix-Energie ── */
+.qb-dock{display:flex; flex-direction:column; align-items:center; gap:var(--space-1); padding:var(--space-2) 0}
+.qb-orb{position:relative; width:46px; height:46px; border-radius:50%; cursor:pointer;
+  background:radial-gradient(circle at 50% 40%, #0f262a, #06100f); border:1px solid var(--bd);
+  display:flex; align-items:center; justify-content:center; transition:.2s}
+.qb-orb:hover{border-color:var(--cyan); box-shadow:0 0 18px #1d6e6e66}
+/* Status-Dot als leuchtender Ring um den Orb (grün/gelb/rot) */
+.qb-dot{position:absolute; inset:-1px; border-radius:50%; pointer-events:none; transition:.4s;
+  border:2px solid transparent}
+.qb-dot.st-ok{border-color:var(--cyan); box-shadow:0 0 12px var(--cyan), inset 0 0 6px #5fe3d844}
+.qb-dot.st-warn{border-color:#e8c14a; box-shadow:0 0 12px #e8c14a, inset 0 0 6px #e8c14a44}
+.qb-dot.st-err{border-color:var(--ember); box-shadow:0 0 12px var(--ember); animation:dotpulse 1.3s ease-in-out infinite}
+@keyframes dotpulse{0%,100%{opacity:1} 50%{opacity:.45}}
+.qb-chev{color:var(--cyan); display:flex; transition:transform .25s}
+.qb-chev svg{width:18px; height:18px}
+.qb-chev.flip{transform:rotate(180deg)}
+.qb-dock-l{font-size:9px; letter-spacing:.06em; color:var(--ash); text-transform:uppercase; display:none}
+.cmd-quickbar.wide .qb-dock-l{display:block}

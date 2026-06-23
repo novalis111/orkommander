@@ -28,6 +28,17 @@ function cmdUpdateHash(){
   if(location.hash.replace(/^#/,'')!==h) history.replaceState(null,'',`#${h}`);
 }
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
+// Matrix/Tron-Iconset: monochrome Inline-SVG, einheitliche Strichstärke, currentColor (glüht mit)
+const _svg=(p)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ICO={
+  tree: _svg('<path d="M3 5h6M3 12h10M3 19h6"/><circle cx="18" cy="5" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="18" cy="19" r="2"/>'),
+  image: _svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="M21 16l-5-5L5 20"/>'),
+  spark: _svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/>'),
+  basket: _svg('<path d="M5 9h14l-1.5 10.5a2 2 0 0 1-2 1.5h-7a2 2 0 0 1-2-1.5L5 9z"/><path d="M9 9V5a3 3 0 0 1 6 0v4"/>'),
+  queue: _svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
+  gear: _svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
+  chevR: _svg('<path d="M9 6l6 6-6 6"/>'),
+};
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
 function cmdSort(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
@@ -43,25 +54,27 @@ function cmdOpen(){
       <img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander">
       <div class="qb-grp">
         <div class="qb-glabel">Navigation</div>
-        <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">🌳</span><span class="qb-l">Baum</span></button>
+        <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">${ICO.tree}</span><span class="qb-l">Baum</span></button>
       </div>
       <div class="qb-grp">
         <div class="qb-glabel">Erschaffen</div>
-        <button class="qb-btn" id="act-txt2img" data-help="Neues Bild aus Text erzeugen (FLUX, lokal). Landet im aktiven Ordner."><span class="qb-i">🎨</span><span class="qb-l">Bild</span></button>
-        <button class="qb-btn" id="act-agy" data-help="Premium-Bild via agy (Nano Banana, Cloud). Landet im aktiven Ordner."><span class="qb-i">✨</span><span class="qb-l">agy</span></button>
+        <button class="qb-btn" id="act-txt2img" data-help="Neues Bild aus Text erzeugen (FLUX, lokal). Landet im aktiven Ordner."><span class="qb-i">${ICO.image}</span><span class="qb-l">Bild</span></button>
+        <button class="qb-btn" id="act-agy" data-help="Premium-Bild via agy (Nano Banana, Cloud). Landet im aktiven Ordner."><span class="qb-i">${ICO.spark}</span><span class="qb-l">agy</span></button>
       </div>
       <div class="qb-grp">
         <div class="qb-glabel">System</div>
-        <button class="qb-btn" id="act-basket" data-help="Dateien als Paket an Orko schicken (Auftrag + Notiz)."><span class="qb-i">🧺</span><span class="qb-l">Korb</span></button>
-        <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">⚙</span><span class="qb-l">Queue</span></button>
+        <button class="qb-btn" id="act-basket" data-help="Dateien als Paket an Orko schicken (Auftrag + Notiz)."><span class="qb-i">${ICO.basket}</span><span class="qb-l">Korb</span></button>
+        <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">${ICO.queue}</span><span class="qb-l">Queue</span></button>
       </div>
       <div class="qb-grow"></div>
-      <!-- FUSS: EIN gebündelter Modul-Status (Matrix-Glow) + Settings + Ein-/Ausklappen -->
-      <div class="qb-grp qb-foot">
-        <button class="qb-btn qb-status" id="qb-status" data-help="Module-Status"><span class="qb-dot" id="qb-dot"></span><span class="qb-l" id="qb-status-l">Module</span></button>
+      <!-- FUSS: Status-Dot + Toggle MITTIG zusammen, dann Settings — alles Matrix-Glyphen -->
+      <div class="qb-dock">
+        <button class="qb-orb" id="qb-toggle" title="Leiste ein-/ausklappen" data-help="Leiste ein-/ausklappen">
+          <span class="qb-dot" id="qb-dot"></span><span class="qb-chev" id="qb-chev">${ICO.chevR}</span>
+        </button>
+        <span class="qb-dock-l" id="qb-status-l">Module</span>
       </div>
-      <button class="qb-btn qb-settings" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">⬡</span><span class="qb-l">Einstellungen</span></button>
-      <button class="qb-btn qb-toggle" id="qb-toggle" title="Leiste ein-/ausklappen"><span class="qb-i">»</span><span class="qb-l">Einklappen</span></button>
+      <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
     </nav>
     <div class="qb-help" id="qb-help"></div>
     <div class="cmd-body">
@@ -103,18 +116,20 @@ function cmdOpen(){
   // Quickbar ein-/ausklappen (schmal=Icons, breit=Icon+Label), persistiert — Toggle UNTEN
   const qb=$('#cmd-quickbar');
   if(localStorage.getItem('orkoQb')==='wide') qb.classList.add('wide');
-  const setTgl=()=>{ $('#qb-toggle .qb-i').textContent = qb.classList.contains('wide')?'«':'»'; };
+  const setTgl=()=>{ $('#qb-chev').classList.toggle('flip', qb.classList.contains('wide')); };
   $('#qb-toggle').onclick=()=>{ qb.classList.toggle('wide');
     localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim'); setTgl(); };
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
   $('#act-settings').onclick=()=>openSettings();
-  // Gebündelter Status-Klick → Detail-Toast aller Module
-  $('#qb-status').onclick=()=>{
+  // Orb = Toggle (Klick, oben verdrahtet); Rechtsklick/Status-Label → Modul-Detail-Toast
+  const showMods=()=>{
     const mods=[['Bild-Engine',_health.comfyui==='up'],['LLM',!!_health.orkoprox],['agy',!!_health.agy]];
     const down=mods.filter(m=>!m[1]).length;
     toast(down===0?'🟢':down===1?'🟡':'🔴','Module', mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]}`).join('  ·  '), null,null,down>0);
   };
+  const orb=$('#qb-orb'); if(orb) orb.oncontextmenu=(ev)=>{ ev.preventDefault(); showMods(); };
+  const sl=$('#qb-status-l'); if(sl) sl.onclick=showMods;
   // Hilfe-Popup: Hover auf Quickbar-Button zeigt was es macht
   const help=$('#qb-help');
   qb.querySelectorAll('.qb-btn[data-help]').forEach(b=>{
@@ -136,7 +151,7 @@ async function cmdHealth(){
     ['agy', !!_health.agy, 'Cloud-Premium-Bild'],
   ];
   const down=mods.filter(m=>!m[1]).length;
-  const dot=$('#qb-dot'), lbl=$('#qb-status-l'), btn=$('#qb-status');
+  const dot=$('#qb-dot'), lbl=$('#qb-status-l'), btn=$('#qb-orb');
   if(dot){ dot.className='qb-dot '+(down===0?'st-ok':down===1?'st-warn':'st-err'); }
   if(lbl){ lbl.textContent = down===0?'Alle Module':down+' Modul'+(down>1?'e':'')+' offline'; }
   if(btn){ btn.dataset.help = mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]} — ${m[2]}`).join('\n'); }
