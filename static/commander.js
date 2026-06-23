@@ -138,6 +138,12 @@ function cmdRender(i){
     <div class="cmd-head">
       <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
       <span class="cmd-path" title="/${esc(t.path)}">/${esc(t.path)}</span>
+      <span class="cmd-quick">
+        <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">📝</button>
+        <button class="qa" data-qa="mkdir" title="Neuer Ordner">📁＋</button>
+        ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">📋</button>`:''}
+        <button class="qa" data-qa="reload" title="Neu laden">↻</button>
+      </span>
     </div>
     <div class="cmd-cols">
       <span class="ccol" data-sort="name">Name${arrow('name')}</span>
@@ -149,6 +155,20 @@ function cmdRender(i){
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc'); cmdRender(0); cmdRender(1);
   });
+  // Quick-Action-Buttons (Norton-Stil über dem Ordner)
+  box.querySelectorAll('.qa[data-qa]').forEach(b=>b.onclick=(ev)=>{
+    ev.stopPropagation(); CMD.active=i; const qa=b.dataset.qa;
+    if(qa==='newmd') cmdNewFile(i);
+    else if(qa==='mkdir') cmdMkdir(i);
+    else if(qa==='paste') cmdPaste(i);
+    else if(qa==='reload') cmdLoad(i);
+  });
+  // Rechtsklick in den LEERRAUM der Liste = Ordner-Aktionen (neue Datei/Ordner/Einfügen)
+  const listEl=box.querySelector('.cmd-list');
+  if(listEl) listEl.oncontextmenu=(ev)=>{
+    if(ev.target.closest('.cmd-row')) return;   // Datei-Rechtsklick hat Vorrang
+    ev.preventDefault(); CMD.active=i; cmdEmptyMenu(ev, i);
+  };
   box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
   // Tab-Events
   box.querySelectorAll('.cmd-tab').forEach(tb=>{
@@ -289,6 +309,25 @@ async function cmdMkdir(i){
   const t=tab(i); const fd=new FormData();
   fd.append('root',t.root); fd.append('path',(t.path?t.path+'/':'')+n);
   await fetch(`${ROOT}/api/fs/mkdir`,{method:'POST',body:fd}); cmdLoad(i);
+}
+async function cmdNewFile(i){
+  const n=prompt('Name der neuen Datei (Standard .md):'); if(!n) return;
+  const t=tab(i); const fd=new FormData();
+  fd.append('root',t.root); fd.append('dir',t.path); fd.append('name',n);
+  const r=await fetch(`${ROOT}/api/fs/newfile`,{method:'POST',body:fd});
+  const res=await r.json(); cmdLoad(i);
+  toast('📝','Datei erstellt', res.name||n, null,null,false);
+}
+// Rechtsklick im Leerraum: Ordner-Aktionen
+function cmdEmptyMenu(ev, i){
+  const items=[
+    ['📝 Neue Markdown-Datei', ()=>cmdNewFile(i)],
+    ['📁 Neuer Ordner', ()=>cmdMkdir(i)],
+  ];
+  if(CMD.clip) items.push([`📋 Einfügen (${CMD.clip.items.length})`, ()=>cmdPaste(i)]);
+  items.push(['—', null]);
+  items.push(['↻ Neu laden', ()=>cmdLoad(i)]);
+  showMenu(ev.clientX, ev.clientY, items);
 }
 
 // ---- Tastatur ----

@@ -1372,6 +1372,27 @@ async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse
     return JSONResponse({"ok": True})
 
 
+@app.post(f"{ROOT}/api/fs/newfile")
+async def fs_newfile(root: str = Form(...), dir: str = Form(""),
+                     name: str = Form(...), content: str = Form("")) -> JSONResponse:
+    """Neue (leere) Datei im Ordner anlegen. Kollisions-Schutz (Suffix -2)."""
+    safe_name = Path(name).name                 # keine Pfad-Tricks
+    if not safe_name:
+        raise HTTPException(400, "Kein Dateiname")
+    base = _safe(root, dir)
+    base.mkdir(parents=True, exist_ok=True)
+    dst = base / safe_name
+    stem, suf = (dst.stem, dst.suffix or ".md")
+    if not dst.suffix:
+        dst = base / f"{safe_name}.md"          # Default-Endung .md
+    n = 2
+    while dst.exists():
+        dst = base / f"{stem}-{n}{suf}"; n += 1
+    dst.write_text(content, encoding="utf-8")
+    return JSONResponse({"ok": True, "name": dst.name,
+                         "rel": str(dst.relative_to(ROOTS[root].resolve()))})
+
+
 @app.get(f"{ROOT}/api/context/resolve")
 async def context_resolve(root: str = "orko", path: str = "") -> JSONResponse:
     """Wirksamer Ordner-Kontext (Transparenz-Pane): layers ohne body, defaults, mode.

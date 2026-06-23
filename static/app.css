@@ -439,3 +439,10 @@ footer span{color:var(--gold)}
 .ccol:hover{background:#1d6e6e22; color:var(--gold-bright)}
 .cmd-row .cdt{color:var(--ash); font-size:11px; width:120px; text-align:right; flex-shrink:0; white-space:nowrap}
 .cmd-row .csz{color:var(--ash); font-size:11px; width:72px; text-align:right; flex-shrink:0}
+
+/* Quick-Action-Buttons über dem Ordner (Norton-Stil) */
+.cmd-quick{display:inline-flex; gap:4px; margin-left:auto; flex-shrink:0}
+.qa{min-width:38px; min-height:38px; padding:6px 10px; background:#0f262a; border:1px solid #1d6e6e44;
+  border-radius:8px; color:var(--cyan); font-size:15px; cursor:pointer; transition:.15s;
+  display:inline-flex; align-items:center; justify-content:center}
+.qa:hover{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 10px #1d6e6e44}
