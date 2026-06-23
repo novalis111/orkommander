@@ -28,16 +28,24 @@ function cmdUpdateHash(){
   if(location.hash.replace(/^#/,'')!==h) history.replaceState(null,'',`#${h}`);
 }
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
-// Matrix/Tron-Iconset: monochrome Inline-SVG, einheitliche Strichstärke, currentColor (glüht mit)
-const _svg=(p)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+// Matrix/Tron-Iconset: schlank + kantig (dünne Linie, eckige Joins), currentColor (glüht mit)
+const _svg=(p)=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">${p}</svg>`;
 const ICO={
-  tree: _svg('<path d="M3 5h6M3 12h10M3 19h6"/><circle cx="18" cy="5" r="2"/><circle cx="20" cy="12" r="2"/><circle cx="18" cy="19" r="2"/>'),
-  image: _svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="M21 16l-5-5L5 20"/>'),
-  spark: _svg('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/>'),
-  basket: _svg('<path d="M5 9h14l-1.5 10.5a2 2 0 0 1-2 1.5h-7a2 2 0 0 1-2-1.5L5 9z"/><path d="M9 9V5a3 3 0 0 1 6 0v4"/>'),
-  queue: _svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'),
-  gear: _svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
-  chevR: _svg('<path d="M9 6l6 6-6 6"/>'),
+  // Baum: eckige Verzweigung mit kleinen Quadrat-Knoten (kantig)
+  tree: _svg('<path d="M4 4v16M4 8h6M4 16h6"/><rect x="10" y="5.5" width="5" height="5"/><rect x="10" y="13.5" width="5" height="5"/>'),
+  // Bild: Rahmen + Berg-Linie, scharfe Ecken
+  image: _svg('<rect x="3.5" y="5" width="17" height="14"/><path d="M3.5 16l4.5-4.5 3.5 3.5 4-4 5 5"/><path d="M8.5 9.5h.01"/>'),
+  // agy/spark: kantiger 4-Strahl-Stern (Diamond-Funkel)
+  spark: _svg('<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'),
+  // Korb: eckige Box mit Henkel-Winkel
+  basket: _svg('<path d="M4 8h16l-1.5 11h-13z"/><path d="M8.5 8l1-4h5l1 4"/>'),
+  // Queue: eckige Uhr (oktagon-artig) mit Zeiger
+  queue: _svg('<path d="M12 3.5l6 2.5 2.5 6-2.5 6-6 2.5-6-2.5L3.5 12 6 6z"/><path d="M12 8v4l3 2"/>'),
+  // Settings: SCHIEBEREGLER (sliders) — klar 'Einstellungen', keine Sonne
+  gear: _svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><rect x="13" y="4.5" width="3.5" height="5"/><rect x="5" y="14.5" width="3.5" height="5"/>'),
+  chevR: _svg('<path d="M9 5l7 7-7 7"/>'),
+  // separater Status-Diamant (kantig, kein runder Punkt)
+  diamond: '<svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 2l10 10-10 10L2 12z" fill="currentColor"/></svg>',
 };
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
@@ -67,12 +75,15 @@ function cmdOpen(){
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">${ICO.queue}</span><span class="qb-l">Queue</span></button>
       </div>
       <div class="qb-grow"></div>
-      <!-- FUSS: Status-Dot + Toggle MITTIG zusammen, dann Settings — alles Matrix-Glyphen -->
+      <!-- FUSS: Status-Diamant (separat) + dünne Verbindungslinie + Toggle, dann Settings -->
       <div class="qb-dock">
-        <button class="qb-orb" id="qb-toggle" title="Leiste ein-/ausklappen" data-help="Leiste ein-/ausklappen">
-          <span class="qb-dot" id="qb-dot"></span><span class="qb-chev" id="qb-chev">${ICO.chevR}</span>
+        <button class="qb-status" id="qb-status" data-help="Module-Status" title="Module">
+          <span class="qb-dia" id="qb-dot">${ICO.diamond}</span><span class="qb-dock-l" id="qb-status-l">Module</span>
         </button>
-        <span class="qb-dock-l" id="qb-status-l">Module</span>
+        <span class="qb-link"></span>
+        <button class="qb-orb" id="qb-toggle" title="Leiste ein-/ausklappen" data-help="Leiste ein-/ausklappen">
+          <span class="qb-chev" id="qb-chev">${ICO.chevR}</span>
+        </button>
       </div>
       <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
     </nav>
@@ -128,8 +139,7 @@ function cmdOpen(){
     const down=mods.filter(m=>!m[1]).length;
     toast(down===0?'🟢':down===1?'🟡':'🔴','Module', mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]}`).join('  ·  '), null,null,down>0);
   };
-  const orb=$('#qb-orb'); if(orb) orb.oncontextmenu=(ev)=>{ ev.preventDefault(); showMods(); };
-  const sl=$('#qb-status-l'); if(sl) sl.onclick=showMods;
+  const st=$('#qb-status'); if(st) st.onclick=showMods;   // separater Status-Button
   // Hilfe-Popup: Hover auf Quickbar-Button zeigt was es macht
   const help=$('#qb-help');
   qb.querySelectorAll('.qb-btn[data-help]').forEach(b=>{
@@ -151,9 +161,9 @@ async function cmdHealth(){
     ['agy', !!_health.agy, 'Cloud-Premium-Bild'],
   ];
   const down=mods.filter(m=>!m[1]).length;
-  const dot=$('#qb-dot'), lbl=$('#qb-status-l'), btn=$('#qb-orb');
-  if(dot){ dot.className='qb-dot '+(down===0?'st-ok':down===1?'st-warn':'st-err'); }
-  if(lbl){ lbl.textContent = down===0?'Alle Module':down+' Modul'+(down>1?'e':'')+' offline'; }
+  const dot=$('#qb-dot'), lbl=$('#qb-status-l'), btn=$('#qb-status');
+  if(dot){ dot.className='qb-dia '+(down===0?'st-ok':down===1?'st-warn':'st-err'); }
+  if(lbl){ lbl.textContent = down===0?'Alle Module':down+' offline'; }
   if(btn){ btn.dataset.help = mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]} — ${m[2]}`).join('\n'); }
   setTimeout(cmdHealth, 15000);
 }

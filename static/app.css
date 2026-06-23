@@ -683,3 +683,22 @@ footer span{color:var(--gold)}
 .qb-chev.flip{transform:rotate(180deg)}
 .qb-dock-l{font-size:9px; letter-spacing:.06em; color:var(--ash); text-transform:uppercase; display:none}
 .cmd-quickbar.wide .qb-dock-l{display:block}
+
+/* ── Fuß NEU: Status-Diamant (separat) + Verbindungslinie + Toggle-Orb ── */
+.qb-dock{display:flex; flex-direction:column; align-items:center; gap:0; padding:var(--space-2) 0}
+.qb-status{display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none;
+  cursor:pointer; padding:var(--space-1); color:var(--ash)}
+.qb-dia{display:flex; align-items:center; justify-content:center; transition:.4s; color:#3a4a48}
+.qb-dia.st-ok{color:var(--cyan); filter:drop-shadow(0 0 6px var(--cyan))}
+.qb-dia.st-warn{color:#e8c14a; filter:drop-shadow(0 0 6px #e8c14a)}
+.qb-dia.st-err{color:var(--ember); filter:drop-shadow(0 0 6px var(--ember)); animation:diapulse 1.3s ease-in-out infinite}
+@keyframes diapulse{0%,100%{opacity:1} 50%{opacity:.4}}
+.qb-dock-l{font-size:8.5px; letter-spacing:.06em; color:var(--ash); text-transform:uppercase; display:none}
+.cmd-quickbar.wide .qb-dock-l{display:block}
+/* feine Verbindungslinie zwischen Status und Toggle (visuell verbunden, aber getrennt) */
+.qb-link{width:1px; height:10px; background:linear-gradient(var(--bd),transparent)}
+.qb-orb{position:relative; width:38px; height:38px; border-radius:var(--radius-md); cursor:pointer;
+  background:var(--surface-2); border:1px solid var(--bd); display:flex; align-items:center; justify-content:center; transition:.2s}
+.qb-orb:hover{border-color:var(--cyan); box-shadow:0 0 14px #1d6e6e55; color:var(--cyan)}
+.qb-chev{color:var(--cyan); display:flex; transition:transform .25s}
+.qb-chev.flip{transform:rotate(180deg)}
