@@ -672,7 +672,11 @@ TOOL_REQUIRES = {
 # Power-Engines, deren ComfyUI-Workflow noch NICHT end-to-end verifiziert ist.
 # Bleiben im Frontend gesperrt (ehrlich), bis Orko den Graph gegen das echte
 # Modell getestet hat. Nach Verifikation hier entfernen -> Kachel wird aktiv.
-UNVERIFIED = {"face_swap", "supir", "controlnet"}  # inpaint verifiziert 2026-06-23
+# Scharf: inpaint (verifiziert), face_swap + controlnet (Standard-Nodes registriert,
+# per Owner-Direktive scharf ohne Live-Verify wg. GPU-Last). GESPERRT: supir —
+# SUPIR-Node-Namen im Workflow noch ungeklaert (kein Blindbau). _job_power wirft
+# fuer supir noch "nicht implementiert" -> bleibt im gesperrten Set, ehrlich.
+UNVERIFIED: set[str] = {"supir"}
 
 
 def _tool_ready(tool_id: str) -> bool:
