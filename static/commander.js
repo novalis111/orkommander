@@ -220,15 +220,22 @@ function cmdRender(i){
   // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
   const s = cmdSort();
   const arrow=(col)=> s.by===col ? (s.dir==='desc'?' ▼':' ▲') : '';
+  const fq=(t.filter||'').toLowerCase();   // Quick-Filter (non-destruktiv: data-idx bleibt 1:1)
   const rows = t.entries.map((e,idx)=>{
+    const hide = fq && !e.up && !(e.name||'').toLowerCase().includes(fq) ? ' style="display:none"' : '';
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
-    if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
+    if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
-    return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
+    return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
+  // Statuszeile: N markiert · Summe MB (Asana-Feedback)
+  const selArr=[...t.sel].filter(ix=>t.entries[ix]&&!t.entries[ix].dir);
+  const selBytes=selArr.reduce((a,ix)=>a+(t.entries[ix].size||0),0);
+  const nFiles=t.entries.filter(e=>!e.up).length;
+  const statusTxt = t.sel.size ? `${t.sel.size} markiert · ${fmtSize(selBytes)}` : `${nFiles} Einträge`;
   box.className='cmd-panewrap'+(i===CMD.active?' active':'');
   box.innerHTML=`
     <div class="cmd-tabs">${tabbar}</div>
@@ -243,12 +250,14 @@ function cmdRender(i){
         <button class="qa" data-qa="reload" title="Neu laden">↻</button>
       </span>
     </div>
+    ${t.filter!=null?`<div class="cmd-filter"><span class="cf-i">⌕</span><input class="cf-in" value="${esc(t.filter)}" placeholder="Filtern… (Esc schließt)"><span class="cf-x" title="Filter schließen">×</span></div>`:''}
     <div class="cmd-cols">
       <span class="ccol" data-sort="name">Name${arrow('name')}</span>
       <span class="ccol r" data-sort="mtime">Geändert${arrow('mtime')}</span>
       <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
     </div>
-    <div class="cmd-list">${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
+    <div class="cmd-list">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
+    <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
@@ -657,36 +666,108 @@ function cmdEmptyMenu(ev, i){
 }
 
 // ---- Tastatur ----
+let _taBuf='', _taT=0;   // Type-ahead-Puffer (Asana/Finder: tippen springt zur Datei)
 function cmdKeys(ev){
   if(!$('#commander') || !$('#commander').classList.contains('open')) return;
+  if($('#cmd-help')){ if(ev.key==='Escape'||ev.key==='?'){ $('#cmd-help').remove(); } return; }  // Hilfe offen
   if($('#scrim').classList.contains('open')) return;
   if($('#cmd-view')) return;        // Viewer/Editor offen -> Commander-Tasten aus
   // Fokus-Guard: in Eingabefeldern (input/textarea/CodeMirror/contenteditable) NICHT abfangen
   const a=document.activeElement;
   if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
-  const k=ev.key;
+  const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
   if(k==='Escape'){ cmdClose(); return; }
+  if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
+  if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
+  if(mod && (k==='a'||k==='A')){ ev.preventDefault();
+    t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
+  if(mod && (k==='f'||k==='F')){ ev.preventDefault(); cmdFilterOpen(i); return; }
   if((k==='Backspace'||k==='ArrowLeft') && t.path){ ev.preventDefault(); cmdGo(i, t.parent||''); return; }
-  if((ev.ctrlKey||ev.metaKey) && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
-  if((ev.ctrlKey||ev.metaKey) && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
-  if((ev.ctrlKey||ev.metaKey) && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
+  if(mod && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
+  if(mod && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
+  if(mod && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
   if(k==='Enter' && e){ ev.preventDefault(); cmdOpenEntry(i, e); return; }
   if(k===' ' && e && !e.up){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
     t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); return; }
-  if((k==='ArrowDown'||k==='ArrowUp') && t.entries.length){ ev.preventDefault();
-    t.cur = t.cur==null?0 : Math.max(0, Math.min(t.entries.length-1, t.cur+(k==='ArrowDown'?1:-1)));
-    const ce=t.entries[t.cur];
-    if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel = (ce&&ce.up)?new Set():new Set([t.cur]);
-    cmdRender(i); return; }
-  if((k==='t'||k==='T') && !ev.ctrlKey && !ev.metaKey){ ev.preventDefault(); treeToggle(); return; }
-  if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); }
-  else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); }
-  else if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
-  else if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); }
-  else if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); }
-  else if((k==='F8'||k==='Delete')){ ev.preventDefault(); cmdDeleteSel(i); }
+  // Cursor-Bewegung: Pfeile / Home / End / PageUp/Down
+  const moveTo=(idx)=>{ t.cur=Math.max(0,Math.min(t.entries.length-1,idx)); const ce=t.entries[t.cur];
+    if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel=(ce&&ce.up)?new Set():new Set([t.cur]);
+    cmdRender(i); cmdScrollToCur(i); };
+  if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-1:t.cur)+1); return; }
+  if(k==='ArrowUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?1:t.cur)-1); return; }
+  if(k==='Home' && t.entries.length){ ev.preventDefault(); moveTo(t.entries.findIndex(x=>!x.up)); return; }
+  if(k==='End' && t.entries.length){ ev.preventDefault(); moveTo(t.entries.length-1); return; }
+  if(k==='PageDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)+12); return; }
+  if(k==='PageUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)-12); return; }
+  if((k==='t'||k==='T') && !mod){ ev.preventDefault(); treeToggle(); return; }
+  if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); return; }
+  if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); return; }
+  if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); return; }
+  if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); return; }
+  if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); return; }
+  if(k==='F8'||k==='Delete'){ ev.preventDefault(); cmdDeleteSel(i); return; }
+  // Type-ahead: druckbares Zeichen ohne Modifier → zur passenden Datei springen
+  if(k.length===1 && !mod && !ev.altKey){
+    const now=Date.now?0:0;  // Date.now im Sandbox tabu, aber im Browser ok
+    if(performance.now()-_taT>900) _taBuf='';
+    _taT=performance.now(); _taBuf+=k.toLowerCase();
+    const idx=t.entries.findIndex(x=>!x.up && (x.name||'').toLowerCase().startsWith(_taBuf));
+    if(idx>=0){ t.cur=idx; t.sel=new Set([idx]); cmdRender(i); cmdScrollToCur(i); }
+  }
+}
+function cmdScrollToCur(i){ const box=$('#pane-'+CMD.panes[i].id); if(!box) return;
+  const r=box.querySelector(`.cmd-row[data-idx="${tab(i).cur}"]`); if(r) r.scrollIntoView({block:'nearest'}); }
+
+// F2: Inline-Rename direkt in der Zeile (Asana-Style statt prompt)
+function cmdRenameInline(i, idx){
+  const t=tab(i), e=t.entries[idx]; if(!e || e.up) return;
+  const box=$('#pane-'+CMD.panes[i].id); const row=box && box.querySelector(`.cmd-row[data-idx="${idx}"]`);
+  const nameEl=row && row.querySelector('.cn'); if(!nameEl) return;
+  const old=e.name;
+  nameEl.innerHTML=`<input class="cn-edit" value="${esc(old)}">`;
+  const inp=nameEl.querySelector('.cn-edit'); inp.focus();
+  const dot=old.lastIndexOf('.'); inp.setSelectionRange(0, dot>0?dot:old.length);  // Name ohne Endung markiert
+  const commit=async()=>{ const nv=inp.value.trim();
+    if(!nv || nv===old){ cmdRender(i); return; }
+    try{ await _fsPost('rename', {root:t.root, path:e.rel, newname:nv}); await cmdLoad(i); toast('✏️','Umbenannt', nv, null,null,false); }
+    catch(err){ toast('⚠️','Fehler', ''+err, null,null,true); cmdRender(i); } };
+  inp.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='Enter'){ ev.preventDefault(); commit(); }
+    else if(ev.key==='Escape'){ ev.preventDefault(); cmdRender(i); } };
+  inp.onblur=commit;
+}
+
+// ? : Tastatur-Hilfe-Overlay
+function cmdHelpOverlay(){
+  if($('#cmd-help')) { $('#cmd-help').remove(); return; }
+  const rows=[
+    ['↑ ↓','Cursor bewegen'],['Pos1 / Ende','erste / letzte Datei'],['Bild ↑/↓','seitenweise'],
+    ['Enter','öffnen / betreten'],['Rücktaste / ←','Ebene hoch'],['Tab','Pane wechseln'],
+    ['Leertaste','markieren + weiter'],['⇧ + ↑↓','Auswahl erweitern'],['Strg+A','alles markieren'],
+    ['Tippen','Schnellsprung zur Datei'],['Strg+F  /','filtern'],['F2','umbenennen (inline)'],
+    ['Strg+C / X / V','kopieren / ausschneiden / einfügen'],['F3','ansehen'],['F4','bearbeiten'],
+    ['F5 / F6','kopieren / verschieben in anderen Pane'],['F7','neuer Ordner'],['F8 / Entf','löschen'],
+    ['T','Baum ein/aus'],['?','diese Hilfe'],['Esc','schließen'],
+  ];
+  const el=document.createElement('div'); el.id='cmd-help'; el.className='cmd-help-ov';
+  el.innerHTML=`<div class="ch-box"><div class="ch-h">⌨ Tastatur — orkommander</div>
+    <div class="ch-grid">${rows.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('')}</div>
+    <div class="ch-f">Esc oder ? schließt</div></div>`;
+  el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.ch-f')) el.remove(); };
+  document.body.appendChild(el);
+}
+
+// Strg+F / / : Quick-Filter öffnen (non-destruktiv)
+function cmdFilterOpen(i){
+  const t=tab(i); if(t.filter==null) t.filter=''; cmdRender(i);
+  const box=$('#pane-'+CMD.panes[i].id); const inp=box && box.querySelector('.cf-in');
+  if(inp){ inp.focus(); inp.oninput=()=>{ t.filter=inp.value; const ae=document.activeElement; cmdRender(i);
+      const ni=$('#pane-'+CMD.panes[i].id).querySelector('.cf-in'); if(ni){ ni.focus(); ni.setSelectionRange(inp.value.length,inp.value.length);} };
+    inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Escape'){ t.filter=null; cmdRender(i); } };
+    box.querySelector('.cf-x').onclick=()=>{ t.filter=null; cmdRender(i); };
+  }
 }
 
 // ---- Agent-Edit: Datei im Ordner-Kontext bearbeiten, Diff vor Schreiben ----

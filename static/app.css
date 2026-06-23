@@ -721,3 +721,29 @@ footer span{color:var(--gold)}
 .qb-orb:hover{border-color:var(--cyan); box-shadow:0 0 14px #1d6e6e55; color:var(--cyan)}
 .qb-chev{color:var(--cyan); display:flex; transition:transform .25s}
 .qb-chev.flip{transform:rotate(180deg)}
+
+/* ── Keyboard-Welle: Statuszeile, Quick-Filter, Hilfe-Overlay, Inline-Rename ── */
+.cmd-status{display:flex; justify-content:space-between; padding:4px var(--space-3); font-size:11px;
+  font-family:'JetBrains Mono',monospace; color:var(--ash); border-top:1px solid var(--bd); background:var(--surface-1)}
+.cmd-status .cs-r{opacity:.6}
+.cmd-panewrap.active .cmd-status{color:var(--cyan)}
+.cmd-filter{display:flex; align-items:center; gap:var(--space-2); padding:4px var(--space-3);
+  border-bottom:1px solid var(--bd); background:#0a1a1d}
+.cmd-filter .cf-i{color:var(--cyan)}
+.cf-in{flex:1; background:transparent; border:none; color:var(--parch); font-family:'JetBrains Mono',monospace;
+  font-size:13px; outline:none}
+.cf-x{cursor:pointer; color:var(--ash); padding:0 6px} .cf-x:hover{color:var(--ember)}
+.cn-edit{background:#06100f; border:1px solid var(--cyan); color:var(--parch); font:inherit;
+  padding:1px 5px; border-radius:3px; outline:none; box-shadow:0 0 8px #5fe3d855; width:min(100%,320px)}
+/* Tastatur-Hilfe-Overlay */
+.cmd-help-ov{position:fixed; inset:0; z-index:120; background:#040a0bcc; backdrop-filter:blur(3px);
+  display:flex; align-items:center; justify-content:center; animation:fadein .15s}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.ch-box{background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid var(--bd-active);
+  border-radius:var(--radius-lg); padding:var(--space-4) var(--space-5); max-width:540px; box-shadow:0 0 40px #1d6e6e44}
+.ch-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:18px; margin-bottom:var(--space-3); letter-spacing:.05em}
+.ch-grid{display:grid; grid-template-columns:auto 1fr; gap:7px var(--space-3); align-items:center}
+.ch-grid kbd{justify-self:start; background:#0a1a1d; border:1px solid var(--bd-active); border-radius:4px;
+  padding:2px 8px; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--cyan); white-space:nowrap}
+.ch-grid span{font-size:13px; color:var(--parch)}
+.ch-f{margin-top:var(--space-3); text-align:center; font-size:11px; color:var(--ash); cursor:pointer}
