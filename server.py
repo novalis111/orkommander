@@ -576,10 +576,25 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
     if engine == "inpaint":
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": FILL_UNET}}
         wf["20"] = {"class_type": "LoadImage", "inputs": {"image": img}}
-        # ganzes Bild als Fill-Kontext (kein Pinsel-Mask-Editor -> spaeter)
-        wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["12", 0]}}
-        wf["16"] = _ksampler("10", "14", "13", "21", seed,
-                             steps=28, denoise=float(params.get("strength", 0.85) or 0.85))
+        mask_name = params.get("_mask_server")
+        if mask_name:
+            # ECHTES maskiertes Inpainting: nur der gemalte Bereich wird neu gerendert.
+            # Maske als 2. Bild laden, Alpha/Luminanz -> Maske.
+            wf["22"] = {"class_type": "LoadImage", "inputs": {"image": mask_name}}
+            wf["23"] = {"class_type": "ImageToMask", "inputs": {"image": ["22", 0], "channel": "red"}}
+            wf["24"] = {"class_type": "InpaintModelConditioning",
+                        "inputs": {"positive": ["14", 0], "negative": ["13", 0],
+                                   "vae": ["12", 0], "pixels": ["20", 0], "mask": ["23", 0]}}
+            wf["16"] = {"class_type": "KSampler",
+                        "inputs": {"model": ["10", 0], "positive": ["24", 0], "negative": ["24", 1],
+                                   "latent_image": ["24", 2], "seed": seed, "steps": 28,
+                                   "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple",
+                                   "denoise": float(params.get("strength", 0.95) or 0.95)}}
+        else:
+            # Kein Mask -> ganzes Bild als Fill-Kontext (Fallback)
+            wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["12", 0]}}
+            wf["16"] = _ksampler("10", "14", "13", "21", seed,
+                                 steps=28, denoise=float(params.get("strength", 0.85) or 0.85))
     elif engine == "face_swap":
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": BASE_UNET}}
         wf["30"] = {"class_type": "PulidFluxModelLoader", "inputs": {"pulid_file": PULID_MODEL}}
@@ -741,7 +756,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  steps: int = Form(25), count: int = Form(1),
                  strength: float = Form(0.55), model: str = Form(""),
                  quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
-                 image: UploadFile | None = File(None)) -> JSONResponse:
+                 image: UploadFile | None = File(None),
+                 mask: UploadFile | None = File(None)) -> JSONResponse:
     if tool not in TOOLS_BY_ID:
         raise HTTPException(400, f"Unbekanntes Tool: {tool}")
     job_id = uuid.uuid4().hex[:12]
@@ -749,6 +765,12 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     if image is not None and image.filename:
         upload_path = UPLOAD_DIR / f"{job_id}_{Path(image.filename).name}"
         upload_path.write_bytes(await image.read())
+    # Maske (Inpaint-Pinsel) -> direkt in ComfyUI-input, Servername in params
+    mask_server = None
+    if mask is not None and mask.filename:
+        comfy_in = HOME / "ComfyUI/input"; comfy_in.mkdir(exist_ok=True)
+        mask_server = f"mask_{job_id}.png"
+        (comfy_in / mask_server).write_bytes(await mask.read())
     _tool = TOOLS_BY_ID.get(tool, {})
     JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
                     "icon": _tool.get("icon", "✨"),
@@ -756,7 +778,7 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                     "result": [], "error": None, "ts": time.time()}
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
-              "quality": quality, "aspect": aspect}
+              "quality": quality, "aspect": aspect, "_mask_server": mask_server}
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
     JOBS[job_id]["queue_pos"] = JOB_QUEUE.qsize()

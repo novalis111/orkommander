@@ -46,6 +46,7 @@ async function loadTools(){
 // ---- Modal: Felder aus Tool-Definition ----
 function openTool(t, prefill){
   if(t.kind==='browser'){ openBrowser(); return; }
+  if(t.id==='inpaint'){ openInpaint(t); return; }
   const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
   const verb = t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
   $('#panel').classList.remove('wide');
@@ -59,6 +60,99 @@ function openTool(t, prefill){
   $('#scrim').classList.add('open');
   wireDropPaste();
 }
+// ---- Inpaint mit Pinsel-Masken-Editor ----
+let inpaintState=null;
+function openInpaint(t){
+  $('#panel').classList.add('wide');
+  $('#panel-body').innerHTML=`
+    <h2>${t.icon} ${esc(t.title)}</h2>
+    <div class="pst">Bild laden, Stelle übermalen, Prompt → nur dort wird neu gerendert</div>
+    <div class="dz" id="ip-dz">
+      <input type="file" id="ip-file" accept="image/*" hidden>
+      <div class="dz-icon">⬆</div>
+      <div class="dz-text">Bild hierher ziehen<br><span>oder klicken · einfügen (Strg+V)</span></div>
+    </div>
+    <div id="ip-editor" style="display:none">
+      <div class="ip-tools">
+        <label>Pinsel <input type="range" id="ip-brush" min="8" max="120" value="40"></label>
+        <button class="mini" id="ip-clear">Maske löschen</button>
+        <span class="ip-hint">male über die Stelle (z.B. den offenen Mund)</span>
+      </div>
+      <div class="ip-stage" id="ip-stage">
+        <canvas id="ip-img"></canvas><canvas id="ip-mask"></canvas>
+      </div>
+      <div class="field"><label>Was soll dort hin?</label>
+        <textarea id="ip-prompt" placeholder="z.B. a tiny wizard"></textarea></div>
+      <button class="cast" id="ip-cast">Magie wirken</button>
+      <div class="result" id="result"></div>
+    </div>`;
+  $('#scrim').classList.add('open');
+  const dz=$('#ip-dz'), file=$('#ip-file');
+  dz.onclick=()=>file.click();
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag');});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+  dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag'); if(e.dataTransfer.files[0]) ipLoad(e.dataTransfer.files[0]);});
+  file.onchange=()=>{ if(file.files[0]) ipLoad(file.files[0]); };
+}
+function ipLoad(fileObj){
+  const img=new Image();
+  img.onload=()=>{
+    $('#ip-dz').style.display='none'; $('#ip-editor').style.display='block';
+    // auf max 720px Breite skalieren fuers Editieren
+    const maxW=720, scale=Math.min(1, maxW/img.naturalWidth);
+    const w=Math.round(img.naturalWidth*scale), h=Math.round(img.naturalHeight*scale);
+    const ic=$('#ip-img'), mc=$('#ip-mask');
+    [ic,mc].forEach(c=>{c.width=w; c.height=h; c.style.width=w+'px'; c.style.height=h+'px';});
+    ic.getContext('2d').drawImage(img,0,0,w,h);
+    inpaintState={file:fileObj, img, w, h, scale, painting:false, mask:mc};
+    wireBrush();
+  };
+  img.src=URL.createObjectURL(fileObj);
+}
+function wireBrush(){
+  const mc=$('#ip-mask'), ctx=mc.getContext('2d');
+  ctx.strokeStyle='rgba(255,80,80,0.85)'; ctx.lineCap='round'; ctx.lineJoin='round';
+  const pos=e=>{const r=mc.getBoundingClientRect(); const t=e.touches?e.touches[0]:e; return {x:t.clientX-r.left, y:t.clientY-r.top};};
+  let last=null;
+  const start=e=>{e.preventDefault(); inpaintState.painting=true; last=pos(e);};
+  const move=e=>{ if(!inpaintState.painting) return; e.preventDefault();
+    const p=pos(e); ctx.lineWidth=+$('#ip-brush').value;
+    ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; };
+  const end=()=>{ inpaintState.painting=false; };
+  mc.addEventListener('pointerdown',start); mc.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',end);
+  $('#ip-clear').onclick=()=>ctx.clearRect(0,0,mc.width,mc.height);
+  $('#ip-cast').onclick=ipCast;
+}
+async function ipCast(){
+  const st=inpaintState; const btn=$('#ip-cast'); const res=$('#result');
+  const prompt=$('#ip-prompt').value.trim();
+  if(!prompt){ res.innerHTML='<div class="errbox">Bitte beschreiben, was rein soll.</div>'; return; }
+  // Maske auf Originalgroesse rendern: weiss = Bereich, schwarz = Rest
+  const full=document.createElement('canvas'); full.width=st.img.naturalWidth; full.height=st.img.naturalHeight;
+  const fx=full.getContext('2d'); fx.fillStyle='#000'; fx.fillRect(0,0,full.width,full.height);
+  // gemalte (rote) Pixel -> weiss
+  const src=st.mask.getContext('2d').getImageData(0,0,st.w,st.h);
+  const tmp=document.createElement('canvas'); tmp.width=st.w; tmp.height=st.h;
+  const td=tmp.getContext('2d'); const out=td.createImageData(st.w,st.h);
+  for(let i=0;i<src.data.length;i+=4){ const a=src.data[i+3]; const v=a>10?255:0;
+    out.data[i]=out.data[i+1]=out.data[i+2]=v; out.data[i+3]=255; }
+  td.putImageData(out,0,0);
+  fx.imageSmoothingEnabled=false; fx.drawImage(tmp,0,0,full.width,full.height);
+  const maskBlob=await new Promise(r=>full.toBlob(r,'image/png'));
+  btn.disabled=true;
+  const fd=new FormData();
+  fd.append('tool','inpaint'); fd.append('prompt',prompt);
+  fd.append('image', st.file, st.file.name||'bild.png');
+  fd.append('mask', maskBlob, 'mask.png');
+  try{
+    const start=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
+    if(!start.job_id) throw new Error(JSON.stringify(start));
+    closeModal(); addDockJob(start.job_id,'🩹',prompt.slice(0,40)); trackJob(start.job_id,'inpaint',null);
+  }catch(e){ res.innerHTML=`<div class="errbox">${esc(e)}</div>`; }
+  btn.disabled=false;
+}
+
 function fieldHtml(fd, prefill){
   const pv = prefill && prefill[fd.name]!=null ? prefill[fd.name] : null;
   if(fd.type==='textarea') return field(fd,`<textarea name="${fd.name}" placeholder="${esc(fd.placeholder||'')}">${pv!=null?esc(pv):''}</textarea>`);
