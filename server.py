@@ -99,6 +99,19 @@ TOOLS = [
         "engine": "flux",
     },
     {
+        "id": "kontext",
+        "icon": "🪄",
+        "title": "Bild bearbeiten (Anweisung)",
+        "subtitle": "FLUX-Kontext · sag was geändert werden soll",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "prompt", "type": "textarea", "label": "Was soll geändert werden?",
+             "placeholder": "z.B. setz ihm einen Zylinder auf · mach den Hintergrund zu einem Strand · entferne die Person rechts"},
+        ],
+        "engine": "kontext",
+    },
+    {
         "id": "flux_img2img",
         "icon": "🖼️",
         "title": "Bild aus Bild",
@@ -281,7 +294,7 @@ TOOLS = [
 # create = neues Bild erschaffen · edit = vorhandenes Bild bearbeiten · manage = Dateien/Notizen/Körbe
 TOOL_GROUP = {
     "flux_txt2img": "create", "agy_image": "create",
-    "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
+    "kontext": "edit", "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
     "outpaint": "edit", "face_swap": "edit", "supir": "edit", "rembg": "edit",
     "transcribe": "media", "diarize": "media", "ocr": "media", "md2pdf": "media",
     "file_browser": "manage", "orko_basket": "manage",
@@ -561,6 +574,7 @@ def _copy_to_comfy_input(upload: Path, job_id: str) -> str:
 
 BASE_UNET = "flux1-dev-Q8_0.gguf"
 FILL_UNET = "flux1-fill-dev-Q8_0.gguf"
+KONTEXT_UNET = "flux1-kontext-dev-Q8_0.gguf"
 PULID_MODEL = "pulid_flux_v0.9.1.safetensors"
 CN_UNION = "flux1-dev-controlnet-union-pro-2.safetensors"
 
@@ -639,6 +653,19 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
         wf["15"] = {"class_type": "EmptySD3LatentImage",
                     "inputs": {"width": 1024, "height": 1024, "batch_size": 1}}
         wf["16"] = _ksampler("34", "14", "13", "15", seed, steps=25, denoise=1.0)
+    elif engine == "kontext":
+        # FLUX.1-Kontext: Instruction-Editing — "sag was du willst, es aendert's".
+        # Bild als Referenz-Latent in die Conditioning, Prompt = Anweisung.
+        wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": KONTEXT_UNET}}
+        wf["20"] = {"class_type": "LoadImage", "inputs": {"image": img}}
+        wf["21"] = {"class_type": "FluxKontextImageScale", "inputs": {"image": ["20", 0]}}
+        wf["22"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["21", 0], "vae": ["12", 0]}}
+        wf["23"] = {"class_type": "ReferenceLatent",
+                    "inputs": {"conditioning": ["14", 0], "latent": ["22", 0]}}
+        wf["16"] = {"class_type": "KSampler",
+                    "inputs": {"model": ["10", 0], "positive": ["23", 0], "negative": ["13", 0],
+                               "latent_image": ["22", 0], "seed": seed, "steps": 24,
+                               "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
     elif engine == "outpaint":
         # Bild erweitern: Pad erzeugt groesseres Bild + Rand-Maske -> Fill fuellt den Rand.
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": FILL_UNET}}
@@ -709,7 +736,7 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
             paths = await _job_cli(job, params, upload)
         elif engine == "rembg":
             paths = await _job_rembg(job, params, upload)
-        elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint"):
+        elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint", "kontext"):
             # Modell-Check (ready-gating greift im Frontend, hier doppelt sicher)
             if not _tool_ready(job["tool"]):
                 raise RuntimeError("Modell laedt noch — Funktion gleich verfuegbar.")
@@ -756,6 +783,7 @@ TOOL_REQUIRES = {
     "upscale": MODELS / "upscale_models/4x-UltraSharp.pth",
     "inpaint": MODELS / "unet/flux1-fill-dev-Q8_0.gguf",
     "outpaint": MODELS / "unet/flux1-fill-dev-Q8_0.gguf",
+    "kontext": MODELS / "unet/flux1-kontext-dev-Q8_0.gguf",
     "face_swap": MODELS / "pulid/pulid_flux_v0.9.1.safetensors",
     "controlnet": MODELS / "controlnet/flux1-dev-controlnet-union-pro-2.safetensors",
     "supir": MODELS / "supir/SUPIR-v0Q_fp16.safetensors",
