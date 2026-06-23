@@ -83,14 +83,28 @@ async function cmdHealth(){
 function rune(id, on){ const r=$('#'+id); if(r) r.classList.toggle('lit', !!on); }
 function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'); document.removeEventListener('keydown', cmdKeys); }
 
+// Sortiert t.entries IN PLACE = einzige SSOT (Anzeige, cur, sel teilen den Index-Raum)
+function cmdSortEntries(t){
+  const s=cmdSort();
+  t.entries.sort((a,b)=>{
+    if(a.dir!==b.dir) return a.dir?-1:1;          // Ordner immer zuerst
+    let r;
+    if(s.by==='size') r=(a.size||0)-(b.size||0);
+    else if(s.by==='mtime') r=(a.mtime||0)-(b.mtime||0);
+    else r=a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    return s.dir==='desc'?-r:r;
+  });
+}
 async function cmdLoad(i){
   const t=tab(i);
   try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json();
-    t.entries=d.entries; t.parent=d.parent;
+    t.entries=d.entries||[]; t.parent=d.parent;
   }catch(e){ t.entries=[]; }
+  cmdSortEntries(t);
   t.sel=new Set(); t.cur=0;
   cmdRender(i);
 }
+function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries); }); cmdRender(0); cmdRender(1); }
 
 function renderFavs(){
   const box=$('#cmd-favs'); if(!box) return;
@@ -112,23 +126,16 @@ function cmdRender(i){
   // Tab-Leiste
   const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab ${ti===p.at?'on':''}" data-t="${ti}">${esc(tb.path.split('/').pop()||tb.root)}<i data-ct="${ti}">×</i></span>`).join('')
     +`<span class="cmd-tab add" data-newtab="1">+</span>`;
-  // Sortierung (persistiert in localStorage, Ordner immer zuerst)
+  // t.entries IST bereits sortiert (cmdSortEntries beim Laden) -> direkt iterieren,
+  // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
   const s = cmdSort();
-  const sorted = t.entries.map((e,idx)=>({e,idx})).sort((a,b)=>{
-    if(a.e.dir!==b.e.dir) return a.e.dir?-1:1;
-    let r=0;
-    if(s.by==='size') r=(a.e.size||0)-(b.e.size||0);
-    else if(s.by==='mtime') r=(a.e.mtime||0)-(b.e.mtime||0);
-    else r=a.e.name.toLowerCase().localeCompare(b.e.name.toLowerCase());
-    return s.dir==='desc'?-r:r;
-  });
   const arrow=(col)=> s.by===col ? (s.dir==='desc'?' ▼':' ▲') : '';
-  const up = t.path ? `<div class="cmd-row up" data-act="up"><span class="ci">↩</span> ..</div>` : '';
-  const rows = sorted.map(({e,idx})=>{
+  const up = t.path ? `<div class="cmd-row up" data-act="up"><span class="ci">↩</span><span class="cn">..</span></div>` : '';
+  const rows = t.entries.map((e,idx)=>{
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
-    const sz = e.dir?'':`<small class="csz">${fmtSize(e.size)}</small>`;
-    const dt = e.mtime?`<small class="cdt">${fmtDate(e.mtime)}</small>`:'';
+    const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
+    const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'');
     return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
@@ -153,7 +160,9 @@ function cmdRender(i){
     <div class="cmd-list">${up}${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
-    cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc'); cmdRender(0); cmdRender(1);
+    cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
+    CMD.panes.forEach(p=>p.tabs.forEach(tb=>{tb.cur=0; tb.sel=new Set();}));
+    cmdResort();
   });
   // Quick-Action-Buttons (Norton-Stil über dem Ordner)
   box.querySelectorAll('.qa[data-qa]').forEach(b=>b.onclick=(ev)=>{
@@ -201,7 +210,10 @@ function cmdMenu(ev, i, e){
   const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
   const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
   const items=[];
-  if(!e.dir && e.kind==='image'){
+  if(e.dir){
+    items.push(['📂 Öffnen', ()=>cmdGo(i, e.rel)]);
+    items.push(['—', null]);
+  } else if(e.kind==='image'){
     items.push(['🪄 Bearbeiten (Anweisung)', ()=>cmdToTool('kontext', i, e)]);
     items.push(['🔍 Hochskalieren', ()=>cmdToTool('upscale', i, e)]);
     items.push(['🩹 Inpaint (Maske)', ()=>cmdToTool('inpaint', i, e)]);
@@ -266,57 +278,61 @@ function cmdClipboard(i, mode){
   CMD.clip={root:t.root, items, mode};
   toast('📋', mode==='cut'?'Ausgeschnitten':'Kopiert', items.length+' Element(e)', null,null,false);
 }
+// Zentraler FS-POST-Helfer: prüft r.ok, gibt JSON ODER wirft mit Server-Meldung.
+// Behebt das "stiller Erfolg trotz Server-Fehler"-Loch (Audit SOLLTE-2).
+async function _fsPost(route, fields){
+  const fd=new FormData(); for(const [k,v] of Object.entries(fields)) fd.append(k, v);
+  const r=await fetch(`${ROOT}/api/fs/${route}`,{method:'POST',body:fd});
+  if(!r.ok){ let m=r.status; try{ m=(await r.json()).detail||m; }catch(e){} throw new Error(m); }
+  try{ return await r.json(); }catch(e){ return {}; }
+}
 async function cmdPaste(i){
   if(!CMD.clip) return;
-  const t=tab(i);
-  for(const rel of CMD.clip.items){
-    const fd=new FormData();
-    fd.append('src_root',CMD.clip.root); fd.append('src_path',rel);
-    fd.append('dst_root',t.root); fd.append('dst_dir',t.path);
-    fd.append('copy', CMD.clip.mode==='cut'?'0':'1');
-    await fetch(`${ROOT}/api/fs/move`,{method:'POST',body:fd});
-  }
-  const wasCut = CMD.clip.mode==='cut'; CMD.clip = wasCut?null:CMD.clip;
+  const t=tab(i); const wasCut = CMD.clip.mode==='cut';
+  try{
+    for(const rel of CMD.clip.items)
+      await _fsPost('move', {src_root:CMD.clip.root, src_path:rel, dst_root:t.root, dst_dir:t.path, copy:wasCut?'0':'1'});
+  }catch(err){ return toast('⚠️','Einfügen fehlgeschlagen', ''+err, null,null,true); }
+  if(wasCut) CMD.clip=null;
   cmdLoad(i); cmdLoad(1-i);
   toast('📋', wasCut?'Verschoben':'Eingefügt', t.root+'/'+t.path, null,null,false);
 }
 async function cmdTransferSel(i, copy){
   const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
   const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
-  for(const rel of items){
-    const fd=new FormData();
-    fd.append('src_root',t.root); fd.append('src_path',rel);
-    fd.append('dst_root',other.root); fd.append('dst_dir',other.path); fd.append('copy',copy?'1':'0');
-    await fetch(`${ROOT}/api/fs/move`,{method:'POST',body:fd});
-  }
+  try{
+    for(const rel of items)
+      await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0'});
+  }catch(err){ return toast('⚠️',(copy?'Kopieren':'Verschieben')+' fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(i); cmdLoad(1-i);
   toast('🗂️', copy?'Kopiert':'Verschoben', `${items.length} → ${other.root}`, null,null,false);
 }
 async function cmdRename(i, e){
   const nn=prompt('Neuer Name:', e.name); if(!nn || nn===e.name) return;
-  const fd=new FormData(); fd.append('root',tab(i).root); fd.append('path',e.rel); fd.append('newname',nn);
-  await fetch(`${ROOT}/api/fs/rename`,{method:'POST',body:fd}); cmdLoad(i);
+  try{ await _fsPost('rename', {root:tab(i).root, path:e.rel, newname:nn}); }
+  catch(err){ return toast('⚠️','Umbenennen fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(i); toast('✎','Umbenannt', nn, null,null,false);
 }
 async function cmdDeleteSel(i){
   const t=tab(i); const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
   if(!confirm('Löschen?\n'+items.join('\n'))) return;
-  for(const rel of items){ const fd=new FormData(); fd.append('root',t.root); fd.append('path',rel);
-    await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); }
-  cmdLoad(i);
+  try{ for(const rel of items) await _fsPost('delete', {root:t.root, path:rel}); }
+  catch(err){ return toast('⚠️','Löschen fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(i); toast('🗑','Gelöscht', `${items.length} Element(e)`, null,null,false);
 }
 async function cmdMkdir(i){
   const n=prompt('Ordnername:'); if(!n) return;
-  const t=tab(i); const fd=new FormData();
-  fd.append('root',t.root); fd.append('path',(t.path?t.path+'/':'')+n);
-  await fetch(`${ROOT}/api/fs/mkdir`,{method:'POST',body:fd}); cmdLoad(i);
+  const t=tab(i);
+  try{ await _fsPost('mkdir', {root:t.root, path:(t.path?t.path+'/':'')+n}); }
+  catch(err){ return toast('⚠️','Ordner fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(i); toast('📁','Ordner erstellt', n, null,null,false);
 }
 async function cmdNewFile(i){
   const n=prompt('Name der neuen Datei (Standard .md):'); if(!n) return;
-  const t=tab(i); const fd=new FormData();
-  fd.append('root',t.root); fd.append('dir',t.path); fd.append('name',n);
-  const r=await fetch(`${ROOT}/api/fs/newfile`,{method:'POST',body:fd});
-  const res=await r.json(); cmdLoad(i);
-  toast('📝','Datei erstellt', res.name||n, null,null,false);
+  const t=tab(i); let res;
+  try{ res=await _fsPost('newfile', {root:t.root, dir:t.path, name:n}); }
+  catch(err){ return toast('⚠️','Datei fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(i); toast('📝','Datei erstellt', res.name||n, null,null,false);
 }
 // Rechtsklick im Leerraum: Ordner-Aktionen
 function cmdEmptyMenu(ev, i){
@@ -348,7 +364,9 @@ function cmdKeys(ev){
   if((k==='ArrowDown'||k==='ArrowUp') && t.entries.length){ ev.preventDefault();
     t.cur = t.cur==null?0 : Math.max(0, Math.min(t.entries.length-1, t.cur+(k==='ArrowDown'?1:-1)));
     if(!ev.shiftKey) t.sel=new Set([t.cur]); else t.sel.add(t.cur); cmdRender(i); return; }
-  if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
+  if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); }
+  else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir){ const t2=tab(i); fsState={root:t2.root,path:t2.path}; openBrowser(); fsOpen(e.rel,'text'); } }
+  else if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
   else if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); }
   else if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); }
   else if((k==='F8'||k==='Delete')){ ev.preventDefault(); cmdDeleteSel(i); }
