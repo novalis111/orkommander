@@ -1,7 +1,21 @@
-# Orko-Web — lokales Browser-Cockpit auf orko-host
+# Orko Commander — lokale Werkbank auf orko-host (SSOT-Oberfläche)
 
-**Der schnelle Browser-Weg zu allem, was in Leitivo nicht (gut) geht:** Bildgenerierung,
-img2img, Datei-Tausch Mensch↔Orko, Quick-Tools fuer Melanie. Lokal, kein Auth, nur LAN.
+**Der Orko Commander ist DIE EINE Oberfläche** (kein Kachel-Hub mehr daneben):
+ein Two-Pane-Dateimanager (Norton-Commander-Stil, Cyber-Grimoire-Look), aus dem
+ALLE Orko-Tools per Rechtsklick-Kontextmenü laufen. Datei finden → Rechtsklick →
+passendes Tool. Bildgenerierung, Bearbeitung, Medien→Text, Datei-Ops — alles lokal,
+kein Auth, nur LAN. Der schnelle Weg zu allem, was Leitivo nicht (gut) macht.
+
+## Orko Commander — Bedienung
+- **Two-Pane** + Tabs pro Pane + Wurzel-Umschalter (orko / inbox / outbox)
+- **Rechtsklick** auf Datei = passende Tools (Bild→Kontext/Upscale/Inpaint/img2img/rembg/Face,
+  Video/Audio→Transkript/Diarize, .md→PDF/Edit, alle→Download/Kopieren/Verschieben/Umbenennen/Löschen)
+- **Bar-Aktionen** (kein Eingabebild nötig): 🎨 Bild erschaffen (txt2img), ✨ agy, 🧺 Korb, ⚙ Queue
+- **Clipboard:** Strg+C/X/V · **F-Tasten:** F5 Copy, F6 Move, F7 Ordner, F8 Delete · **Leertaste:** markieren
+- **Favoriten** (★, localStorage) · **In-Place-Edit:** Tool-Ergebnis landet neben der Quelldatei
+- Secrets (.git/.secrets/.env/*-key.pem) sind versteckt + geblockt (auch in ~/orko)
+
+Frontend: index.html (lädt Commander direkt) + app.css + app.js (Tool-Engines/Modals) + commander.js.
 
 ## URL
 - `http://orko.example.lan/orko/`  (Fallback IPv4: `http://192.0.2.10/orko/`)

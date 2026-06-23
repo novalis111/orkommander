@@ -22,7 +22,8 @@ async function loadTools(){
   // Rueckwaerts-kompatibel: altes Format war ein Array
   TOOLS = Array.isArray(data) ? data : data.tools;
   const groups = Array.isArray(data) ? [{key:'',label:'Orkos Zauber'}] : data.groups;
-  const box = $('#tools'); box.innerHTML='';
+  const box = $('#tools'); if(!box) return;   // Commander-Modus: nur TOOLS setzen, keine Kacheln
+  box.innerHTML='';
   let idx=0;
   groups.forEach(g=>{
     const inGroup = TOOLS.map((t,i)=>({t,i})).filter(x=> (x.t.group||'')===g.key || !g.key);
@@ -636,10 +637,12 @@ $('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#lightbox')&&$('#lightbox').classList.contains('open')) closeLightbox(); else closeModal(); } });
 
 // ---- Init ----
-$('#hero').src = `${ROOT}/static/img/orko_avatar.png`;
-$('#hero').onerror = ()=>{ $('#hero').onerror=null; $('#hero').src = `${ROOT}/static/img/orko_hero.png`; };
-renderQuickLinks();
-loadTools(); health(); loadBaskets(); restoreJobs();
-setInterval(health,15000); setInterval(loadBaskets,20000);
-// Tools alle 30s neu laden -> gesperrte Kacheln schalten frei, sobald Modell geladen
-setInterval(loadTools,30000);
+// Commander ist SSOT-Oberflaeche. app.js liefert nur noch: TOOLS-Registry (fuers
+// Kontextmenue), Modals (openTool/openInpaint/openBrowser), Lightbox, Job-Queue.
+// Hub-Kachel-Reste (hero/quicklinks/tools-grid) nur ausfuehren wenn DOM vorhanden.
+const hero=$('#hero');
+if(hero){ hero.src=`${ROOT}/static/img/orko_avatar.png`;
+  hero.onerror=()=>{ hero.onerror=null; hero.src=`${ROOT}/static/img/orko_hero.png`; }; }
+if($('#quicklinks')) renderQuickLinks();
+loadTools();                                   // TOOLS IMMER laden (Commander braucht sie)
+setInterval(loadTools,30000);                  // gated Tools schalten frei wenn Modell da

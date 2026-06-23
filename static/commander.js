@@ -22,19 +22,42 @@ function cmdOpen(){
   if(!el){ el=document.createElement('div'); el.id='commander'; el.className='commander'; document.body.appendChild(el); }
   el.innerHTML=`
     <div class="cmd-bar">
-      <span class="cmd-title">🗂️ Orko Commander</span>
-      <span class="cmd-keys">Tab=Seite · Enter=öffnen · Strg+C/X/V · F5 Kopieren · F6 Verschieben · F7 Ordner · F8 Löschen · Leertaste=markieren · Rechtsklick=Tools</span>
-      <button class="cmd-x" onclick="cmdClose()">✕</button>
+      <img class="cmd-orko" id="cmd-orko" alt="Orko">
+      <span class="cmd-title">ORKO <i>Commander</i></span>
+      <div class="cmd-actions">
+        <button class="cmd-act create" id="act-txt2img">🎨 Bild erschaffen</button>
+        <button class="cmd-act" id="act-agy">✨ agy</button>
+        <button class="cmd-act" id="act-basket">🧺 Korb</button>
+        <button class="cmd-act" id="act-queue">⚙ Queue</button>
+      </div>
+      <div class="cmd-runes" id="cmd-runes">
+        <span class="rune" id="r-comfy" title="Bild-Engine">◆</span>
+        <span class="rune" id="r-agy" title="agy">✦</span>
+        <span class="rune" id="r-prox" title="orkoprox">❋</span>
+      </div>
     </div>
+    <div class="cmd-keys">Tab=Seite · Enter=öffnen · Strg+C/X/V=Clipboard · F5 Kopieren · F6 Verschieben · F7 Ordner · F8 Löschen · Leertaste=markieren · Rechtsklick=Orkos Tools</div>
     <div class="cmd-favs" id="cmd-favs"></div>
     <div class="cmd-panes">
       <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
       <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
     </div>`;
   el.classList.add('open');
-  renderFavs(); cmdRender(0); cmdRender(1);
+  const av=$('#cmd-orko'); if(av){ av.src=`${ROOT}/static/img/orko_avatar.png`; av.onerror=()=>{av.onerror=null; av.src=`${ROOT}/static/img/orko_hero.png`;}; }
+  $('#act-txt2img').onclick=()=>{ const t=TOOLS.find(x=>x.id==='flux_txt2img'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
+  $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
+  $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
+  $('#act-queue').onclick=()=>openQueue();
+  renderFavs(); cmdRender(0); cmdRender(1); cmdHealth();
   document.addEventListener('keydown', cmdKeys);
 }
+async function cmdHealth(){
+  try{ const h=await (await fetch(`${ROOT}/api/health`)).json();
+    rune('r-comfy', h.comfyui==='up'); rune('r-agy', h.agy); rune('r-prox', h.orkoprox);
+  }catch(e){}
+  setTimeout(cmdHealth, 15000);
+}
+function rune(id, on){ const r=$('#'+id); if(r) r.classList.toggle('lit', !!on); }
 function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'); document.removeEventListener('keydown', cmdKeys); }
 
 async function cmdLoad(i){

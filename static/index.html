@@ -3,36 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Orko · Wirken statt Verwalten</title>
+<title>Orko Commander</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="static/app.css">
 </head>
-<body>
-<div class="wrap">
+<body class="commander-body">
 
-  <header class="bar">
-    <img id="hero" class="bar-avatar" alt="Orko">
-    <div class="bar-brand">ORKO<span>Wirken statt Verwalten</span></div>
-    <nav class="bar-nav" id="quicklinks"></nav>
-    <div class="bar-status">
-      <span class="dot" id="d-comfy" title="Bild-Engine"><b></b></span>
-      <span class="dot" id="d-agy" title="agy"><b></b></span>
-      <span class="dot" id="d-prox" title="orkoprox"><b></b></span>
-    </div>
-  </header>
+<!-- Orko Commander — die EINE Oberfläche (SSOT) -->
+<div id="commander" class="commander open"></div>
 
-  <div class="tools" id="tools"></div>
-
-  <div id="baskets-wrap" style="display:none">
-    <div class="grid-title">Deine Körbe an Orko</div>
-    <div class="baskets" id="baskets"></div>
-  </div>
-
-  <footer>ORKO · <span>orko-host</span> · lokal &amp; ungebunden</footer>
-</div>
-
+<!-- Erschaffen-Leiste (Tools ohne Eingabebild: txt2img/agy) als schwebendes Panel -->
 <div class="scrim" id="scrim">
   <div class="panel" id="panel">
     <button class="close" id="close">×</button>
@@ -42,5 +24,9 @@
 
 <script src="static/app.js"></script>
 <script src="static/commander.js"></script>
+<script>
+  // Commander IST die Startseite — direkt aufbauen
+  window.addEventListener('load', ()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } });
+</script>
 </body>
 </html>

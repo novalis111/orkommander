@@ -358,3 +358,45 @@ footer span{color:var(--gold)}
 .cmd-tab.add{color:var(--gold)}
 .cmd-row.mark{background:#6b3fa033; outline:1px solid var(--violet-glow)}
 .cmd-row.cur{box-shadow:inset 3px 0 0 var(--gold)}
+
+/* ============ ORKO COMMANDER — Cyber-Grimoire (SSOT-Oberfläche) ============ */
+.commander-body{margin:0; overflow:hidden; background:var(--void);
+  font-family:'JetBrains Mono',monospace}
+.commander{position:fixed; inset:0; z-index:10; display:none; flex-direction:column;
+  background:
+    radial-gradient(ellipse 70% 50% at 20% 0%, #1d6e6e1a, transparent),
+    radial-gradient(ellipse 60% 50% at 90% 100%, #6b3fa018, transparent),
+    var(--void)}
+.commander.open{display:flex}
+.commander::before{content:""; position:absolute; inset:0; pointer-events:none; opacity:.035; z-index:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.commander>*{position:relative; z-index:1}
+
+/* Bar mit lebendem Orko */
+.cmd-bar{display:flex; align-items:center; gap:16px; padding:10px 20px;
+  background:linear-gradient(180deg,#0d1a1f,#0a1014); border-bottom:1px solid #d4af6a33}
+.cmd-orko{width:38px; height:38px; border-radius:50%; object-fit:cover; border:1px solid #d4af6a55;
+  box-shadow:0 0 16px #1d6e6e66; animation:orkofloat 4s ease-in-out infinite}
+@keyframes orkofloat{0%,100%{transform:translateY(0); box-shadow:0 0 14px #1d6e6e55}
+  50%{transform:translateY(-3px); box-shadow:0 0 24px #5fe3d877}}
+.cmd-title{font-family:'Cinzel',serif; font-weight:900; font-size:20px; color:var(--gold-bright);
+  letter-spacing:.08em; text-shadow:0 0 20px #d4af6a44}
+.cmd-title i{font-family:'Cormorant Garamond',serif; font-style:italic; font-weight:500;
+  color:var(--cyan); font-size:18px; letter-spacing:0}
+.cmd-actions{flex:1; display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
+.cmd-act{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan); border-radius:9px;
+  padding:7px 14px; font-family:'JetBrains Mono',monospace; font-size:12px; cursor:pointer; transition:.2s}
+.cmd-act:hover{border-color:var(--cyan); color:var(--gold-bright); box-shadow:0 0 14px #1d6e6e55}
+.cmd-act.create{background:linear-gradient(135deg,var(--gold),var(--ember)); color:#0a1014;
+  border:none; font-weight:700}
+.cmd-act.create:hover{filter:brightness(1.12); box-shadow:0 0 22px #d4af6a66}
+.cmd-runes{display:flex; gap:10px; font-size:17px}
+.rune{color:#3a4a48; transition:.4s; cursor:default}
+.rune.lit{color:var(--cyan); text-shadow:0 0 10px var(--cyan)}
+.cmd-keys{padding:6px 20px; background:#0a1014; border-bottom:1px solid #1d6e6e22;
+  color:var(--ash); font-size:10.5px; letter-spacing:.02em; white-space:nowrap; overflow-x:auto}
+
+@media(max-width:720px){
+  .cmd-actions{order:3; flex-basis:100%; justify-content:flex-start}
+  .cmd-keys{display:none}
+}
