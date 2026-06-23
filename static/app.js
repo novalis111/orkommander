@@ -51,8 +51,11 @@ function openTool(t, prefill){
   const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
   const verb = t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
   $('#panel').classList.remove('wide');
+  // Ziel-Pfad anzeigen: WO landet das Ergebnis? (cmdOutTarget = aktiver Commander-Ordner)
+  const tgt = (t.kind==='render' && window.cmdOutTarget)
+    ? `<div class="tgtpath">📁 Ergebnis → <b>${esc(window.cmdOutTarget.root)}</b>/${esc(window.cmdOutTarget.path||'')}</div>` : '';
   $('#panel-body').innerHTML = `
-    <h2>${t.icon} ${esc(t.title)}</h2><div class="pst">${esc(t.subtitle)}</div>
+    <h2>${t.icon} ${esc(t.title)}</h2><div class="pst">${esc(t.subtitle)}</div>${tgt}
     <form id="spell" data-tool="${t.id}" data-kind="${t.kind}">${f}
       <button class="cast" type="submit">${verb}</button>
     </form>
@@ -232,8 +235,8 @@ async function cast(e){
 
 // ---- Job-Tracking (global, non-blocking) ----
 const tracked = {};
-function trackJob(id, tool, resEl){
-  tracked[id] = {tool, resEl};
+function trackJob(id, tool, resEl, hooks){          // hooks (optional): {done,err} für Inline-Gen
+  tracked[id] = {tool, resEl, hooks};
   const iv=setInterval(async()=>{
     let j; try{ j=await (await fetch(`${ROOT}/api/job/${id}`)).json(); }catch(e){ return; }
     if(j.status==='done'){ clearInterval(iv); onJobDone(id, j);
@@ -242,6 +245,7 @@ function trackJob(id, tool, resEl){
 }
 function onJobDone(id, j){
   const t=tracked[id]; const imgs=j.result||[];
+  if(t && t.hooks && t.hooks.done){ try{ t.hooks.done(j); }catch(e){} }
   if(t && t.resEl && document.body.contains(t.resEl)){
     t.resEl.innerHTML=`<div class="gallery">`+imgs.map(u=>
       `<a onclick="openLightboxUrl('${u}')"><img src="${u}" loading="lazy"></a>`).join('')+`</div>`;
@@ -254,6 +258,7 @@ function onJobDone(id, j){
 }
 function onJobError(id, j){
   const t=tracked[id];
+  if(t && t.hooks && t.hooks.err){ try{ t.hooks.err(j); }catch(e){} }
   if(t && t.resEl && document.body.contains(t.resEl))
     t.resEl.innerHTML=`<div class="errbox">Orkos Zauber misslang:\n${esc(j.error)}</div>`;
   dockError(id, j.error);
