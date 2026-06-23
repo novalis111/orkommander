@@ -312,7 +312,7 @@ footer span{color:var(--gold)}
   border-radius:7px; padding:5px 9px; font-family:'Space Mono',monospace; font-size:13px}
 .cmd-path{flex:1; font-size:12px; color:var(--ash); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; text-align:left}
 .cmd-list{flex:1; overflow-y:auto}
-.cmd-row{display:flex; align-items:center; gap:10px; padding:6px 12px; cursor:pointer;
+.cmd-row{display:flex; align-items:center; gap:10px; padding:8px 12px; min-height:40px; cursor:pointer;
   border-bottom:1px solid #1d6e6e14}
 .cmd-row:hover{background:#0f262a}
 .cmd-row.sel{background:var(--grad-magic); outline:1px solid var(--cyan-dim)}
@@ -335,20 +335,36 @@ footer span{color:var(--gold)}
 .cmd-favs{display:flex; align-items:center; gap:6px; padding:6px 14px; background:#0a141a;
   border-bottom:1px solid #1d6e6e22; flex-wrap:wrap}
 .fav-lbl{color:var(--gold); font-size:13px}
-.fav{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan); border-radius:14px;
-  padding:3px 11px; font-size:11px; cursor:pointer; font-family:'Space Mono',monospace}
+.fav{display:inline-flex; align-items:center; gap:6px; background:#0f262a; border:1px solid #1d6e6e44;
+  color:var(--cyan); border-radius:16px; padding:7px 13px; min-height:36px; font-size:12px;
+  cursor:pointer; font-family:'Space Mono',monospace}
 .fav:hover{border-color:var(--gold); color:var(--gold-bright)}
-.fav i{color:var(--ash); font-style:normal; margin-left:5px; cursor:pointer}
-.fav i:hover{color:var(--ember)}
+.fav i{color:var(--ash); font-style:normal; cursor:pointer; width:20px; height:20px;
+  display:inline-flex; align-items:center; justify-content:center; border-radius:5px; font-size:14px}
+.fav i:hover{color:var(--ember); background:#3a141055}
 .fav.add{background:none; border-style:dashed; color:var(--ash)}
 .cmd-panewrap{background:#0a141a; display:flex; flex-direction:column; overflow:hidden}
 .cmd-panewrap.active .cmd-head{border-bottom-color:var(--cyan)}
-.cmd-tabs{display:flex; gap:3px; padding:5px 8px 0; background:#0a1014; overflow-x:auto}
-.cmd-tab{font-size:11px; color:var(--ash); background:#0c1a1f; border:1px solid #1d6e6e22;
-  border-bottom:none; border-radius:7px 7px 0 0; padding:5px 11px; cursor:pointer; white-space:nowrap}
+.cmd-tabs{display:flex; gap:4px; padding:6px 8px 0 0; background:#0a1014; overflow-x:auto; min-height:42px; align-items:flex-end}
+.cmd-tabs .cmd-tab:first-child{border-top-left-radius:0; border-left:none}
+.cmd-tab{display:inline-flex; align-items:center; gap:4px; font-size:13px; color:var(--ash);
+  background:#0c1a1f; border:1px solid #1d6e6e22; border-bottom:none; border-radius:8px 8px 0 0;
+  padding:9px 12px; cursor:pointer; white-space:nowrap; min-height:38px}
 .cmd-tab.on{background:#0c1a1f; color:var(--cyan); border-color:var(--cyan-dim)}
-.cmd-tab i{font-style:normal; margin-left:6px; color:var(--ash)} .cmd-tab i:hover{color:var(--ember)}
-.cmd-tab.add{color:var(--gold)}
+.cmd-tab i{font-style:normal; color:var(--ash); width:22px; height:22px; display:inline-flex;
+  align-items:center; justify-content:center; border-radius:5px; font-size:15px; line-height:1}
+.cmd-tab i:hover{color:var(--ember); background:#3a141055}
+.cmd-tab.add{color:var(--gold); font-size:20px; padding:6px 14px; min-width:42px; justify-content:center}
+
+/* F-Tasten-Leiste UNTEN (Norton-Stil), klickbar, grosse Targets */
+.cmd-fkeys{display:flex; gap:4px; align-items:center; padding:6px 10px; background:#0a1014;
+  border-top:1px solid #d4af6a33; flex-wrap:wrap}
+.fkey{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:8px 14px;
+  background:#0f262a; border:1px solid #1d6e6e44; border-radius:8px; color:var(--parch);
+  font-family:'JetBrains Mono',monospace; font-size:12px; cursor:pointer; transition:.15s}
+.fkey:hover{border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 12px #1d6e6e44}
+.fkey b{color:var(--gold-bright); font-weight:700}
+.fkey-hint{flex:1; text-align:right; color:var(--ash); font-size:11px; min-width:180px}
 .cmd-row.mark{background:#6b3fa033; outline:1px solid var(--violet-glow)}
 .cmd-row.cur{box-shadow:inset 3px 0 0 var(--gold)}
 
@@ -378,7 +394,8 @@ footer span{color:var(--gold)}
   color:var(--cyan); font-size:18px; letter-spacing:0}
 .cmd-actions{flex:1; display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
 .cmd-act{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan); border-radius:9px;
-  padding:7px 14px; font-family:'JetBrains Mono',monospace; font-size:12px; cursor:pointer; transition:.2s}
+  padding:10px 16px; min-height:42px; font-family:'JetBrains Mono',monospace; font-size:13px;
+  cursor:pointer; transition:.2s; display:inline-flex; align-items:center}
 .cmd-act:hover{border-color:var(--cyan); color:var(--gold-bright); box-shadow:0 0 14px #1d6e6e55}
 .cmd-act.create{background:linear-gradient(135deg,var(--gold),var(--ember)); color:#0a1014;
   border:none; font-weight:700}
@@ -412,3 +429,13 @@ footer span{color:var(--gold)}
 .mini{background:#0f262a; border:1px solid #1d6e6e44; color:var(--ash); border-radius:8px;
   padding:10px 16px; cursor:pointer; font-family:'JetBrains Mono',monospace; font-size:13px}
 .mini:hover{border-color:var(--cyan); color:var(--cyan)}
+
+/* Sortierbare Spalten-Header + Datum/Größe-Spalten */
+.cmd-cols{display:flex; align-items:center; gap:10px; padding:7px 12px; background:#0a1014;
+  border-bottom:1px solid #1d6e6e33; font-size:11px; color:var(--gold); letter-spacing:.04em}
+.ccol{cursor:pointer; padding:4px 6px; border-radius:5px; user-select:none}
+.ccol:first-child{flex:1}
+.ccol.r{width:120px; text-align:right}
+.ccol:hover{background:#1d6e6e22; color:var(--gold-bright)}
+.cmd-row .cdt{color:var(--ash); font-size:11px; width:120px; text-align:right; flex-shrink:0; white-space:nowrap}
+.cmd-row .csz{color:var(--ash); font-size:11px; width:72px; text-align:right; flex-shrink:0}

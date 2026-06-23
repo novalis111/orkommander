@@ -16,6 +16,10 @@ const CMD = {
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
+function cmdSort(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
+function cmdSetSort(by,dir){ localStorage.setItem('orkoSort', JSON.stringify({by,dir})); }
+function fmtDate(ts){ const d=new Date(ts*1000); const p=n=>(''+n).padStart(2,'0');
+  return `${p(d.getDate())}.${p(d.getMonth()+1)}.${(''+d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 
 function cmdOpen(){
   let el=$('#commander');
@@ -36,13 +40,32 @@ function cmdOpen(){
         <span class="rune" id="r-prox" title="orkoprox">❋</span>
       </div>
     </div>
-    <div class="cmd-keys">Tab=Seite · Enter=öffnen · Strg+C/X/V=Clipboard · F5 Kopieren · F6 Verschieben · F7 Ordner · F8 Löschen · Leertaste=markieren · Rechtsklick=Orkos Tools</div>
     <div class="cmd-favs" id="cmd-favs"></div>
     <div class="cmd-panes">
       <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
       <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
+    </div>
+    <div class="cmd-fkeys" id="cmd-fkeys">
+      <button class="fkey" data-fk="view"><b>F3</b> Ansehen</button>
+      <button class="fkey" data-fk="edit"><b>F4</b> Editieren</button>
+      <button class="fkey" data-fk="copy"><b>F5</b> Kopieren</button>
+      <button class="fkey" data-fk="move"><b>F6</b> Verschieben</button>
+      <button class="fkey" data-fk="mkdir"><b>F7</b> Ordner</button>
+      <button class="fkey" data-fk="del"><b>F8</b> Löschen</button>
+      <span class="fkey-hint">Tab wechselt Seite · Rechtsklick = Orkos Tools · Strg+C/X/V</span>
     </div>`;
   el.classList.add('open');
+  // F-Tasten-Leiste unten klickbar (Norton-Stil): wirken auf aktiven Pane/Auswahl
+  el.querySelectorAll('.fkey[data-fk]').forEach(b=>b.onclick=()=>{
+    const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null; const fk=b.dataset.fk;
+    if(fk==='mkdir') return cmdMkdir(i);
+    if(fk==='copy') return cmdTransferSel(i,true);
+    if(fk==='move') return cmdTransferSel(i,false);
+    if(fk==='del') return cmdDeleteSel(i);
+    if(!e) return toast('ℹ️','Keine Auswahl','erst eine Datei wählen',null,null,true);
+    if(fk==='view') return cmdOpenEntry(i,e);
+    if(fk==='edit'){ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }
+  });
   const av=$('#cmd-orko'); if(av){ av.src=`${ROOT}/static/img/orko_avatar.png`; av.onerror=()=>{av.onerror=null; av.src=`${ROOT}/static/img/orko_hero.png`;}; }
   $('#act-txt2img').onclick=()=>{ const t=TOOLS.find(x=>x.id==='flux_txt2img'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
@@ -89,13 +112,25 @@ function cmdRender(i){
   // Tab-Leiste
   const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab ${ti===p.at?'on':''}" data-t="${ti}">${esc(tb.path.split('/').pop()||tb.root)}<i data-ct="${ti}">×</i></span>`).join('')
     +`<span class="cmd-tab add" data-newtab="1">+</span>`;
+  // Sortierung (persistiert in localStorage, Ordner immer zuerst)
+  const s = cmdSort();
+  const sorted = t.entries.map((e,idx)=>({e,idx})).sort((a,b)=>{
+    if(a.e.dir!==b.e.dir) return a.e.dir?-1:1;
+    let r=0;
+    if(s.by==='size') r=(a.e.size||0)-(b.e.size||0);
+    else if(s.by==='mtime') r=(a.e.mtime||0)-(b.e.mtime||0);
+    else r=a.e.name.toLowerCase().localeCompare(b.e.name.toLowerCase());
+    return s.dir==='desc'?-r:r;
+  });
+  const arrow=(col)=> s.by===col ? (s.dir==='desc'?' ▼':' ▲') : '';
   const up = t.path ? `<div class="cmd-row up" data-act="up"><span class="ci">↩</span> ..</div>` : '';
-  const rows = t.entries.map((e,idx)=>{
+  const rows = sorted.map(({e,idx})=>{
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
-    const sz = e.dir?'':`<small>${fmtSize(e.size)}</small>`;
+    const sz = e.dir?'':`<small class="csz">${fmtSize(e.size)}</small>`;
+    const dt = e.mtime?`<small class="cdt">${fmtDate(e.mtime)}</small>`:'';
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'');
-    return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${sz}</div>`;
+    return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
   box.className='cmd-panewrap'+(i===CMD.active?' active':'');
   box.innerHTML=`
@@ -104,7 +139,16 @@ function cmdRender(i){
       <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
       <span class="cmd-path" title="/${esc(t.path)}">/${esc(t.path)}</span>
     </div>
+    <div class="cmd-cols">
+      <span class="ccol" data-sort="name">Name${arrow('name')}</span>
+      <span class="ccol r" data-sort="mtime">Geändert${arrow('mtime')}</span>
+      <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
+    </div>
     <div class="cmd-list">${up}${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
+  box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
+    const by=c.dataset.sort, cur=cmdSort();
+    cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc'); cmdRender(0); cmdRender(1);
+  });
   box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
   // Tab-Events
   box.querySelectorAll('.cmd-tab').forEach(tb=>{
@@ -255,6 +299,7 @@ function cmdKeys(ev){
   const k=ev.key;
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
   if(k==='Escape'){ cmdClose(); return; }
+  if((k==='Backspace'||k==='ArrowLeft') && t.path){ ev.preventDefault(); cmdGo(i, t.parent||''); return; }
   if((ev.ctrlKey||ev.metaKey) && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
   if((ev.ctrlKey||ev.metaKey) && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
   if((ev.ctrlKey||ev.metaKey) && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
