@@ -243,7 +243,9 @@ function onJobDone(id, j){
       `<a onclick="openLightboxUrl('${u}')"><img src="${u}" loading="lazy"></a>`).join('')+`</div>`;
   }
   dockDone(id, imgs);
-  toast('✨','Bild fertig','klick zum Ansehen', imgs[0], ()=>openLightboxUrl(imgs[0]), false);
+  if(j.seed){ window.lastSeed=j.seed; }
+  const sub = j.seed ? `Seed ${j.seed} · klick zum Ansehen` : 'klick zum Ansehen';
+  toast('✨','Bild fertig', sub, imgs[0], ()=>openLightboxUrl(imgs[0]), false);
   delete tracked[id];
 }
 function onJobError(id, j){

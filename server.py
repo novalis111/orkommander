@@ -95,6 +95,8 @@ TOOLS = [
             {"name": "aspect", "type": "select", "label": "Format",
              "options": ["Quadrat 1:1", "Quer 3:2", "Hoch 2:3", "Breit 16:9"]},
             {"name": "count", "type": "number", "label": "Anzahl Bilder", "default": 1},
+            {"name": "seed", "type": "text", "label": "Seed (leer = zufällig, fest = reproduzierbar)",
+             "placeholder": "leer lassen für Zufall"},
         ],
         "engine": "flux",
     },
@@ -380,10 +382,20 @@ async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
     cmd = [str(VENV_PY), str(FLUX), prompt, "-o", str(job_out),
            "--steps", str(q["steps"]), "--count", str(int(params.get("count", 1) or 1)),
            "-W", str(w), "-H", str(h)]
+    # Reproduzierbarkeit: fester Seed wenn angegeben (sonst wuerfelt flux_cli)
+    seed_in = params.get("seed")
+    if seed_in:
+        cmd += ["--seed", str(int(seed_in))]
     if upload is not None:
         cmd += ["-i", str(upload), "-s", str(float(params.get("strength", 0.55) or 0.55))]
     await _run(cmd, timeout=1800)
     imgs = sorted(job_out.glob("*.png"))
+    # Verwendeten Seed aus Dateiname extrahieren (flux_<seed>_N.png) -> in den Job
+    if imgs:
+        import re
+        m = re.search(r"flux_(\d+)_", imgs[0].name)
+        if m:
+            job["seed"] = int(m.group(1))
 
     # Hi-Res-Refine: jedes Basisbild 2x hochskalieren (UltraSharp) fuer Enterprise-
     # Schaerfe. (Voller Latent-Refine-Pass folgt, wenn VRAM-Budget verifiziert.)
@@ -850,6 +862,7 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  steps: int = Form(25), count: int = Form(1),
                  strength: float = Form(0.55), model: str = Form(""),
                  quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
+                 seed: str = Form(""),
                  image: UploadFile | None = File(None),
                  mask: UploadFile | None = File(None)) -> JSONResponse:
     import sys
@@ -876,7 +889,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                     "result": [], "error": None, "ts": time.time()}
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
-              "quality": quality, "aspect": aspect, "_mask_server": mask_server}
+              "quality": quality, "aspect": aspect, "_mask_server": mask_server,
+              "seed": (seed.strip() or None)}
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
     JOBS[job_id]["queue_pos"] = JOB_QUEUE.qsize()
@@ -888,7 +902,8 @@ async def job_status(job_id: str) -> JSONResponse:
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "Job unbekannt")
-    return JSONResponse({k: job[k] for k in ("id", "status", "result", "error")})
+    return JSONResponse({**{k: job[k] for k in ("id", "status", "result", "error")},
+                         "seed": job.get("seed")})
 
 
 @app.get(f"{ROOT}/api/jobs")
