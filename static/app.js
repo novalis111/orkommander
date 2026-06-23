@@ -126,13 +126,16 @@ function wireBrush(){
 }
 async function ipCast(){
   const st=inpaintState; const btn=$('#ip-cast'); const res=$('#result');
+  if(!st || !st.file){ res.innerHTML='<div class="errbox">Erst ein Bild laden (klicken / ziehen / Strg+V).</div>'; return; }
   const prompt=$('#ip-prompt').value.trim();
   if(!prompt){ res.innerHTML='<div class="errbox">Bitte beschreiben, was rein soll.</div>'; return; }
   // Maske auf Originalgroesse rendern: weiss = Bereich, schwarz = Rest
+  const src=st.mask.getContext('2d').getImageData(0,0,st.w,st.h);
+  // Pruefen ob ueberhaupt gemalt wurde
+  let painted=false; for(let i=3;i<src.data.length;i+=4){ if(src.data[i]>10){painted=true;break;} }
+  if(!painted){ res.innerHTML='<div class="errbox">Bitte erst die Stelle übermalen, die ersetzt werden soll.</div>'; return; }
   const full=document.createElement('canvas'); full.width=st.img.naturalWidth; full.height=st.img.naturalHeight;
   const fx=full.getContext('2d'); fx.fillStyle='#000'; fx.fillRect(0,0,full.width,full.height);
-  // gemalte (rote) Pixel -> weiss
-  const src=st.mask.getContext('2d').getImageData(0,0,st.w,st.h);
   const tmp=document.createElement('canvas'); tmp.width=st.w; tmp.height=st.h;
   const td=tmp.getContext('2d'); const out=td.createImageData(st.w,st.h);
   for(let i=0;i<src.data.length;i+=4){ const a=src.data[i+3]; const v=a>10?255:0;
