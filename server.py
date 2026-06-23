@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -63,13 +64,17 @@ ORKOPROX_MODEL = os.environ.get("ORKOPROX_MODEL", "chat")
 
 
 def orkoprox_chat(messages: list[dict], model: str | None = None,
-                  timeout: int = 120) -> str:
-    """Wiederverwendbarer orkoprox-Chat-Call (OpenAI-kompatibel). DRY-Basis
-    fuer kuenftige Text-Tools (Zusammenfassen/Uebersetzen/Doc-Q&A)."""
+                  timeout: int = 120, max_tokens: int | None = None) -> str:
+    """Wiederverwendbarer LLM-Chat-Call (OpenAI-kompatibel, Provider via .env).
+    DRY-Basis fuer Text-Tools (Zusammenfassen/Uebersetzen/Agent-Edit/Doc-Q&A).
+    KEINE Abhaengigkeit von orkoprox als Produkt — generischer Endpunkt."""
     if not ORKOPROX_URL or not ORKOPROX_KEY:
-        raise RuntimeError("orkoprox nicht konfiguriert (orko-web/.env fehlt?).")
+        raise RuntimeError("LLM-Endpoint nicht konfiguriert (orko-web/.env fehlt?).")
     import urllib.request
-    body = json.dumps({"model": model or ORKOPROX_MODEL, "messages": messages}).encode()
+    payload = {"model": model or ORKOPROX_MODEL, "messages": messages}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         f"{ORKOPROX_URL}/v1/chat/completions", data=body,
         headers={"Content-Type": "application/json",
@@ -77,6 +82,35 @@ def orkoprox_chat(messages: list[dict], model: str | None = None,
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read())
     return data["choices"][0]["message"]["content"]
+
+
+# ── Agent-Edit-Aktionen (datengetrieben, analog TOOLS) ──
+# Jede Aktion: System-Disziplin + Anweisung + Tier + Output-Ziel.
+AGENT_ACTIONS = {
+    "rewrite": {
+        "label": "Umformulieren", "tier": "compose", "output": "inplace",
+        "system": "Du überarbeitest den Text. Gib AUSSCHLIESSLICH den vollständigen "
+                  "überarbeiteten Text zurück — keine Erklärung, keine Code-Fences, keine Vorrede.",
+        "instruction": "Formuliere den folgenden Text klarer und flüssiger, behalte Aussage und Sprache bei.",
+    },
+    "extend": {
+        "label": "Erweitern", "tier": "compose", "output": "inplace",
+        "system": "Du erweiterst den Text. Gib AUSSCHLIESSLICH den vollständigen erweiterten "
+                  "Text zurück — keine Erklärung, keine Code-Fences.",
+        "instruction": "Führe den folgenden Text im selben Stil sinnvoll weiter / baue ihn aus.",
+    },
+    "summarize": {
+        "label": "Zusammenfassen", "tier": "long_context", "output": "newfile", "suffix": ".summary.md",
+        "system": "Du fasst zusammen. Gib AUSSCHLIESSLICH die Zusammenfassung als Markdown zurück.",
+        "instruction": "Fasse den folgenden Text prägnant zusammen (Kernpunkte als Markdown).",
+    },
+    "newfile": {
+        "label": "Neue Datei aus Beschreibung", "tier": "compose", "output": "newfile", "suffix": ".md",
+        "system": "Du erstellst ein neues Markdown-Dokument. Gib AUSSCHLIESSLICH den "
+                  "Dokument-Inhalt als Markdown zurück.",
+        "instruction": "Erstelle ein neues Markdown-Dokument gemäß dieser Beschreibung:",
+    },
+}
 
 # --- Tool-Registry (HIER erweitern — eine Kachel = ein Eintrag) ------------
 # kind: "render" (Bild raus), "text" (Text rein/raus), "dump" (Ablage)
@@ -399,7 +433,6 @@ async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
     imgs = sorted(job_out.glob("*.png"))
     # Verwendeten Seed aus Dateiname extrahieren (flux_<seed>_N.png) -> in den Job
     if imgs:
-        import re
         m = re.search(r"flux_(\d+)_", imgs[0].name)
         if m:
             job["seed"] = int(m.group(1))
@@ -1355,6 +1388,82 @@ async def context_presets() -> JSONResponse:
             fm, _ = _split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
             out.append({"id": f.stem, "label": fm.get("label", f.stem)})
     return JSONResponse(out)
+
+
+# ── Agent-Edit-Schleife: Datei + Ordner-Kontext + Aktion -> Vorschlag (Diff vor Schreiben) ──
+HISTORY_DIR = ".orko/history"
+
+
+@app.post(f"{ROOT}/api/agent/edit")
+async def agent_edit(root: str = Form(...), path: str = Form(...),
+                     action: str = Form(...),
+                     selection: str = Form(""), hint: str = Form("")) -> JSONResponse:
+    """Fuehrt eine Agent-Aktion im Ordner-Kontext aus. Liefert NUR den Vorschlag
+    (schreibt NICHTS — das macht /apply nach Diff-Bestaetigung)."""
+    act = AGENT_ACTIONS.get(action)
+    if not act:
+        raise HTTPException(400, f"Unbekannte Aktion: {action}")
+    src = _safe(root, path)
+    # Selektion schlaegt Ganzdatei (Token-Netz Stufe 2)
+    content = selection.strip()
+    if not content and action != "newfile":
+        if not src.is_file():
+            raise HTTPException(404, "Datei nicht gefunden")
+        content = src.read_text(encoding="utf-8", errors="replace")
+    ctx = resolve_context(root, path)
+    # Token-Netz Stufe 1: grobe Schaetzung, Eskalation statt stiller Truncation
+    est = (len(ctx["system_prompt"]) + len(content)) // 4
+    tier = act["tier"]
+    if est > 6000 and tier == "compose":
+        tier = "long_context"
+    sys_prompt = (ctx["system_prompt"] + "\n\n" if ctx["system_prompt"] else "") + act["system"]
+    user = f"{act['instruction']}\n"
+    if hint:
+        user += f"Zusätzlicher Hinweis: {hint}\n"
+    user += f"\n--- INHALT ---\n{content}" if action != "newfile" else f"\n{hint or content}"
+    try:
+        result = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: orkoprox_chat(
+                [{"role": "system", "content": sys_prompt},
+                 {"role": "user", "content": user}],
+                model=tier, timeout=120, max_tokens=4000))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"LLM-Fehler: {e}")
+    # Code-Fences defensiv strippen (falls Modell sie doch setzt)
+    result = re.sub(r"^```[a-z]*\n?|\n?```$", "", result.strip())
+    return JSONResponse({"action": action, "output": act["output"],
+                         "suffix": act.get("suffix", ".md"),
+                         "original": content, "proposal": result,
+                         "context_layers": len(ctx["layers"]), "tier_used": tier})
+
+
+@app.post(f"{ROOT}/api/agent/apply")
+async def agent_apply(root: str = Form(...), path: str = Form(...),
+                      content: str = Form(...), output: str = Form("inplace"),
+                      suffix: str = Form(".md")) -> JSONResponse:
+    """Schreibt den bestaetigten Vorschlag. inplace = Snapshot+ueberschreiben,
+    newfile = neue Datei neben der Quelle. Erst NACH Diff-Bestaetigung im Frontend."""
+    src = _safe(root, path)
+    if output == "newfile":
+        base = src if src.is_dir() else src.parent
+        stem = (src.stem if src.is_file() else "neu")
+        dst = base / f"{stem}{suffix}"
+        n = 2
+        while dst.exists():
+            dst = base / f"{stem}-{n}{suffix}"; n += 1
+        dst.write_text(content, encoding="utf-8")
+    else:  # inplace: Snapshot in .orko/history, dann ueberschreiben
+        if src.is_file():
+            hist = src.parent / HISTORY_DIR
+            hist.mkdir(parents=True, exist_ok=True)
+            snaps = sorted(hist.glob(f"{src.name}.*"))
+            for old in snaps[:-19]:    # FIFO, max 20
+                old.unlink()
+            (hist / f"{src.name}.{len(snaps)+1:04d}").write_text(
+                src.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+        dst = src
+        dst.write_text(content, encoding="utf-8")
+    return JSONResponse({"ok": True, "written": str(dst.relative_to(ROOTS[root].resolve()))})
 
 
 @app.post(f"{ROOT}/api/fs/upload")
