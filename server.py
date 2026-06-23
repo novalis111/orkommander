@@ -725,7 +725,10 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     if image is not None and image.filename:
         upload_path = UPLOAD_DIR / f"{job_id}_{Path(image.filename).name}"
         upload_path.write_bytes(await image.read())
+    _tool = TOOLS_BY_ID.get(tool, {})
     JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
+                    "icon": _tool.get("icon", "✨"),
+                    "label": (prompt or _tool.get("title", "Bild"))[:48],
                     "result": [], "error": None, "ts": time.time()}
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
@@ -740,6 +743,16 @@ async def job_status(job_id: str) -> JSONResponse:
     if not job:
         raise HTTPException(404, "Job unbekannt")
     return JSONResponse({k: job[k] for k in ("id", "status", "result", "error")})
+
+
+@app.get(f"{ROOT}/api/jobs")
+async def jobs_list() -> JSONResponse:
+    """Alle Render-Jobs (laufend + fertig + Fehler), neueste zuerst — fuer die
+    persistente Queue-Ansicht (ueberlebt Browser-Reload, solange Service laeuft)."""
+    items = sorted(JOBS.values(), key=lambda j: j.get("ts", 0), reverse=True)[:30]
+    return JSONResponse([{k: j.get(k) for k in
+                          ("id", "status", "icon", "label", "result", "error", "ts")}
+                         for j in items])
 
 
 
@@ -856,8 +869,15 @@ def _kind(p: Path) -> str:
 @app.get(f"{ROOT}/api/fs/list")
 async def fs_list(root: str = "inbox", path: str = "") -> JSONResponse:
     target = _safe(root, path)
+    # Robust: fehlt der Ordner (z.B. von Nextcloud-Sync entfernt), wieder anlegen
+    # und leer zeigen — NIE 404, damit der Browser nicht ins Leere laeuft.
+    if not target.exists():
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except Exception:  # noqa: BLE001
+            return JSONResponse({"root": root, "path": path, "parent": "", "entries": []})
     if not target.is_dir():
-        raise HTTPException(404, "Kein Verzeichnis")
+        raise HTTPException(400, "Kein Verzeichnis (ist eine Datei)")
     entries = []
     for p in sorted(target.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
         rel = str(p.relative_to(ROOTS[root].resolve()))

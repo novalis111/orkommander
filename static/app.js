@@ -183,6 +183,18 @@ function dockError(id, err){
 }
 function updateDockVisibility(){ const d=$('#jobdock'); if(d) d.style.display = d.children.length ? 'flex':'none'; }
 
+// Job-Dock beim Laden aus dem Server rekonstruieren (ueberlebt Reload)
+async function restoreJobs(){
+  let jobs; try{ jobs=await (await fetch(`${ROOT}/api/jobs`)).json(); }catch(e){ return; }
+  jobs.slice().reverse().forEach(j=>{           // aelteste zuerst einfuegen -> neueste oben
+    if($('#jd-'+j.id)) return;
+    addDockJob(j.id, j.icon||'✨', j.label||'Bild');
+    if(j.status==='done') dockDone(j.id, j.result||[]);
+    else if(j.status==='error') dockError(j.id, j.error);
+    else { trackJob(j.id, j.tool, null); }      // laufende wieder pollen
+  });
+}
+
 // ---- Toasts ----
 function toast(icon,title,sub,img,onclick,isErr){
   let box=$('#toasts'); if(!box){box=document.createElement('div');box.id='toasts';box.className='toasts';document.body.appendChild(box);}
@@ -484,7 +496,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#lightbox')
 $('#hero').src = `${ROOT}/static/img/orko_avatar.png`;
 $('#hero').onerror = ()=>{ $('#hero').onerror=null; $('#hero').src = `${ROOT}/static/img/orko_hero.png`; };
 renderQuickLinks();
-loadTools(); health(); loadBaskets();
+loadTools(); health(); loadBaskets(); restoreJobs();
 setInterval(health,15000); setInterval(loadBaskets,20000);
 // Tools alle 30s neu laden -> gesperrte Kacheln schalten frei, sobald Modell geladen
 setInterval(loadTools,30000);
