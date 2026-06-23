@@ -571,7 +571,13 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
         raise RuntimeError("Bitte einen Prompt angeben.")
     img = _copy_to_comfy_input(upload, job["id"])
     seed = uuid.uuid4().int % (2**32)
-    wf = _flux_base(prompt)
+    # Inpaint: Prompt verstaerken, damit FLUX-Fill ein EIGENSTAENDIGES Objekt malt
+    # (sonst neigt es zu "Umgebung fortsetzen"). Nur fuer inpaint, nicht andere Engines.
+    eff_prompt = prompt
+    if engine == "inpaint":
+        eff_prompt = (f"{prompt}, clearly visible, detailed, distinct subject "
+                      f"filling the masked area, high quality")
+    wf = _flux_base(eff_prompt)
 
     if engine == "inpaint":
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": FILL_UNET}}
@@ -582,9 +588,15 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
             # Maske als 2. Bild laden, Alpha/Luminanz -> Maske.
             wf["22"] = {"class_type": "LoadImage", "inputs": {"image": mask_name}}
             wf["23"] = {"class_type": "ImageToMask", "inputs": {"image": ["22", 0], "channel": "red"}}
+            # Maske vergroessern + weiche Kante: gibt FLUX-Fill Raum, etwas
+            # EIGENSTAENDIGES zu rendern (statt nur die Raender anzupassen).
+            wf["25"] = {"class_type": "GrowMask",
+                        "inputs": {"mask": ["23", 0], "expand": 24, "tapered_corners": True}}
+            wf["26"] = {"class_type": "FeatherMask",
+                        "inputs": {"mask": ["25", 0], "left": 12, "top": 12, "right": 12, "bottom": 12}}
             wf["24"] = {"class_type": "InpaintModelConditioning",
                         "inputs": {"positive": ["14", 0], "negative": ["13", 0],
-                                   "vae": ["12", 0], "pixels": ["20", 0], "mask": ["23", 0],
+                                   "vae": ["12", 0], "pixels": ["20", 0], "mask": ["26", 0],
                                    "noise_mask": True}}
             wf["16"] = {"class_type": "KSampler",
                         "inputs": {"model": ["10", 0], "positive": ["24", 0], "negative": ["24", 1],

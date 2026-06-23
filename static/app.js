@@ -74,10 +74,11 @@ function openInpaint(t){
     </div>
     <div id="ip-editor" style="display:none">
       <div class="ip-tools">
-        <label>Pinsel <input type="range" id="ip-brush" min="8" max="120" value="40"></label>
+        <label>Pinsel <input type="range" id="ip-brush" min="8" max="160" value="60"></label>
+        <label>Stärke <input type="range" id="ip-strength" min="0.5" max="1" step="0.05" value="0.95"><span id="ip-sv">0.95</span></label>
         <button class="mini" id="ip-clear">Maske löschen</button>
-        <span class="ip-hint">male über die Stelle (z.B. den offenen Mund)</span>
       </div>
+      <div class="ip-tip">💡 Für ein NEUES Objekt: großzügig maskieren (nicht nur das kleine Loch) + Stärke hoch. Kleine Masken → FLUX passt nur die Ränder an.</div>
       <div class="ip-stage" id="ip-stage">
         <canvas id="ip-img"></canvas><canvas id="ip-mask"></canvas>
       </div>
@@ -122,6 +123,7 @@ function wireBrush(){
   mc.addEventListener('pointerdown',start); mc.addEventListener('pointermove',move);
   window.addEventListener('pointerup',end);
   $('#ip-clear').onclick=()=>ctx.clearRect(0,0,mc.width,mc.height);
+  const sv=$('#ip-strength'); if(sv) sv.oninput=()=>{ $('#ip-sv').textContent=sv.value; };
   $('#ip-cast').onclick=ipCast;
 }
 async function ipCast(){
@@ -146,6 +148,7 @@ async function ipCast(){
   btn.disabled=true;
   const fd=new FormData();
   fd.append('tool','inpaint'); fd.append('prompt',prompt);
+  fd.append('strength', ($('#ip-strength')&&$('#ip-strength').value)||'0.95');
   fd.append('image', st.file, st.file.name||'bild.png');
   fd.append('mask', maskBlob, 'mask.png');
   try{
