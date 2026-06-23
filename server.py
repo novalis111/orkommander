@@ -32,12 +32,15 @@ HOME = Path.home()
 FLUX = HOME / "daten/Projekte/orko/tools/imagegen/flux_cli.py"
 VENV_PY = HOME / ".venvs/comfyui/bin/python"
 AGY = HOME / ".local/bin/agy"
-OUT_DIR = HOME / "nextcloud/outbox/orko_web"        # interne Web-Daten
-RENDER_DIR = HOME / "nextcloud/outbox/flux_renders"  # EIN Bilder-Topf (CLI + Web)
+# orko_data = Default-Heimat des Orkommander (KONFIGURIERBAR via ORKO_DATA_DIR).
+# Nextcloud-gesynct "on top", aber der User kann den Pfad frei setzen — nicht festgenagelt.
+ORKO_DATA = Path(os.environ.get("ORKO_DATA_DIR", str(HOME / "nextcloud/orkommander"))).expanduser()
+RENDER_DIR = ORKO_DATA / "renders"          # erzeugte Bilder (flux/agy) — in der Heimat
+OUT_DIR = ORKO_DATA / ".orko_web"           # interne Web-Daten (versteckt)
 UPLOAD_DIR = OUT_DIR / "_uploads"
-DUMP_DIR = OUT_DIR / "_dumps"
-INBOX_DIR = HOME / "nextcloud/inbox/orko_baskets"   # Melanies Pakete fuer Orko
-for d in (OUT_DIR, RENDER_DIR, UPLOAD_DIR, DUMP_DIR, INBOX_DIR):
+DUMP_DIR = ORKO_DATA / "notizen"            # Notizen/Dumps sichtbar in der Heimat
+INBOX_DIR = HOME / "nextcloud/inbox/orko_baskets"   # Melanies Pakete fuer Orko (bleibt inbox)
+for d in (ORKO_DATA, OUT_DIR, RENDER_DIR, UPLOAD_DIR, DUMP_DIR, INBOX_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 # Unter welchem Pfad-Praefix laeuft die App hinter Caddy?
@@ -1049,8 +1052,11 @@ async def files(path: str) -> FileResponse:
 # --- Datei-Browser (Inbox/Outbox) ------------------------------------------
 # Whitelist der erlaubten Wurzeln. Client schickt root-Key + relativen Pfad,
 # NIE absolute Pfade. Jeder Pfad wird gegen die Wurzel geprueft (kein .. raus).
+# Gemountete Wurzeln. orko_data = Heimat des Orkommander (Default, Nextcloud-gesynct),
+# orko = lokales Orko-Repo (zum Stöbern), inbox/outbox = Nextcloud-Austausch.
 ROOTS = {
-    "orko": HOME / "daten/Projekte/orko",   # Hauptarbeits-Repo (Markdown/Bilder/PDF/…)
+    "orko_data": ORKO_DATA,                         # DEFAULT-Heimat (konfigurierbar, s.o.)
+    "orko": HOME / "daten/Projekte/orko",          # lokales Orko-Repo (Markdown/Bilder/PDF/…)
     "inbox": HOME / "nextcloud/inbox",
     "outbox": HOME / "nextcloud/outbox",
 }

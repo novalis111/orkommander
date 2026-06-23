@@ -5,14 +5,28 @@
 'use strict';
 
 const CMD = {
-  roots: [['orko','📦 orko'],['inbox','📥 inbox'],['outbox','📤 outbox']],
+  roots: [['orko_data','🏠 orkommander'],['orko','📦 orko'],['inbox','☁ nextcloud/inbox'],['outbox','☁ nextcloud/outbox']],
   panes: [
-    {id:'L', tabs:[{root:'orko', path:'', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
-    {id:'R', tabs:[{root:'outbox', path:'flux_renders', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
+    {id:'L', tabs:[{root:'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
+    {id:'R', tabs:[{root:'orko_data', path:'renders', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
   ],
   active: 0,
   clip: null,   // {root, items:[rel...], mode:'copy'|'cut'}
 };
+// Deeplink: URL-Hash #root=X&path=Y öffnet den linken Pane direkt dort (teilbar im LAN).
+function cmdApplyHash(){
+  const h=location.hash.replace(/^#/,''); if(!h) return false;
+  const p=new URLSearchParams(h); const root=p.get('root'), path=p.get('path');
+  if(root && CMD.roots.some(r=>r[0]===root)){
+    CMD.panes[0].tabs[0].root=root; CMD.panes[0].tabs[0].path=path||''; return true;
+  }
+  return false;
+}
+function cmdUpdateHash(){
+  const t=tab(0);   // linker Pane ist der "Adress"-Pane für Deeplinks
+  const h=`root=${t.root}&path=${encodeURIComponent(t.path)}`;
+  if(location.hash.replace(/^#/,'')!==h) history.replaceState(null,'',`#${h}`);
+}
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
@@ -27,7 +41,7 @@ function cmdOpen(){
   el.innerHTML=`
     <div class="cmd-bar">
       <img class="cmd-orko" id="cmd-orko" alt="Orko">
-      <span class="cmd-title">ORKO <i>Commander</i></span>
+      <span class="cmd-title">orkommander</span>
       <div class="cmd-actions">
         <button class="cmd-act create" id="act-txt2img">🎨 Bild erschaffen</button>
         <button class="cmd-act" id="act-agy">✨ agy</button>
@@ -71,6 +85,7 @@ function cmdOpen(){
   $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
   $('#act-queue').onclick=()=>openQueue();
+  cmdApplyHash();                       // Deeplink: #root=X&path=Y öffnet linken Pane dort
   renderFavs(); cmdRender(0); cmdRender(1); cmdHealth();
   document.addEventListener('keydown', cmdKeys);
 }
@@ -106,6 +121,7 @@ async function cmdLoad(i){
   if(t.path) t.entries.unshift({name:'..', up:true, dir:true, rel:t.parent||'', kind:'up'});
   t.sel=new Set(); t.cur=0;
   cmdRender(i);
+  if(i===0) cmdUpdateHash();            // linker Pane = teilbare Adresse
 }
 function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries); }); cmdRender(0); cmdRender(1); }
 
@@ -152,6 +168,7 @@ function cmdRender(i){
         <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">📝</button>
         <button class="qa" data-qa="mkdir" title="Neuer Ordner">📁＋</button>
         ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">📋</button>`:''}
+        <button class="qa" data-qa="link" title="Link zu diesem Ordner kopieren (teilbar im LAN)">🔗</button>
         <button class="qa" data-qa="reload" title="Neu laden">↻</button>
       </span>
     </div>
@@ -173,6 +190,7 @@ function cmdRender(i){
     if(qa==='newmd') cmdNewFile(i);
     else if(qa==='mkdir') cmdMkdir(i);
     else if(qa==='paste') cmdPaste(i);
+    else if(qa==='link') cmdCopyLink(i);
     else if(qa==='reload') cmdLoad(i);
   });
   // Rechtsklick in den LEERRAUM der Liste = Ordner-Aktionen (neue Datei/Ordner/Einfügen)
@@ -412,6 +430,14 @@ async function cmdNewFile(i){
   try{ res=await _fsPost('newfile', {root:t.root, dir:t.path, name:n}); }
   catch(err){ return toast('⚠️','Datei fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(i); toast('📝','Datei erstellt', res.name||n, null,null,false);
+}
+// Deeplink zum aktuellen Ordner in die Zwischenablage (teilbar im LAN, z.B. an Melanie)
+async function cmdCopyLink(i){
+  const t=tab(i);
+  // Host-URL ohne 127.0.0.1 (sonst für andere im LAN nutzlos) — aktuelle Origin nehmen
+  const url=`${location.origin}${location.pathname}#root=${t.root}&path=${encodeURIComponent(t.path)}`;
+  try{ await navigator.clipboard.writeText(url); toast('🔗','Link kopiert', url.replace(location.origin,''), null,null,false); }
+  catch(e){ prompt('Link kopieren:', url); }
 }
 // Rechtsklick im Leerraum: Ordner-Aktionen
 function cmdEmptyMenu(ev, i){
