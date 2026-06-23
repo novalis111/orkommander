@@ -42,6 +42,42 @@ for d in (OUT_DIR, RENDER_DIR, UPLOAD_DIR, DUMP_DIR, INBOX_DIR):
 # Unter welchem Pfad-Praefix laeuft die App hinter Caddy?
 ROOT = os.environ.get("ORKO_WEB_ROOT", "/orko").rstrip("/")
 
+# --- orkoprox (LLM-Proxy, EU-AI-Act-SSOT) ----------------------------------
+# Credentials aus orko-web/.env (gitignored). orkoprox = Nachfolger tc-llm-proxy,
+# OpenAI-kompatibel. Instanz aktuell unter llm.example.com erreichbar.
+def _load_env_file(path: Path) -> None:
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+_load_env_file(BASE / ".env")
+ORKOPROX_URL = os.environ.get("ORKOPROX_URL", "").rstrip("/")
+ORKOPROX_KEY = os.environ.get("ORKOPROX_API_KEY", "")
+ORKOPROX_MODEL = os.environ.get("ORKOPROX_MODEL", "chat")
+
+
+def orkoprox_chat(messages: list[dict], model: str | None = None,
+                  timeout: int = 120) -> str:
+    """Wiederverwendbarer orkoprox-Chat-Call (OpenAI-kompatibel). DRY-Basis
+    fuer kuenftige Text-Tools (Zusammenfassen/Uebersetzen/Doc-Q&A)."""
+    if not ORKOPROX_URL or not ORKOPROX_KEY:
+        raise RuntimeError("orkoprox nicht konfiguriert (orko-web/.env fehlt?).")
+    import urllib.request
+    body = json.dumps({"model": model or ORKOPROX_MODEL, "messages": messages}).encode()
+    req = urllib.request.Request(
+        f"{ORKOPROX_URL}/v1/chat/completions", data=body,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {ORKOPROX_KEY}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    return data["choices"][0]["message"]["content"]
+
 # --- Tool-Registry (HIER erweitern — eine Kachel = ein Eintrag) ------------
 # kind: "render" (Bild raus), "text" (Text rein/raus), "dump" (Ablage)
 TOOLS = [
@@ -601,7 +637,8 @@ async def health() -> JSONResponse:
     except Exception:  # noqa: BLE001
         pass
     return JSONResponse({"status": "ok", "comfyui": comfy,
-                         "agy": AGY.exists(), "jobs": len(JOBS)})
+                         "agy": AGY.exists(), "jobs": len(JOBS),
+                         "orkoprox": bool(ORKOPROX_URL and ORKOPROX_KEY)})
 
 
 @app.post(f"{ROOT}/api/render")
