@@ -1005,7 +1005,17 @@ async def fs_upload(root: str = Form(...), path: str = Form(""),
 @app.get(ROOT, response_class=HTMLResponse)
 @app.get(f"{ROOT}/", response_class=HTMLResponse)
 async def hub() -> HTMLResponse:
-    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    # Cache-Busting: mtime der Assets anhaengen -> Browser laedt bei jedem Edit frisch
+    try:
+        v_js = int((STATIC / "app.js").stat().st_mtime)
+        v_css = int((STATIC / "app.css").stat().st_mtime)
+        html = html.replace("static/app.js", f"static/app.js?v={v_js}")
+        html = html.replace("static/app.css", f"static/app.css?v={v_css}")
+    except Exception:  # noqa: BLE001
+        pass
+    # Caddy/Browser nicht cachen lassen (die HTML selbst ist klein + dynamisch)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
 # statische Assets (Hero-Image, css/js) unter ROOT/static
