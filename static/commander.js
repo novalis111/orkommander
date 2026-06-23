@@ -149,11 +149,13 @@ function cmdMenu(ev, i, e){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
     items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);
     items.push(['▶ Abspielen', ()=>window.open(raw,'_blank')]);
-  } else if(!e.dir && e.name.toLowerCase().endsWith('.md')){
-    items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
+  } else if(!e.dir && (e.name.toLowerCase().endsWith('.md') || e.kind==='text')){
+    items.push(['🪄 Umformulieren (Orko)', ()=>agentEdit(i, e, 'rewrite')]);
+    items.push(['🪄 Erweitern (Orko)', ()=>agentEdit(i, e, 'extend')]);
+    items.push(['🪄 Zusammenfassen (Orko)', ()=>agentEdit(i, e, 'summarize')]);
+    if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
     items.push(['✏️ Editieren', ()=>{ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }]);
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
-  else if(!e.dir && e.kind==='text'){ items.push(['✏️ Editieren', ()=>{ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }]); }
   items.push(['—', null]);
   if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
   items.push(['📋 Kopieren (Strg+C)', ()=>cmdClipboard(i,'copy')]);
@@ -266,6 +268,55 @@ function cmdKeys(ev){
   else if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); }
   else if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); }
   else if((k==='F8'||k==='Delete')){ ev.preventDefault(); cmdDeleteSel(i); }
+}
+
+// ---- Agent-Edit: Datei im Ordner-Kontext bearbeiten, Diff vor Schreiben ----
+async function agentEdit(i, e, action){
+  const t=tab(i);
+  const scrim=$('#scrim'), body=$('#panel-body');
+  scrim.classList.add('open');
+  body.innerHTML=`<h2>🪄 Orko arbeitet…</h2><div class="pst">${esc(e.name)} · Kontext aus /${esc(t.path)}</div>
+    <div class="casting"><div class="ring"></div>Orko bearbeitet im Ordner-Kontext…</div>`;
+  let d;
+  try{
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel); fd.append('action',action);
+    const r=await fetch(`${ROOT}/api/agent/edit`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status);
+    d=await r.json();
+  }catch(err){ body.innerHTML=`<h2>⚠️ Fehlgeschlagen</h2><div class="errbox">${esc(''+err)}</div>
+    <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`; return; }
+  // Diff-Ansicht (einfacher Zeilen-Diff: alt rot / neu grün)
+  const diff = lineDiff(d.original||'', d.proposal||'');
+  const layers = d.context_layers||0;
+  body.innerHTML=`<h2>🪄 ${esc(AGENT_LABEL[action]||action)}</h2>
+    <div class="pst">${esc(e.name)} · ${layers} Kontext-Schicht(en) · Modell: ${esc(d.tier_used)}
+      · Ziel: ${d.output==='newfile'?'neue Datei daneben':'ersetzt Original (Undo möglich)'}</div>
+    <div class="diffbox">${diff}</div>
+    <div class="diffbtns">
+      <button class="cast" id="ag-apply">✓ Übernehmen</button>
+      <button class="mini" id="ag-retry">↻ Nochmal</button>
+      <button class="mini" id="ag-cancel">✕ Verwerfen</button>
+    </div>`;
+  $('#ag-cancel').onclick=()=>scrim.classList.remove('open');
+  $('#ag-retry').onclick=()=>agentEdit(i, e, action);
+  $('#ag-apply').onclick=async()=>{
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel);
+    fd.append('content',d.proposal); fd.append('output',d.output); fd.append('suffix',d.suffix||'.md');
+    const r=await fetch(`${ROOT}/api/agent/apply`,{method:'POST',body:fd});
+    const res=await r.json();
+    scrim.classList.remove('open'); cmdLoad(i);
+    toast('🪄','Orko fertig', res.written||e.name, null,null,false);
+  };
+}
+const AGENT_LABEL={rewrite:'Umformuliert',extend:'Erweitert',summarize:'Zusammengefasst',newfile:'Neue Datei'};
+// Minimaler Zeilen-Diff (kein npm): gleiche Zeilen grau, geänderte alt rot / neu grün
+function lineDiff(a, b){
+  const A=a.split('\n'), B=b.split('\n'); const out=[];
+  const setB=new Set(B);
+  A.forEach(l=>{ if(!setB.has(l) && l.trim()) out.push(`<div class="dl del">- ${esc(l)}</div>`); });
+  const setA=new Set(A);
+  B.forEach(l=>{ out.push(setA.has(l)?`<div class="dl">  ${esc(l)}</div>`:`<div class="dl add">+ ${esc(l)}</div>`); });
+  return out.join('')||'<div class="dl">(kein Unterschied)</div>';
 }
 
 function cmdInit(){ cmdLoad(0); cmdLoad(1); }

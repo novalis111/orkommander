@@ -400,3 +400,15 @@ footer span{color:var(--gold)}
   .cmd-keys{display:none}
   .cmd-panes{grid-template-columns:1fr; grid-template-rows:1fr 1fr}
 }
+
+/* ---- Agent-Edit Diff-Vorschau ---- */
+.diffbox{max-height:50vh; overflow-y:auto; background:#06100f; border:1px solid #1d6e6e44;
+  border-radius:9px; padding:12px; margin:14px 0; font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.5}
+.dl{white-space:pre-wrap; word-break:break-word; padding:1px 4px; border-radius:3px}
+.dl.del{background:#3a141033; color:#e0907a}
+.dl.add{background:#0f3a2533; color:#7ee0a8}
+.diffbtns{display:flex; gap:10px; align-items:center}
+.diffbtns .cast{width:auto; flex:1}
+.mini{background:#0f262a; border:1px solid #1d6e6e44; color:var(--ash); border-radius:8px;
+  padding:10px 16px; cursor:pointer; font-family:'JetBrains Mono',monospace; font-size:13px}
+.mini:hover{border-color:var(--cyan); color:var(--cyan)}

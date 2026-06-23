@@ -89,8 +89,10 @@ def orkoprox_chat(messages: list[dict], model: str | None = None,
 AGENT_ACTIONS = {
     "rewrite": {
         "label": "Umformulieren", "tier": "compose", "output": "inplace",
-        "system": "Du überarbeitest den Text. Gib AUSSCHLIESSLICH den vollständigen "
-                  "überarbeiteten Text zurück — keine Erklärung, keine Code-Fences, keine Vorrede.",
+        "system": "Du bist ein Text-Editor. Gib NUR den überarbeiteten Text selbst aus — "
+                  "exakt so, wie er in der Datei stehen soll. VERBOTEN: einleitende Sätze "
+                  "('Hier ist…', 'Klar,…'), abschließende Erklärungen ('Ich habe…'), "
+                  "Code-Fences (```), umschließende --- Trennlinien. Nur der reine Inhalt.",
         "instruction": "Formuliere den folgenden Text klarer und flüssiger, behalte Aussage und Sprache bei.",
     },
     "extend": {
@@ -1393,6 +1395,34 @@ async def context_presets() -> JSONResponse:
 # ── Agent-Edit-Schleife: Datei + Ordner-Kontext + Aktion -> Vorschlag (Diff vor Schreiben) ──
 HISTORY_DIR = ".orko/history"
 
+# Vorrede/Nachrede, die kleine Modelle trotz System-Prompt manchmal anhaengen.
+_PROSE_RE = re.compile(
+    r"^\s*(hier ist|hier kommt|klar[,!]|gerne[,!]|natürlich[,!]|sicher[,!]|"
+    r"ich habe|ich würde|der überarbeitete|die überarbeitete|folgendermaßen|"
+    r"here is|here's|sure[,!]|certainly[,!]|i('ve| have))\b.*?:?\s*$",
+    re.IGNORECASE)
+
+
+def _strip_llm_prose(text: str) -> str:
+    """Entfernt Code-Fences + typische Vorrede/Nachrede-ZEILEN. KONSERVATIV:
+    fasst --- Trenner NIE an (legitimes Markdown/Frontmatter) und gibt NIE leer
+    zurueck (Fallback: Original) — leeren statt verschmutzen waere schlimmer."""
+    t = text.strip()
+    t = re.sub(r"^```[a-zA-Z]*\n", "", t)
+    t = re.sub(r"\n```\s*$", "", t).strip()
+    lines = t.split("\n")
+    # nur fuehrende/abschliessende reine Vorrede/Nachrede-Zeilen (+ folgende Leerzeile) weg
+    while lines and _PROSE_RE.match(lines[0]):
+        lines.pop(0)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+    while lines and _PROSE_RE.match(lines[-1]):
+        lines.pop()
+        while lines and not lines[-1].strip():
+            lines.pop()
+    cleaned = "\n".join(lines).strip()
+    return cleaned if cleaned else t   # NIE leer ausliefern
+
 
 @app.post(f"{ROOT}/api/agent/edit")
 async def agent_edit(root: str = Form(...), path: str = Form(...),
@@ -1429,8 +1459,7 @@ async def agent_edit(root: str = Form(...), path: str = Form(...),
                 model=tier, timeout=120, max_tokens=4000))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"LLM-Fehler: {e}")
-    # Code-Fences defensiv strippen (falls Modell sie doch setzt)
-    result = re.sub(r"^```[a-z]*\n?|\n?```$", "", result.strip())
+    result = _strip_llm_prose(result)
     return JSONResponse({"action": action, "output": act["output"],
                          "suffix": act.get("suffix", ".md"),
                          "original": content, "proposal": result,
