@@ -43,6 +43,7 @@ function cmdOpen(){
       <img class="cmd-orko" id="cmd-orko" alt="Orko">
       <span class="cmd-title">orkommander</span>
       <div class="cmd-actions">
+        <button class="cmd-act" id="act-tree" title="Ordnerbaum (T)">🌳 Baum</button>
         <button class="cmd-act create" id="act-txt2img">🎨 Bild erschaffen</button>
         <button class="cmd-act" id="act-agy">✨ agy</button>
         <button class="cmd-act" id="act-basket">🧺 Korb</button>
@@ -85,6 +86,7 @@ function cmdOpen(){
   $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
   $('#act-queue').onclick=()=>openQueue();
+  $('#act-tree').onclick=()=>treeToggle();
   cmdApplyHash();                       // Deeplink: #root=X&path=Y öffnet linken Pane dort
   renderFavs(); cmdRender(0); cmdRender(1); cmdHealth();
   document.addEventListener('keydown', cmdKeys);
@@ -471,6 +473,7 @@ function cmdKeys(ev){
     const ce=t.entries[t.cur];
     if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel = (ce&&ce.up)?new Set():new Set([t.cur]);
     cmdRender(i); return; }
+  if((k==='t'||k==='T') && !ev.ctrlKey && !ev.metaKey){ ev.preventDefault(); treeToggle(); return; }
   if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); }
   else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); }
   else if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
@@ -528,4 +531,51 @@ function lineDiff(a, b){
   return out.join('')||'<div class="dl">(kein Unterschied)</div>';
 }
 
-function cmdInit(){ cmdLoad(0); cmdLoad(1); }
+// ── Baum-Navigation (lazy, ausklappbar) — togglebar, navigiert linken Pane ──
+const TREE = { open:false, expanded:new Set(), root:'orko_data' };
+function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree(); }
+async function treeChildren(root, path){
+  try{ return (await (await fetch(`${ROOT}/api/fs/tree?root=${root}&path=${encodeURIComponent(path)}`)).json()).dirs||[]; }
+  catch(e){ return []; }
+}
+function renderTree(){
+  let el=$('#cmd-tree');
+  if(!el){
+    // Baum + Panes in einen horizontalen Wrapper (Baum links als Sidebar)
+    const panes=$('.cmd-panes');
+    let wrap=$('#cmd-main');
+    if(panes && !wrap){ wrap=document.createElement('div'); wrap.id='cmd-main'; wrap.className='cmd-main';
+      panes.parentNode.insertBefore(wrap, panes); wrap.appendChild(panes); }
+    el=document.createElement('div'); el.id='cmd-tree'; el.className='cmd-tree';
+    if(wrap) wrap.insertBefore(el, wrap.firstChild);
+  }
+  el.classList.toggle('open', TREE.open);
+  if(!TREE.open){ el.innerHTML=''; return; }
+  TREE.root = tab(0).root;   // Baum folgt der Wurzel des linken Panes
+  el.innerHTML=`<div class="tree-head">🌳 ${esc(TREE.root)}</div><div class="tree-body" id="tree-body"></div>`;
+  treeRenderLevel($('#tree-body'), '', 0);
+}
+async function treeRenderLevel(container, path, depth){
+  if(!container) return;
+  const dirs=await treeChildren(TREE.root, path);
+  for(const d of dirs){
+    const row=document.createElement('div'); row.className='tree-row'; row.style.paddingLeft=(8+depth*16)+'px';
+    const exp=TREE.expanded.has(TREE.root+':'+d.rel);
+    row.innerHTML=`<span class="tree-tw">${d.has_sub?(exp?'▾':'▸'):'·'}</span><span class="tree-nm">${esc(d.name)}</span>`;
+    container.appendChild(row);
+    const kids=document.createElement('div'); kids.className='tree-kids'; container.appendChild(kids);
+    row.querySelector('.tree-tw').onclick=async(ev)=>{ ev.stopPropagation();
+      if(!d.has_sub) return;
+      const key=TREE.root+':'+d.rel;
+      if(TREE.expanded.has(key)){ TREE.expanded.delete(key); kids.innerHTML=''; row.querySelector('.tree-tw').textContent='▸'; }
+      else { TREE.expanded.add(key); row.querySelector('.tree-tw').textContent='▾'; await treeRenderLevel(kids, d.rel, depth+1); }
+    };
+    row.querySelector('.tree-nm').onclick=()=>{ tab(0).root=TREE.root; tab(0).path=d.rel; CMD.active=0; cmdLoad(0); };
+    if(exp) await treeRenderLevel(kids, d.rel, depth+1);
+  }
+}
+
+function cmdInit(){
+  TREE.open = localStorage.getItem('orkoTree')==='1';
+  cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();
+}

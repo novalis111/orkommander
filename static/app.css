@@ -503,3 +503,21 @@ footer span{color:var(--gold)}
 .markdown img{max-width:100%; border-radius:var(--radius-md)}
 .markdown hr{border:none; border-top:1px solid var(--bd); margin:1.5em 0}
 @media(max-width:720px){ .cv-title{font-size:13px} .cv-btn{padding:0 var(--space-2)} }
+
+/* ── Baum-Navigation (lazy Sidebar links) ── */
+.cmd-main{flex:1; display:flex; min-height:0; overflow:hidden}
+.cmd-main .cmd-panes{flex:1}
+.cmd-tree{width:0; flex-shrink:0; overflow:hidden; background:var(--surface-1);
+  border-right:1px solid var(--bd); transition:width .18s ease; display:flex; flex-direction:column}
+.cmd-tree.open{width:240px}
+.tree-head{padding:var(--space-2) var(--space-3); font-size:11px; color:var(--gold); letter-spacing:.04em;
+  border-bottom:1px solid var(--bd); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tree-body{flex:1; overflow-y:auto; padding:var(--space-1) 0}
+.tree-row{display:flex; align-items:center; gap:var(--space-1); min-height:30px; cursor:pointer;
+  font-size:12px; color:var(--parch); white-space:nowrap}
+.tree-row:hover{background:var(--surface-2)}
+.tree-tw{width:18px; text-align:center; color:var(--cyan-dim); flex-shrink:0; font-size:11px}
+.tree-tw:hover{color:var(--cyan)}
+.tree-nm{flex:1; overflow:hidden; text-overflow:ellipsis; padding-right:var(--space-2)}
+.tree-nm:hover{color:var(--gold-bright)}
+@media(max-width:720px){ .cmd-tree.open{width:160px} }

@@ -1289,6 +1289,32 @@ async def fs_list(root: str = "inbox", path: str = "") -> JSONResponse:
     return JSONResponse({"root": root, "path": path, "parent": parent, "entries": entries})
 
 
+@app.get(f"{ROOT}/api/fs/tree")
+async def fs_tree(root: str = "orko_data", path: str = "") -> JSONResponse:
+    """Nur die direkten UNTERORDNER eines Pfades (lazy Baum-Navigation, kein
+    rekursives Voll-Laden). Secrets/Blocked ausgespart."""
+    target = _safe(root, path)
+    base = ROOTS[root].resolve()
+    dirs = []
+    if target.is_dir():
+        for p in sorted(target.iterdir(), key=lambda x: x.name.lower()):
+            if not p.is_dir():
+                continue
+            rel = p.relative_to(base)
+            if _is_blocked(rel):
+                continue
+            # hat dieser Ordner selbst Unterordner? (für Aufklapp-Pfeil) — billig: erstes Vorkommen
+            has_sub = False
+            try:
+                for c in p.iterdir():
+                    if c.is_dir() and not _is_blocked(c.relative_to(base)):
+                        has_sub = True; break
+            except Exception:  # noqa: BLE001
+                pass
+            dirs.append({"name": p.name, "rel": str(rel), "has_sub": has_sub})
+    return JSONResponse({"root": root, "path": path, "dirs": dirs})
+
+
 @app.get(f"{ROOT}/api/fs/raw")
 async def fs_raw(root: str, path: str, download: int = 0) -> FileResponse:
     target = _safe(root, path)
