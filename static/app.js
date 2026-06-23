@@ -16,16 +16,28 @@ async function health(){
 }
 function setDot(id,up){ const el=$('#'+id); if(el){el.classList.toggle('up',up); el.classList.toggle('down',!up);} }
 
-// ---- Tool-Kacheln aus Registry ----
+// ---- Tool-Kacheln aus Registry, nach Gruppen getrennt ----
 async function loadTools(){
-  TOOLS = await (await fetch(`${ROOT}/api/tools`)).json();
-  $('#tools').innerHTML = TOOLS.map((t,i)=>`
-    <div class="tool ${t.ready===false?'locked':''}" data-i="${i}" style="animation:fade .5s ${i*0.06}s both">
-      <div class="ic">${t.icon}</div>
-      <h3>${esc(t.title)}</h3>
-      <div class="st">${t.ready===false?'⏳ Modell lädt noch…':esc(t.subtitle)}</div>
-    </div>`).join('');
-  document.querySelectorAll('.tool').forEach(el=>{
+  const data = await (await fetch(`${ROOT}/api/tools`)).json();
+  // Rueckwaerts-kompatibel: altes Format war ein Array
+  TOOLS = Array.isArray(data) ? data : data.tools;
+  const groups = Array.isArray(data) ? [{key:'',label:'Orkos Zauber'}] : data.groups;
+  const box = $('#tools'); box.innerHTML='';
+  let idx=0;
+  groups.forEach(g=>{
+    const inGroup = TOOLS.map((t,i)=>({t,i})).filter(x=> (x.t.group||'')===g.key || !g.key);
+    if(!inGroup.length) return;
+    const sec=document.createElement('div'); sec.className='toolgroup';
+    sec.innerHTML=`<div class="grp-title">${esc(g.label)}</div>
+      <div class="grp-grid">`+inGroup.map(({t,i})=>`
+        <div class="tool ${t.ready===false?'locked':''}" data-i="${i}" style="animation:fade .5s ${(idx++)*0.05}s both">
+          <div class="ic">${t.icon}</div>
+          <h3>${esc(t.title)}</h3>
+          <div class="st">${t.ready===false?'⏳ Modell lädt noch…':esc(t.subtitle)}</div>
+        </div>`).join('')+`</div>`;
+    box.appendChild(sec);
+  });
+  document.querySelectorAll('#tools .tool').forEach(el=>{
     const t=TOOLS[el.dataset.i];
     el.onclick=()=>{ if(t.ready===false){ toast('⏳','Noch nicht bereit', t.title+' — Modell lädt', null,null,true); return; } openTool(t); };
   });

@@ -184,6 +184,24 @@ TOOLS = [
         "engine": "basket",
     },
 ]
+# Gruppen-Zuordnung (Informationsarchitektur) — zentral, nicht pro Eintrag.
+# create = neues Bild erschaffen · edit = vorhandenes Bild bearbeiten · manage = Dateien/Notizen/Körbe
+TOOL_GROUP = {
+    "flux_txt2img": "create", "agy_image": "create",
+    "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
+    "face_swap": "edit", "supir": "edit",
+    "file_browser": "manage", "text_dump": "manage", "orko_basket": "manage",
+}
+for _t in TOOLS:
+    _t["group"] = TOOL_GROUP.get(_t["id"], "manage")
+
+GROUP_LABELS = {
+    "create": "🎨 Erschaffen",
+    "edit": "🪄 Bild bearbeiten",
+    "manage": "🗄️ Dateien & Körbe",
+}
+GROUP_ORDER = ["manage", "create", "edit"]
+
 TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
 
 # --- Job-Store (KISS: im Speicher) -----------------------------------------
@@ -432,7 +450,10 @@ def _tool_ready(tool_id: str) -> bool:
 # --- API -------------------------------------------------------------------
 @app.get(f"{ROOT}/api/tools")
 async def list_tools() -> JSONResponse:
-    return JSONResponse([{**t, "ready": _tool_ready(t["id"])} for t in TOOLS])
+    return JSONResponse({
+        "tools": [{**t, "ready": _tool_ready(t["id"])} for t in TOOLS],
+        "groups": [{"key": g, "label": GROUP_LABELS[g]} for g in GROUP_ORDER],
+    })
 
 
 @app.get(f"{ROOT}/api/health")
