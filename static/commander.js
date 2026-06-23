@@ -259,84 +259,213 @@ function cmdOpenEntry(i,e){
 }
 
 // ── Commander-eigener Viewer/Editor (Tron-Terminal) — ersetzt das alte "Dateien"-Modal ──
-let cmdViewMDE = null;
-async function cmdView(i, e, mode){
+// ═══════════ SPLIT-EDITOR + ORKO-COMPANION (W1-W3) ═══════════
+let cmdViewMDE=null, cvDirty=false, _cvRt=0;
+function cvSchedule(fn){ if(_cvRt) return; _cvRt=requestAnimationFrame(()=>{ _cvRt=0; fn(); }); }
+function mdeCM(){ return cmdViewMDE?cmdViewMDE.codemirror:null; }
+function cvVal(){ return cmdViewMDE?cmdViewMDE.value():($('#cv-edit')?$('#cv-edit').value:''); }
+
+async function cmdView(i, e){
   const t=tab(i);
   const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
-  let ov=$('#cmd-view'); if(ov) ov.remove();
+  let ov=$('#cmd-view'); if(ov) cmdViewClose();
   ov=document.createElement('div'); ov.id='cmd-view'; ov.className='cmd-view'; document.body.appendChild(ov);
-  const isMd = e.name.toLowerCase().endsWith('.md');
-  const isText = e.kind==='text';
-  // PDF: eingebettet anzeigen
-  if(e.kind==='pdf'){
-    ov.innerHTML=`<div class="cv-bar"><span class="cv-title">📕 ${esc(e.name)}</span>
-      <span class="cv-sp"></span>
-      <button class="cv-btn" onclick="window.open('${raw}','_blank')">↗ Tab</button>
-      <button class="cv-btn cv-x" onclick="cmdViewClose()">✕</button></div>
+  // PDF: eingebettet
+  if(e.kind==='pdf'){ ov.dataset.layout='view';
+    ov.innerHTML=`<div class="cv-bar"><span class="cv-title">📕 ${esc(e.name)}</span><span class="cv-sp"></span>
+      <button class="cv-btn" data-act="ext">↗ Tab</button><button class="cv-btn cv-x" data-act="close">✕</button></div>
       <iframe class="cv-frame" src="${raw}"></iframe>`;
-    cmdViewWire(); return;
+    ov._ctx={i,e,raw}; cmdViewWire(); return;
   }
-  // Text/Markdown: Inhalt laden
   let content='';
   try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json().then(d=>d.text||d.content||''); }
   catch(err){ content='(konnte Datei nicht laden: '+err+')'; }
-  const editing = mode==='edit';
+  const isMd=e.name.toLowerCase().endsWith('.md');
+  ov.dataset.layout = (isMd && innerWidth>720) ? 'split' : 'edit';
   ov.innerHTML=`
     <div class="cv-bar">
       <span class="cv-title">${isMd?'📝':'📄'} ${esc(e.name)}</span>
-      <span class="cv-mode">
-        ${isMd?`<button class="cv-seg ${!editing?'on':''}" data-m="view">Vorschau</button>`:''}
-        <button class="cv-seg ${editing||!isMd?'on':''}" data-m="edit">Bearbeiten</button>
-      </span>
+      <span class="cv-dirty" id="cv-dirty" title="ungespeichert"></span>
+      ${isMd?`<span class="cv-mode">
+        <button class="cv-seg" data-layout="split">⫼ Geteilt</button>
+        <button class="cv-seg" data-layout="edit">✏ Edit</button>
+        <button class="cv-seg" data-layout="view">👁 Vorschau</button></span>`:''}
       <span class="cv-sp"></span>
-      ${isMd?`<button class="cv-btn" data-act="pdf">📕 PDF</button>`:''}
-      <button class="cv-btn" data-act="orko">🪄 Orko</button>
+      ${isMd?`<button class="cv-btn" data-act="img" title="Bild generieren + einfügen">🖼 Bild</button>
+      <button class="cv-btn" data-act="table" title="Tabelle einfügen">▦ Tabelle</button>
+      <button class="cv-btn" data-act="text" title="Text generieren">✍ Text</button>
+      <button class="cv-btn" data-act="pdf" title="als PDF">📕 PDF</button>`:''}
       <button class="cv-btn cv-save" data-act="save">💾 Speichern</button>
       <button class="cv-btn cv-x" data-act="close">✕</button>
     </div>
-    <div class="cv-body">
-      ${editing||!isMd
-        ? `<textarea id="cv-edit">${esc(content)}</textarea>`
-        : `<div class="cv-md markdown">${marked.parse(content)}</div>`}
-    </div>`;
+    <div class="cv-prompt" id="cv-prompt" hidden><input id="cv-prompt-in" placeholder="Prompt… (Enter)"><span class="cv-prompt-k" id="cv-prompt-k"></span></div>
+    <div class="cv-body cv-split">
+      <div class="cv-pane cv-edit-pane"><textarea id="cv-edit"></textarea></div>
+      <div class="cv-pane cv-prev-pane"><div class="cv-md markdown" id="cv-prev"></div></div>
+    </div>
+    <div class="cv-fab" id="cv-fab" hidden>
+      <button class="cv-fab-b" data-comp="rewrite">✦ Umformulieren</button>
+      <button class="cv-fab-b" data-comp="extend">✦ Erweitern</button>
+      <button class="cv-fab-b" data-comp="shorten">✦ Kürzen</button>
+      <input class="cv-fab-in" id="cv-fab-in" placeholder="⌨ frag Orko…">
+    </div>
+    <div class="cv-pop" id="cv-pop" hidden></div>`;
   ov._ctx={i,e,content};
+  cvDirty=false;
   cmdViewWire();
-  if(editing||!isMd) cmdViewInitEditor(isMd);
+  cmdViewInitEditor(isMd);
 }
 function cmdViewInitEditor(isMd){
   const ta=$('#cv-edit'); if(!ta) return;
+  ta.value = $('#cmd-view')._ctx.content;
   if(isMd && window.EasyMDE){
-    cmdViewMDE=new EasyMDE({element:ta, spellChecker:false, autofocus:true,
-      status:false, toolbar:["bold","italic","heading","|","quote","unordered-list","ordered-list","|","link","preview"],
-      minHeight:"60vh"});
-  } else { cmdViewMDE=null; ta.focus(); }
+    cmdViewMDE=new EasyMDE({element:ta, spellChecker:false, autofocus:true, status:false,
+      autoDownloadFontAwesome:false,
+      toolbar:["bold","italic","heading","|","quote","unordered-list","ordered-list","|","link"],
+      shortcuts:{toggleSideBySide:null,togglePreview:null,toggleFullScreen:null}, minHeight:"100%"});
+    const cm=cmdViewMDE.codemirror, prev=$('#cv-prev');
+    const sync=()=>{ prev.innerHTML=marked.parse(cmdViewMDE.value()); };
+    cm.on('change', ()=>{ cvDirty=true; $('#cv-dirty').classList.add('on'); cvSchedule(sync); });
+    cm.setOption('extraKeys',{'Cmd-S':cvSave,'Ctrl-S':cvSave});
+    cm.on('cursorActivity', cvCompanionMaybe);
+    cm.on('scroll', cvScrollSync);
+    sync();
+  } else { cmdViewMDE=null; ta.focus();
+    ta.oninput=()=>{ cvDirty=true; $('#cv-dirty')&&$('#cv-dirty').classList.add('on'); }; }
 }
-function cmdViewVal(){ return cmdViewMDE ? cmdViewMDE.value() : ($('#cv-edit')?$('#cv-edit').value:''); }
+let _cvSyncLock=false;
+function cvScrollSync(){ const cm=mdeCM(); if(!cm||_cvSyncLock) return; _cvSyncLock=true;
+  requestAnimationFrame(()=>{ const si=cm.getScrollInfo(), p=si.top/Math.max(1,si.height-si.clientHeight);
+    const pv=$('#cv-prev'); if(pv) pv.scrollTop=p*(pv.scrollHeight-pv.clientHeight); _cvSyncLock=false; }); }
+async function cvSave(){
+  const c=$('#cmd-view')._ctx, t=tab(c.i);
+  try{ await _fsPost('save', {root:t.root, path:c.e.rel, content:cvVal()}); }
+  catch(err){ return toast('⚠️','Speichern fehlgeschlagen', ''+err, null,null,true); }
+  cvDirty=false; $('#cv-dirty')&&$('#cv-dirty').classList.remove('on');
+  toast('💾','Gespeichert', c.e.name, null,null,false); cmdLoad(c.i);
+}
 function cmdViewWire(){
   const ov=$('#cmd-view'); if(!ov) return;
-  ov.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const c=ov._ctx; if(c) cmdView(c.i,c.e, b.dataset.m); });
-  ov.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
-    const c=ov._ctx; const act=b.dataset.act;
-    if(act==='close') return cmdViewClose();
-    if(act==='pdf'){ if(c) cmdToTool('md2pdf', c.i, c.e); return; }
-    if(act==='orko'){ if(c){ cmdViewClose(); agentEdit(c.i, c.e, 'rewrite'); } return; }
-    if(act==='save'){
-      const t=tab(c.i);
-      try{ await _fsPost('save', {root:t.root, path:c.e.rel, content:cmdViewVal()}); }
-      catch(err){ return toast('⚠️','Speichern fehlgeschlagen', ''+err, null,null,true); }
-      toast('💾','Gespeichert', c.e.name, null,null,false); cmdLoad(c.i);
-    }
+  // Layout-Umschalter (NUR CSS-Klasse, kein Re-Init → kein FOUC)
+  ov.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{
+    ov.dataset.layout=b.dataset.layout;
+    ov.querySelectorAll('.cv-seg').forEach(s=>s.classList.toggle('on', s===b));
+    if(b.dataset.layout!=='view' && cmdViewMDE) cmdViewMDE.codemirror.refresh();
   });
+  ov.querySelector(`.cv-seg[data-layout="${ov.dataset.layout}"]`)?.classList.add('on');
+  ov.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
+    const c=ov._ctx, act=b.dataset.act;
+    if(act==='close') return cmdViewGuardClose();
+    if(act==='ext') return window.open(c.raw,'_blank');
+    if(act==='pdf') return cmdToTool('md2pdf', c.i, c.e);
+    if(act==='save') return cvSave();
+    if(act==='img') return cvPromptOpen('img');
+    if(act==='table') return cvPromptOpen('table');
+    if(act==='text') return cvPromptOpen('text');
+  });
+  // Companion: Quick-Buttons + freies Feld
+  ov.querySelectorAll('.cv-fab-b[data-comp]').forEach(b=>b.onclick=()=>cvCompanion(b.dataset.comp));
+  const fin=$('#cv-fab-in'); if(fin) fin.onkeydown=ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); const v=ev.target.value.trim(); if(v){ cvCompanion('prompt', v); ev.target.value=''; } } };
+  // Inline-Gen Prompt-Feld (Toolbar-Pfad)
+  const pin=$('#cv-prompt-in'); if(pin) pin.onkeydown=ev=>{
+    if(ev.key==='Escape'){ $('#cv-prompt').hidden=true; mdeCM()&&mdeCM().focus(); }
+    if(ev.key==='Enter'){ ev.preventDefault(); const v=ev.target.value.trim(); const kind=$('#cv-prompt').dataset.kind;
+      $('#cv-prompt').hidden=true; ev.target.value=''; if(v){ if(kind==='img') inlineImage(v); else if(kind==='table') inlineTable(v); else inlineText(v); } mdeCM()&&mdeCM().focus(); }
+  };
   document.addEventListener('keydown', cmdViewEsc);
+}
+function cvPromptOpen(kind){
+  const p=$('#cv-prompt'); p.dataset.kind=kind; p.hidden=false;
+  $('#cv-prompt-k').textContent = kind==='img'?'🖼 Bild':kind==='table'?'▦ Tabelle (z.B. "3x4" oder Beschreibung)':'✍ Text';
+  $('#cv-prompt-in').focus();
 }
 function cmdViewEsc(ev){
   if(ev.key!=='Escape') return;
-  const a=document.activeElement;   // im Editor/Feld: Escape nicht den Viewer schließen lassen
-  if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))){ a.blur(); return; }
-  cmdViewClose();
+  const a=document.activeElement;
+  if(a && (a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable||a.closest('.CodeMirror'))){ ev.stopPropagation(); a.blur(); return; }
+  cmdViewGuardClose();
 }
-function cmdViewClose(){ const ov=$('#cmd-view'); if(ov) ov.remove(); cmdViewMDE=null;
+// Save-Guard: bei ungespeicherten Änderungen 3 Optionen (Speichern / Verwerfen / Abbrechen)
+async function cmdViewGuardClose(){
+  if(!cvDirty){ cmdViewClose(); return; }
+  const ans=confirm('Ungespeicherte Änderungen.\n\nOK = Speichern & Schließen · Abbrechen = offen lassen');
+  if(!ans) return;                 // Abbrechen: Editor bleibt offen
+  await cvSave(); cmdViewClose();   // Speichern, dann schließen
+}
+function cmdViewClose(){ const ov=$('#cmd-view'); if(ov) ov.remove(); cmdViewMDE=null; cvDirty=false;
   document.removeEventListener('keydown', cmdViewEsc); }
+// Browser-Tab/Reload-Schutz bei ungespeicherten Editor-Änderungen
+window.addEventListener('beforeunload', (ev)=>{ if(cvDirty){ ev.preventDefault(); ev.returnValue=''; } });
+
+// ── W2: Orko-Companion (Selektion → Floating-Toolbar → agent/edit → Diff → replaceSelection) ──
+function cvCompanionMaybe(){
+  const cm=mdeCM(), fab=$('#cv-fab'); if(!cm||!fab) return;
+  if(!cm.somethingSelected()){ fab.hidden=true; $('#cv-pop').hidden=true; return; }
+  const ovr=$('#cmd-view').getBoundingClientRect();
+  const c=cm.cursorCoords(true,'page');
+  fab.style.left=Math.max(8,(c.left-ovr.left))+'px'; fab.style.top=(c.bottom-ovr.top+6)+'px'; fab.hidden=false;
+}
+async function cvCompanion(action, hint){
+  const cm=mdeCM(), sel=cm.getSelection(), c=$('#cmd-view')._ctx, t=tab(c.i);
+  const pop=$('#cv-pop'); pop.hidden=false;
+  const fab=$('#cv-fab').getBoundingClientRect(), ovr=$('#cmd-view').getBoundingClientRect();
+  pop.style.left=Math.max(8,fab.left-ovr.left)+'px'; pop.style.top=(fab.bottom-ovr.top+4)+'px';
+  pop.innerHTML='<div class="casting"><div class="ring"></div>Orko…</div>';
+  const fd=new FormData(); fd.append('root',t.root); fd.append('path',c.e.rel);
+  fd.append('action', action); fd.append('selection', sel); if(hint) fd.append('hint', hint);
+  let d; try{ const r=await fetch(`${ROOT}/api/agent/edit`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status); d=await r.json();
+  }catch(err){ pop.innerHTML=`<div class="errbox">⚠️ ${esc(''+err)}</div><div class="diffbtns"><button class="mini" id="cp-x">✕</button></div>`;
+    $('#cp-x').onclick=()=>pop.hidden=true; return; }
+  pop.innerHTML=`<div class="pst">${d.context_layers||0} Kontext-Schicht(en) · ${esc(d.tier_used||'')}</div>
+    <div class="diffbox">${lineDiff(d.original||sel, d.proposal||'')}</div>
+    <div class="diffbtns"><button class="cast" id="cp-ok">✓ Ersetzen</button>
+    <button class="mini" id="cp-rt">↻</button><button class="mini" id="cp-x">✕</button></div>`;
+  $('#cp-ok').onclick=()=>{ cm.replaceSelection(d.proposal); pop.hidden=true; $('#cv-fab').hidden=true; cm.focus(); };
+  $('#cp-rt').onclick=()=>cvCompanion(action, hint);
+  $('#cp-x').onclick=()=>pop.hidden=true;
+}
+
+// ── W3: Inline-Generierung (Bild/Tabelle/Text an Cursor) ──
+function mdeInsert(text){ const cm=mdeCM(); if(!cm) return null;
+  const from=cm.getCursor(); cm.replaceSelection(text); const to=cm.getCursor(); cm.focus();
+  return cm.markText(from,to,{clearWhenEmpty:false}); }
+function mdeReplaceMark(mark,text){ const cm=mdeCM(); if(!cm||!mark) return;
+  const r=mark.find(); if(!r) return; cm.replaceRange(text,r.from,r.to); mark.clear(); }
+async function inlineImage(prompt){
+  const c=$('#cmd-view')._ctx, t=tab(c.i);
+  const mark=mdeInsert(`![⏳ rendert: ${prompt.slice(0,40)}…](rendering)\n`);
+  const fd=new FormData(); fd.append('tool','flux_txt2img'); fd.append('prompt',prompt);
+  fd.append('out_root',t.root); fd.append('out_path', c.e.rel.replace(/[^/]*$/,'').replace(/\/$/,''));
+  let s; try{ s=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json(); }
+  catch(e){ mdeReplaceMark(mark,'> ⚠️ Render-Start fehlgeschlagen\n'); return; }
+  if(!s.job_id){ mdeReplaceMark(mark,'> ⚠️ kein Job\n'); return; }
+  if(typeof addDockJob==='function') addDockJob(s.job_id,'🖼',prompt.slice(0,40));
+  trackJob(s.job_id,'flux_txt2img',null,{
+    done:j=>{ const n=(j.result_names&&j.result_names[0]);
+      mdeReplaceMark(mark, n?`![${esc(prompt.slice(0,60))}](${n})\n`:'> ⚠️ kein Ergebnis\n'); },
+    err:j=>mdeReplaceMark(mark,`> ⚠️ Bild fehlgeschlagen: ${esc((j.error||'').slice(0,80))}\n`)});
+  toast('🖼','Bild rendert','wird eingefügt wenn fertig',null,null,false);
+}
+function tableSkeleton(cols,rows){ cols=Math.max(1,Math.min(12,cols)); rows=Math.max(1,Math.min(50,rows));
+  const head='| '+Array.from({length:cols},(_,i)=>`Spalte ${i+1}`).join(' | ')+' |';
+  const sep='| '+Array.from({length:cols},()=>'---').join(' | ')+' |';
+  const body=Array.from({length:rows},()=>'| '+Array.from({length:cols},()=>' ').join(' | ')+' |').join('\n');
+  return `\n${head}\n${sep}\n${body}\n`; }
+function inlineTable(spec){ const m=/^(\d+)\s*[x×]\s*(\d+)/.exec(spec.trim());
+  if(m){ mdeInsert(tableSkeleton(+m[1],+m[2])); return; } inlineCompose('table', spec); }
+async function inlineText(prompt){ inlineCompose('text', prompt); }
+async function inlineCompose(kind, prompt){
+  const c=$('#cmd-view')._ctx, t=tab(c.i), cm=mdeCM();
+  const sel=cm&&cm.somethingSelected()?cm.getSelection():'';
+  const mark=mdeInsert(`> ⏳ ${kind==='table'?'Tabelle':'Text'} wird erstellt…\n`);
+  const fd=new FormData(); fd.append('root',t.root); fd.append('path',c.e.rel);
+  fd.append('kind',kind); fd.append('prompt',prompt); if(sel) fd.append('selection',sel);
+  try{ const r=await fetch(`${ROOT}/api/agent/compose`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error(r.status); const d=await r.json();
+    mdeReplaceMark(mark,'\n'+(d.markdown||'').trim()+'\n'); }
+  catch(e){ mdeReplaceMark(mark,'> ⚠️ fehlgeschlagen\n'); }
+}
 
 // ---- Kontextmenü ----
 function cmdMenu(ev, i, e){

@@ -115,6 +115,18 @@ AGENT_ACTIONS = {
                   "Dokument-Inhalt als Markdown zurück.",
         "instruction": "Erstelle ein neues Markdown-Dokument gemäß dieser Beschreibung:",
     },
+    "shorten": {
+        "label": "Kürzen", "tier": "compose", "output": "inplace",
+        "system": "Du bist ein Text-Editor. Gib NUR den gekürzten Text selbst aus — keine Vorrede, "
+                  "keine Erklärung, keine Code-Fences, keine --- Trennlinien.",
+        "instruction": "Kürze den folgenden Text auf das Wesentliche, behalte Aussage und Sprache bei.",
+    },
+    "prompt": {
+        "label": "Frag Orko", "tier": "compose", "output": "inplace",
+        "system": "Du bist ein Text-Editor. Gib NUR den bearbeiteten Text selbst aus — keine Vorrede, "
+                  "keine Erklärung, keine Code-Fences, keine --- Trennlinien.",
+        "instruction": "Wende die folgende Anweisung des Nutzers auf den Text an:",
+    },
 }
 
 # --- Tool-Registry (HIER erweitern — eine Kachel = ein Eintrag) ------------
@@ -803,6 +815,7 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
         if not paths:
             raise RuntimeError("Keine Ausgabe erzeugt.")
         job["result"] = [_result_url(p) for p in paths]
+        job["result_names"] = [p.name for p in paths]   # für portable Inline-MD-Links
         job["status"] = "done"
     except Exception as e:  # noqa: BLE001 — Fehler dem Frontend zeigen
         job["status"] = "error"
@@ -956,6 +969,7 @@ async def job_status(job_id: str) -> JSONResponse:
     if not job:
         raise HTTPException(404, "Job unbekannt")
     return JSONResponse({**{k: job[k] for k in ("id", "status", "result", "error")},
+                         "result_names": job.get("result_names", []),
                          "seed": job.get("seed")})
 
 
@@ -1529,6 +1543,32 @@ async def agent_edit(root: str = Form(...), path: str = Form(...),
                          "suffix": act.get("suffix", ".md"),
                          "original": content, "proposal": result,
                          "context_layers": len(ctx["layers"]), "tier_used": tier})
+
+
+@app.post(f"{ROOT}/api/agent/compose")
+async def agent_compose(root: str = Form(...), path: str = Form(""),
+                        kind: str = Form("text"), prompt: str = Form(...),
+                        selection: str = Form("")) -> JSONResponse:
+    """Frisches Markdown-Fragment erzeugen (Inline-Gen Text/Tabelle) im Ordner-Kontext.
+    KEIN Diff (anders als agent_edit) — liefert direkt einzufügenden Markdown."""
+    try:
+        ctx = resolve_context(root, path) if path else {"system_prompt": "", "layers": []}
+    except Exception:  # noqa: BLE001
+        ctx = {"system_prompt": "", "layers": []}
+    rules = {
+        "text": "Schreibe NUR Markdown-Fließtext. Keine Vorrede, kein Codeblock, keine --- Linien.",
+        "table": "Antworte mit GENAU EINER GitHub-Markdown-Tabelle. Keine Vorrede, kein Codeblock.",
+    }.get(kind, "Schreibe NUR Markdown. Keine Vorrede, kein Codeblock.")
+    sys = (ctx["system_prompt"] + "\n\n" if ctx["system_prompt"] else "") + rules
+    user = prompt + (f"\n\n--- BEZUG ---\n{selection}" if selection.strip() else "")
+    try:
+        out = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: orkoprox_chat(
+                [{"role": "system", "content": sys}, {"role": "user", "content": user}],
+                model="compose", timeout=120, max_tokens=2000))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"LLM-Fehler: {e}")
+    return JSONResponse({"markdown": _strip_llm_prose(out), "context_layers": len(ctx["layers"])})
 
 
 @app.post(f"{ROOT}/api/agent/apply")

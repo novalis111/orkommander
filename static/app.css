@@ -604,3 +604,41 @@ footer span{color:var(--gold)}
   padding:var(--space-2) var(--space-3); margin-bottom:var(--space-4); font-size:12px; color:var(--cyan);
   font-family:'JetBrains Mono',monospace}
 .tgtpath b{color:var(--gold-bright)}
+
+/* ═══════ SPLIT-EDITOR + COMPANION + INLINE-GEN (W1-W3) ═══════ */
+.cv-body.cv-split{display:flex; gap:1px; background:var(--bd); padding:0; overflow:hidden; flex:1; min-height:0}
+.cv-pane{flex:1; min-width:0; overflow-y:auto; background:var(--surface-1)}
+.cv-edit-pane .EasyMDEContainer{height:100%; display:flex; flex-direction:column}
+.cv-edit-pane .EasyMDEContainer .CodeMirror{height:100%; flex:1; background:var(--surface-3); color:var(--parch); border:none}
+.cv-edit-pane .editor-toolbar{background:var(--surface-2); border:none; border-bottom:1px solid var(--bd)}
+.cv-edit-pane .editor-toolbar button{color:var(--ash)!important; border:none}
+.cv-edit-pane .editor-toolbar button:hover,.cv-edit-pane .editor-toolbar button.active{background:var(--surface-3); color:var(--cyan)!important}
+.cv-prev-pane{border-left:1px solid var(--bd)}
+.cv-prev-pane .cv-md{max-width:none; margin:0; padding:var(--space-5)}
+.cmd-view[data-layout="edit"] .cv-prev-pane{display:none}
+.cmd-view[data-layout="view"] .cv-edit-pane{display:none}
+.cmd-view[data-layout="view"] .cv-prev-pane{flex:1}
+.cv-dirty{width:8px; height:8px; border-radius:50%; display:inline-block; background:transparent; flex-shrink:0}
+.cv-dirty.on{background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
+.cv-seg.on{background:var(--surface-2); color:var(--cyan); box-shadow:0 0 8px #1d6e6e44}
+/* Inline-Gen Prompt-Leiste */
+.cv-prompt{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-4);
+  background:var(--surface-2); border-bottom:1px solid var(--bd-active)}
+.cv-prompt input{flex:1; background:var(--surface-3); border:1px solid var(--bd); border-radius:var(--radius-md);
+  padding:var(--space-2) var(--space-3); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px}
+.cv-prompt-k{color:var(--gold); font-size:12px; white-space:nowrap}
+/* Companion Floating-Toolbar */
+.cv-fab{position:absolute; z-index:10; display:flex; gap:4px; align-items:center; background:var(--surface-3);
+  border:1px solid var(--cyan); border-radius:var(--radius-md); padding:4px; box-shadow:0 6px 24px #000b}
+.cv-fab-b{background:var(--surface-2); border:1px solid var(--bd); color:var(--cyan); border-radius:var(--radius-sm);
+  padding:5px 9px; font-size:12px; cursor:pointer; font-family:'JetBrains Mono',monospace; white-space:nowrap}
+.cv-fab-b:hover{border-color:var(--bd-active); color:var(--gold-bright)}
+.cv-fab-in{background:var(--surface-3); border:1px solid var(--bd); color:var(--parch); border-radius:var(--radius-sm);
+  padding:5px 9px; font-size:12px; width:150px; font-family:'JetBrains Mono',monospace}
+.cv-pop{position:absolute; z-index:11; background:var(--surface-2); border:1px solid var(--bd-active);
+  border-radius:var(--radius-md); padding:var(--space-3); max-width:440px; box-shadow:0 10px 36px #000c}
+@media(max-width:720px){
+  .cv-seg[data-layout="split"]{display:none}
+  .cmd-view[data-layout="split"] .cv-prev-pane{display:none}
+  .cv-fab{flex-wrap:wrap; max-width:90vw}
+}
