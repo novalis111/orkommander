@@ -101,6 +101,9 @@ async function cmdLoad(i){
     t.entries=d.entries||[]; t.parent=d.parent;
   }catch(e){ t.entries=[]; }
   cmdSortEntries(t);
+  // ".." als ersten navigierbaren Eintrag (Total-Commander-Stil) — Teil des Index-Raums,
+  // damit Cursor/Enter es ansteuern. Virtuell (up:true), nur wenn nicht in der Wurzel.
+  if(t.path) t.entries.unshift({name:'..', up:true, dir:true, rel:t.parent||'', kind:'up'});
   t.sel=new Set(); t.cur=0;
   cmdRender(i);
 }
@@ -130,13 +133,13 @@ function cmdRender(i){
   // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
   const s = cmdSort();
   const arrow=(col)=> s.by===col ? (s.dir==='desc'?' ▼':' ▲') : '';
-  const up = t.path ? `<div class="cmd-row up" data-act="up"><span class="ci">↩</span><span class="cn">..</span></div>` : '';
   const rows = t.entries.map((e,idx)=>{
+    const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
+    if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
-    const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'');
     return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
   box.className='cmd-panewrap'+(i===CMD.active?' active':'');
@@ -157,7 +160,7 @@ function cmdRender(i){
       <span class="ccol r" data-sort="mtime">Geändert${arrow('mtime')}</span>
       <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
     </div>
-    <div class="cmd-list">${up}${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
+    <div class="cmd-list">${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
@@ -184,21 +187,22 @@ function cmdRender(i){
     if(tb.dataset.newtab){ tb.onclick=()=>{ p.tabs.push({root:t.root,path:t.path,sel:new Set(),cur:0,entries:[],parent:''}); p.at=p.tabs.length-1; cmdLoad(i); }; return; }
     tb.onclick=(ev)=>{ if(ev.target.dataset.ct!=null){ if(p.tabs.length>1){ p.tabs.splice(+ev.target.dataset.ct,1); p.at=Math.min(p.at,p.tabs.length-1);} cmdLoad(i); return;} p.at=+tb.dataset.t; cmdLoad(i); };
   });
-  // Zeilen-Events
+  // Zeilen-Events (".." ist jetzt regulärer entries[0] mit e.up)
   box.querySelectorAll('.cmd-row').forEach(row=>{
-    if(row.dataset.act==='up'){ row.onclick=()=>{ CMD.active=i; cmdGo(i, t.parent||''); }; return; }
     const idx=+row.dataset.idx, e=t.entries[idx];
     row.onclick=(ev)=>{ CMD.active=i; t.cur=idx;
+      if(e.up){ t.sel=new Set(); cmdRender(i); return; }     // ".." nie selektieren
       if(ev.ctrlKey||ev.metaKey){ t.sel.has(idx)?t.sel.delete(idx):t.sel.add(idx); }
       else { t.sel=new Set([idx]); } cmdRender(i); };
     row.ondblclick=()=>{ CMD.active=i; cmdOpenEntry(i, e); };
-    row.oncontextmenu=(ev)=>{ ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
+    row.oncontextmenu=(ev)=>{ if(e.up) return; ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
   });
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
 function cmdGo(i,path){ const t=tab(i); t.path=path; cmdLoad(i); }
 function cmdOpenEntry(i,e){
   const t=tab(i);
+  if(e.up){ cmdGo(i, t.parent||''); return; }     // ".." = eine Ebene hoch
   if(e.dir){ cmdGo(i, e.rel); return; }
   if(e.kind==='image'){ openLightbox(t.root, e.rel); }
   else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // eigener Viewer, KEIN Fremd-Modal
@@ -434,11 +438,13 @@ function cmdKeys(ev){
   if((ev.ctrlKey||ev.metaKey) && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
   if((ev.ctrlKey||ev.metaKey) && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
   if(k==='Enter' && e){ ev.preventDefault(); cmdOpenEntry(i, e); return; }
-  if(k===' ' && e){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
+  if(k===' ' && e && !e.up){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
     t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); return; }
   if((k==='ArrowDown'||k==='ArrowUp') && t.entries.length){ ev.preventDefault();
     t.cur = t.cur==null?0 : Math.max(0, Math.min(t.entries.length-1, t.cur+(k==='ArrowDown'?1:-1)));
-    if(!ev.shiftKey) t.sel=new Set([t.cur]); else t.sel.add(t.cur); cmdRender(i); return; }
+    const ce=t.entries[t.cur];
+    if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel = (ce&&ce.up)?new Set():new Set([t.cur]);
+    cmdRender(i); return; }
   if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); }
   else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); }
   else if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
