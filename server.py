@@ -105,7 +105,7 @@ TOOLS = [
         "subtitle": "FLUX · img2img · enterprise",
         "kind": "render",
         "fields": [
-            {"name": "image", "type": "file", "label": "Ausgangsbild"},
+            {"name": "image", "type": "multifile", "label": "Ausgangsbild(er)"},
             {"name": "prompt", "type": "textarea", "label": "Was ändern?",
              "placeholder": "more fog, golden hour, painterly"},
             {"name": "strength", "type": "range", "label": "Stärke (0=nah am Original)",
@@ -134,7 +134,7 @@ TOOLS = [
         "subtitle": "4× schärfer · UltraSharp / RealESRGAN",
         "kind": "render",
         "fields": [
-            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "image", "type": "multifile", "label": "Bild(er)"},
             {"name": "model", "type": "select", "label": "Upscaler",
              "options": ["4x-UltraSharp.pth", "RealESRGAN_x4plus.pth"]},
         ],
@@ -187,7 +187,7 @@ TOOLS = [
         "title": "Hintergrund weg",
         "subtitle": "Freisteller · rembg",
         "kind": "render",
-        "fields": [{"name": "image", "type": "file", "label": "Bild"}],
+        "fields": [{"name": "image", "type": "multifile", "label": "Bild(er)"}],
         "engine": "rembg",
     },
     {

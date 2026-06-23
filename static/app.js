@@ -99,15 +99,29 @@ async function cast(e){
     btn.disabled=false; return;
   }
 
-  // render — async: Modal schliesst sofort, Job wandert ins Job-Dock
+  // render — async: Modal schliesst sofort, Job(s) wandern ins Job-Dock.
+  // Mehrere Bilder im image-Feld -> EIN Job pro Bild (GPU-schonend, seriell).
   const toolDef = TOOLS.find(t=>t.id===tool) || {};
-  const label = (fd.get('prompt')||toolDef.title||'Bild').toString().slice(0,40);
+  const baseLabel = (fd.get('prompt')||toolDef.title||'Bild').toString().slice(0,40);
+  const imgInput = form.querySelector('input[type=file]');
+  const images = imgInput ? [...imgInput.files] : [];
   try{
+    if(images.length > 1){
+      // Batch: pro Bild eigene FormData (nur dieses eine Bild)
+      closeModal();
+      for(let i=0;i<images.length;i++){
+        const one=new FormData(form); one.set('tool',tool);
+        const dt=new DataTransfer(); dt.items.add(images[i]); one.set(imgInput.name, dt.files[0]);
+        const start=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:one})).json();
+        if(start.job_id){ addDockJob(start.job_id, toolDef.icon||'✨', `${baseLabel} (${i+1}/${images.length})`); trackJob(start.job_id, tool, null); }
+      }
+      btn.disabled=false; return;
+    }
     const start=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
     if(!start.job_id) throw new Error(JSON.stringify(start));
     btn.disabled=false;
-    closeModal();                          // Fenster zu — du arbeitest weiter
-    addDockJob(start.job_id, toolDef.icon||'✨', label);
+    closeModal();
+    addDockJob(start.job_id, toolDef.icon||'✨', baseLabel);
     trackJob(start.job_id, tool, null);
   }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; btn.disabled=false; }
 }
@@ -451,7 +465,13 @@ function showFiles(zone, files, pre){
   const box=zone.querySelector('.dz-files'); if(!box) return;
   if(!files || !files.length){ box.innerHTML=''; zone.classList.remove('has'); return; }
   zone.classList.add('has');
-  box.innerHTML=[...files].map(f=>`<span class="dz-file">${pre||'📎 '}${esc(f.name)}</span>`).join('');
+  box.innerHTML=[...files].map(f=>{
+    if(f.type && f.type.startsWith('image/')){
+      const url=URL.createObjectURL(f);
+      return `<span class="dz-thumb" title="${esc(f.name)}"><img src="${url}"><em>${esc(f.name)}</em></span>`;
+    }
+    return `<span class="dz-file">${pre||'📎 '}${esc(f.name)}</span>`;
+  }).join('');
 }
 
 // ---- Modal schliessen ----

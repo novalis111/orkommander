@@ -247,6 +247,11 @@ body::before{
 .dz-files{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:4px}
 .dz-file{font-size:11px; color:var(--cyan); background:#0f3a3d55; border:1px solid var(--cyan-dim);
   border-radius:20px; padding:4px 12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dz-thumb{display:inline-flex; flex-direction:column; align-items:center; gap:3px; max-width:90px}
+.dz-thumb img{width:80px; height:80px; object-fit:cover; border-radius:8px;
+  border:1px solid var(--cyan-dim)}
+.dz-thumb em{font-size:9px; color:var(--ash); font-style:normal; max-width:80px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
 footer{text-align:center; padding:60px 0 40px; color:var(--ash); font-size:11px; letter-spacing:.2em}
 footer span{color:var(--gold)}
