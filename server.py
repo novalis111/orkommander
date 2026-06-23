@@ -800,13 +800,25 @@ TOOL_REQUIRES = {
 UNVERIFIED: set[str] = {"supir"}
 
 
+# Mindest-Dateigroesse pro Modell (Bytes) — schuetzt vor "Teildatei gilt als fertig"
+# waehrend ein grosses Modell noch laedt. Q8-FLUX ~12GB, Encoder/LoRA kleiner.
+MIN_SIZE = {
+    "flux1-kontext-dev-Q8_0.gguf": 11_000_000_000,
+    "flux1-fill-dev-Q8_0.gguf": 11_000_000_000,
+    "SUPIR-v0Q_fp16.safetensors": 2_000_000_000,
+}
+
+
 def _tool_ready(tool_id: str) -> bool:
     if tool_id in UNVERIFIED:
         return False
     req = TOOL_REQUIRES.get(tool_id)
     if req is None:
-        return True            # agy/dump/basket/browser brauchen kein lokales Modell
-    return req.is_file() and req.stat().st_size > 50_000_000
+        return True            # agy/basket/browser brauchen kein lokales Modell
+    if not req.is_file():
+        return False
+    min_sz = MIN_SIZE.get(req.name, 50_000_000)
+    return req.stat().st_size >= min_sz
 
 
 # --- API -------------------------------------------------------------------
