@@ -589,10 +589,19 @@ footer span{color:var(--gold)}
 .qb-i{font-size:20px; flex-shrink:0; width:24px; text-align:center}
 .qb-l{display:none; font-size:13px; font-family:'JetBrains Mono',monospace}
 .cmd-quickbar.wide .qb-l{display:inline}
-.qb-btn:hover{background:var(--surface-2); border-color:var(--bd-active); color:var(--cyan); box-shadow:0 0 12px #1d6e6e44}
+/* Matrix-Hover: Kantenglühen + Scanline-Schimmer + Energie-Linie links */
+.qb-btn{overflow:hidden}
+.qb-btn::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:.2s;
+  background:repeating-linear-gradient(0deg, #5fe3d80f 0 1px, transparent 1px 3px)}
+.qb-btn:hover{background:var(--surface-2); border-color:var(--bd-active); color:var(--cyan);
+  box-shadow:0 0 16px #1d6e6e55, inset 0 0 12px #5fe3d811}
+.qb-btn:hover::after{opacity:1}
+.qb-btn:hover .qb-i svg{filter:drop-shadow(0 0 5px var(--cyan))}
+.qb-btn::before{content:""; position:absolute; left:0; top:50%; height:0; width:2px; transform:translateY(-50%);
+  background:var(--cyan); box-shadow:0 0 8px var(--cyan); transition:height .2s; border-radius:0 2px 2px 0}
+.qb-btn:hover::before{height:60%}
 .qb-btn.on{background:var(--surface-2); border-color:var(--bd-active); color:var(--cyan)}
-.qb-btn.on::before{content:""; position:absolute; left:-1px; top:8px; bottom:8px; width:3px;
-  background:var(--cyan); border-radius:2px; box-shadow:0 0 8px var(--cyan)}
+.qb-btn.on::before{height:70%}
 /* Hilfe-Popup (Hover) */
 .qb-help{position:fixed; z-index:95; max-width:240px; background:var(--surface-2); border:1px solid var(--bd-active);
   border-radius:var(--radius-md); padding:var(--space-2) var(--space-3); color:var(--parch); font-size:12px;

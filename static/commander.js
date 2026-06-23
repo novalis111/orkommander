@@ -73,9 +73,10 @@ function cmdOpen(){
         <div class="qb-glabel">System</div>
         <button class="qb-btn" id="act-basket" data-help="Dateien als Paket an Orko schicken (Auftrag + Notiz)."><span class="qb-i">${ICO.basket}</span><span class="qb-l">Korb</span></button>
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">${ICO.queue}</span><span class="qb-l">Queue</span></button>
+        <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
       </div>
       <div class="qb-grow"></div>
-      <!-- FUSS: Status-Diamant (separat) + dünne Verbindungslinie + Toggle, dann Settings -->
+      <!-- FUSS (ganz unten): Status-Diamant + Verbindungslinie + Toggle ── -->
       <div class="qb-dock">
         <button class="qb-status" id="qb-status" data-help="Module-Status" title="Module">
           <span class="qb-dia" id="qb-dot">${ICO.diamond}</span><span class="qb-dock-l" id="qb-status-l">Module</span>
@@ -85,7 +86,6 @@ function cmdOpen(){
           <span class="qb-chev" id="qb-chev">${ICO.chevR}</span>
         </button>
       </div>
-      <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
     </nav>
     <div class="qb-help" id="qb-help"></div>
     <div class="cmd-body">

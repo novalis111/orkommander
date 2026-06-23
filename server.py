@@ -430,11 +430,57 @@ def _job_out_dir(job: dict, params: dict) -> Path:
     p = RENDER_DIR / job["id"]; p.mkdir(parents=True, exist_ok=True); return p
 
 
+COMFY_HOST = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+COMFY_DIR = Path(os.environ.get("COMFY_DIR", str(HOME / "ComfyUI")))
+_comfy_proc = None
+_comfy_lock = asyncio.Lock()
+
+
+def _comfy_up() -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"{COMFY_HOST}/system_stats", timeout=3):
+            return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _ensure_comfyui(on_progress=None) -> None:
+    """orkommander IST die Abstraktion: fährt ComfyUI on-demand hoch, falls down.
+    IDEMPOTENT: Lock serialisiert parallele Jobs (kein Doppel-Start/Port-Konflikt),
+    Prozess-Wiederverwendung wenn schon gestartet. Wartet bis bereit (max ~120s)."""
+    global _comfy_proc
+    if _comfy_up():
+        return
+    async with _comfy_lock:                       # nur EINER startet
+        if _comfy_up():                           # zweiter Job: inzwischen oben
+            return
+        # läuft unser Prozess noch (gestartet, aber Backend noch nicht bereit)?
+        already = _comfy_proc is not None and _comfy_proc.returncode is None
+        if not already:
+            if not (COMFY_DIR / "main.py").is_file():
+                raise RuntimeError("ComfyUI nicht gefunden (COMFY_DIR). Bild-Engine nicht verfügbar.")
+            if on_progress:
+                on_progress("ComfyUI startet…")
+            port = COMFY_HOST.rsplit(":", 1)[-1]
+            _comfy_proc = await asyncio.create_subprocess_exec(
+                str(VENV_PY), "main.py", "--listen", "127.0.0.1", "--port", port,
+                cwd=str(COMFY_DIR),
+                stdout=open(OUT_DIR / "comfyui.log", "ab"), stderr=asyncio.subprocess.STDOUT,
+                start_new_session=True)
+        for _ in range(60):                       # bis ~120s auf Bereitschaft warten
+            await asyncio.sleep(2)
+            if _comfy_up():
+                return
+        raise RuntimeError("ComfyUI-Start dauerte zu lange (>120s).")
+
+
 async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
     job_out = _job_out_dir(job, params)
     prompt = (params.get("prompt") or "").strip()
     if not prompt:
         raise RuntimeError("Kein Prompt angegeben.")
+    await _ensure_comfyui(lambda m: job.update(note=m))   # Backend on-demand hochfahren
     q = QUALITY.get(params.get("quality") or "Standard", QUALITY["Standard"])
     w, h = _dims(params.get("aspect") or "Quadrat 1:1", q["base"])
     cmd = [str(VENV_PY), str(FLUX), prompt, "-o", str(job_out),
@@ -611,6 +657,7 @@ async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path
     """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder."""
     import urllib.request
     import urllib.parse
+    await _ensure_comfyui()                       # Backend on-demand (Power-Jobs)
     pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, workflow)
     job_out = RENDER_DIR / job_id; job_out.mkdir(exist_ok=True)
     deadline = time.time() + 1200
