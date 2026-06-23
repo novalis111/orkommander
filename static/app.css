@@ -436,7 +436,9 @@ footer span{color:var(--gold)}
 .cmd-row:hover::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
   background:var(--cyan); box-shadow:0 0 6px var(--cyan)}
 .cmd-row.mark{background:#6b3fa033}
-.cmd-row.cur{box-shadow:inset 3px 0 0 var(--gold)}
+.cmd-row.cur{background:linear-gradient(90deg,#d4af6a26,#0f262a); box-shadow:inset 3px 0 0 var(--gold)}
+.cmd-row.cur::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--gold); box-shadow:0 0 6px var(--gold)}   /* Tastatur-Fokus klar sichtbar, auch auf .. */
 .cmd-row .ci{font-size:18px; width:34px; text-align:center; flex-shrink:0}
 .cmd-row .ct{width:34px; height:34px; object-fit:cover; border-radius:var(--radius-sm); flex-shrink:0; border:1px solid var(--bd)}
 .cmd-row .cn{flex:1; color:var(--parch); font-size:13px; word-break:break-all}
