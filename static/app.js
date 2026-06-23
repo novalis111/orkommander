@@ -62,8 +62,8 @@ function openTool(t, prefill){
 function fieldHtml(fd, prefill){
   const pv = prefill && prefill[fd.name]!=null ? prefill[fd.name] : null;
   if(fd.type==='textarea') return field(fd,`<textarea name="${fd.name}" placeholder="${esc(fd.placeholder||'')}">${pv!=null?esc(pv):''}</textarea>`);
-  if(fd.type==='file') return field(fd,`<input type="file" name="${fd.name}" accept="image/*">`);
-  if(fd.type==='multifile') return field(fd,`<input type="file" name="${fd.name}" multiple>`);
+  if(fd.type==='file') return field(fd, dropzoneHtml(fd.name, false));
+  if(fd.type==='multifile') return field(fd, dropzoneHtml(fd.name, true));
   if(fd.type==='select') return field(fd,`<select name="${fd.name}">${(fd.options||[]).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`);
   if(fd.type==='range'){ const d=pv??fd.default??0.5;
     return field(fd,`<span class="rangeval" id="rv-${fd.name}">${d}</span><input type="range" name="${fd.name}" min="${fd.min}" max="${fd.max}" step="${fd.step}" value="${d}" oninput="document.getElementById('rv-${fd.name}').textContent=this.value">`);}
@@ -71,6 +71,16 @@ function fieldHtml(fd, prefill){
   return field(fd,`<input type="text" name="${fd.name}" value="${pv!=null?esc(pv):''}" placeholder="${esc(fd.placeholder||'')}">`);
 }
 function field(fd,inner){ return `<div class="field"><label>${esc(fd.label||fd.name)}</label>${inner}</div>`; }
+
+// Schoene Dropzone statt nacktem <input type=file>
+function dropzoneHtml(name, multi){
+  return `<div class="dz" data-for="${name}">
+    <input type="file" name="${name}" ${multi?'multiple':'accept="image/*"'} hidden>
+    <div class="dz-icon">⬆</div>
+    <div class="dz-text">Datei${multi?'en':''} hierher ziehen<br><span>oder klicken · einfügen (Strg+V)</span></div>
+    <div class="dz-files"></div>
+  </div>`;
+}
 
 // ---- Auftrag absenden ----
 async function cast(e){
@@ -386,28 +396,34 @@ async function loadBaskets(){
     el.onclick=()=>{ fsState={root:'inbox',path:el.dataset.rel}; openBrowser(); });
 }
 
-// ---- Drag&Drop + Clipboard-Paste ----
+// ---- Dropzone: Klick + Drag&Drop + Clipboard-Paste ----
 function wireDropPaste(){
-  document.querySelectorAll('#panel-body input[type=file]').forEach(inp=>{
-    const zone = inp.closest('.field') || inp.parentElement;
-    zone.classList.add('dropzone');
+  document.querySelectorAll('#panel-body .dz').forEach(zone=>{
+    const inp = zone.querySelector('input[type=file]');
+    zone.onclick = ()=> inp.click();
+    inp.onchange = ()=> showFiles(zone, inp.files);
     zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag');});
     zone.addEventListener('dragleave',()=>zone.classList.remove('drag'));
     zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('drag');
-      inp.files=e.dataTransfer.files; inp.dispatchEvent(new Event('change'));
-      hint(zone,`${e.dataTransfer.files.length} Datei(en) abgelegt`);});
+      inp.files=e.dataTransfer.files; showFiles(zone, inp.files);});
   });
+  // Paste -> erste Dropzone im Modal
   $('#panel-body').onpaste=e=>{
-    const inp=$('#panel-body input[type=file]'); if(!inp) return;
+    const zone=$('#panel-body .dz'); if(!zone) return;
+    const inp=zone.querySelector('input[type=file]');
     const imgs=[...e.clipboardData.items].filter(i=>i.type.startsWith('image/'));
     if(!imgs.length) return;
     const dt=new DataTransfer();
     imgs.forEach(it=>{const f=it.getAsFile(); if(f) dt.items.add(f);});
-    inp.files=dt.files; inp.dispatchEvent(new Event('change'));
-    const z=inp.closest('.field'); if(z) hint(z,'📋 Bild aus Zwischenablage eingefügt');
+    inp.files=dt.files; showFiles(zone, inp.files, '📋 ');
   };
 }
-function hint(zone,msg){ let h=zone.querySelector('.dhint'); if(!h){h=document.createElement('div');h.className='dhint';zone.appendChild(h);} h.textContent=msg; }
+function showFiles(zone, files, pre){
+  const box=zone.querySelector('.dz-files'); if(!box) return;
+  if(!files || !files.length){ box.innerHTML=''; zone.classList.remove('has'); return; }
+  zone.classList.add('has');
+  box.innerHTML=[...files].map(f=>`<span class="dz-file">${pre||'📎 '}${esc(f.name)}</span>`).join('');
+}
 
 // ---- Modal schliessen ----
 function closeModal(){ $('#scrim').classList.remove('open'); $('#panel').classList.remove('wide'); }

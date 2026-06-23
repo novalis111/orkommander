@@ -244,10 +244,19 @@ header{position:relative; padding:64px 0 40px; display:grid;
 .bk-t{font-family:'Cinzel',serif; color:var(--parch); font-size:15px; margin-bottom:3px}
 .bk-n{font-size:11px; color:var(--ash)}
 
-/* ---- DROPZONE / PASTE ---- */
-.dropzone{position:relative}
-.dropzone.drag{outline:2px dashed var(--cyan); outline-offset:3px; border-radius:9px}
-.dhint{margin-top:6px; font-size:11px; color:var(--cyan)}
+/* ---- DROPZONE (Datei auswaehlen, poliert) ---- */
+.dz{border:2px dashed #1d6e6e66; border-radius:12px; padding:22px 18px; text-align:center;
+  cursor:pointer; transition:.2s; background:#06100f; display:flex; flex-direction:column;
+  align-items:center; gap:8px}
+.dz:hover{border-color:var(--cyan); background:#0a1a1c}
+.dz.drag{border-color:var(--gold); background:#0f262a; box-shadow:0 0 24px #1d6e6e44}
+.dz.has{border-style:solid; border-color:var(--cyan-dim)}
+.dz-icon{font-size:28px; color:var(--cyan); line-height:1}
+.dz-text{font-size:13px; color:var(--parch)}
+.dz-text span{font-size:11px; color:var(--ash)}
+.dz-files{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:4px}
+.dz-file{font-size:11px; color:var(--cyan); background:#0f3a3d55; border:1px solid var(--cyan-dim);
+  border-radius:20px; padding:4px 12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
 footer{text-align:center; padding:60px 0 40px; color:var(--ash); font-size:11px; letter-spacing:.2em}
 footer span{color:var(--gold)}
