@@ -92,18 +92,6 @@ TOOLS = [
         "engine": "agy",
     },
     {
-        "id": "text_dump",
-        "icon": "📝",
-        "title": "Notiz / Dump",
-        "subtitle": "Text ablegen — landet in der outbox",
-        "kind": "dump",
-        "fields": [
-            {"name": "title", "type": "text", "label": "Titel"},
-            {"name": "body", "type": "textarea", "label": "Text"},
-        ],
-        "engine": "dump",
-    },
-    {
         "id": "upscale",
         "icon": "🔍",
         "title": "Hochskalieren",
@@ -190,7 +178,7 @@ TOOL_GROUP = {
     "flux_txt2img": "create", "agy_image": "create",
     "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
     "face_swap": "edit", "supir": "edit",
-    "file_browser": "manage", "text_dump": "manage", "orko_basket": "manage",
+    "file_browser": "manage", "orko_basket": "manage",
 }
 for _t in TOOLS:
     _t["group"] = TOOL_GROUP.get(_t["id"], "manage")
@@ -499,14 +487,6 @@ async def job_status(job_id: str) -> JSONResponse:
         raise HTTPException(404, "Job unbekannt")
     return JSONResponse({k: job[k] for k in ("id", "status", "result", "error")})
 
-
-@app.post(f"{ROOT}/api/dump")
-async def dump(title: str = Form(""), body: str = Form("")) -> JSONResponse:
-    ts = time.strftime("%Y%m%d_%H%M%S", time.localtime())
-    safe = "".join(c for c in (title or "notiz") if c.isalnum() or c in "-_")[:40] or "notiz"
-    f = DUMP_DIR / f"{ts}_{safe}.md"
-    f.write_text(f"# {title}\n\n{body}\n", encoding="utf-8")
-    return JSONResponse({"saved": _result_url(f)})
 
 
 def _slug(s: str, fallback: str = "paket") -> str:

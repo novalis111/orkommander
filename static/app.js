@@ -47,7 +47,7 @@ async function loadTools(){
 function openTool(t, prefill){
   if(t.kind==='browser'){ openBrowser(); return; }
   const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
-  const verb = t.kind==='dump' ? 'Ablegen' : t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
+  const verb = t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
   $('#panel').classList.remove('wide');
   $('#panel-body').innerHTML = `
     <h2>${t.icon} ${esc(t.title)}</h2><div class="pst">${esc(t.subtitle)}</div>
@@ -79,12 +79,6 @@ async function cast(e){
   const btn=$('.cast',form); btn.disabled=true; const res=$('#result');
   const fd=new FormData(form); fd.append('tool',tool);
 
-  if(kind==='dump'){
-    try{ const r=await (await fetch(`${ROOT}/api/dump`,{method:'POST',body:fd})).json();
-      res.innerHTML=`<div class="okbox">Abgelegt ✓ → ${esc(r.saved)}</div>`;
-    }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; }
-    btn.disabled=false; return;
-  }
   if(kind==='basket'){
     res.innerHTML=`<div class="casting"><div class="ring"></div>Paket wird gepackt…</div>`;
     try{ const r=await (await fetch(`${ROOT}/api/basket`,{method:'POST',body:fd})).json();
