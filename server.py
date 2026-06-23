@@ -156,6 +156,22 @@ TOOLS = [
         "engine": "inpaint",
     },
     {
+        "id": "outpaint",
+        "icon": "🖼",
+        "title": "Bild erweitern",
+        "subtitle": "Outpainting · über den Rand malen (FLUX-Fill)",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "prompt", "type": "textarea", "label": "Was kommt in den neuen Bereich?",
+             "placeholder": "z.B. mehr Landschaft, Himmel, Wald"},
+            {"name": "model", "type": "select", "label": "Richtung",
+             "options": ["Allseitig", "Breiter", "Höher", "Links", "Rechts", "Oben", "Unten"]},
+            {"name": "steps", "type": "number", "label": "Pixel erweitern", "default": 256},
+        ],
+        "engine": "outpaint",
+    },
+    {
         "id": "face_swap",
         "icon": "🧑",
         "title": "Gesicht einsetzen",
@@ -266,7 +282,7 @@ TOOLS = [
 TOOL_GROUP = {
     "flux_txt2img": "create", "agy_image": "create",
     "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
-    "face_swap": "edit", "supir": "edit", "rembg": "edit",
+    "outpaint": "edit", "face_swap": "edit", "supir": "edit", "rembg": "edit",
     "transcribe": "media", "diarize": "media", "ocr": "media", "md2pdf": "media",
     "file_browser": "manage", "orko_basket": "manage",
 }
@@ -623,6 +639,30 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
         wf["15"] = {"class_type": "EmptySD3LatentImage",
                     "inputs": {"width": 1024, "height": 1024, "batch_size": 1}}
         wf["16"] = _ksampler("34", "14", "13", "15", seed, steps=25, denoise=1.0)
+    elif engine == "outpaint":
+        # Bild erweitern: Pad erzeugt groesseres Bild + Rand-Maske -> Fill fuellt den Rand.
+        wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": FILL_UNET}}
+        wf["20"] = {"class_type": "LoadImage", "inputs": {"image": img}}
+        px = int(params.get("steps", 256) or 256)  # "steps"-Feld als Pixel-Menge missbraucht
+        direction = (params.get("model") or "Allseitig")
+        pad = {"left": 0, "top": 0, "right": 0, "bottom": 0, "feathering": 40}
+        if direction == "Allseitig": pad.update(left=px, top=px, right=px, bottom=px)
+        elif direction == "Links": pad["left"] = px
+        elif direction == "Rechts": pad["right"] = px
+        elif direction == "Oben": pad["top"] = px
+        elif direction == "Unten": pad["bottom"] = px
+        elif direction == "Breiter": pad.update(left=px, right=px)
+        elif direction == "Höher": pad.update(top=px, bottom=px)
+        wf["21"] = {"class_type": "ImagePadForOutpaint",
+                    "inputs": {"image": ["20", 0], **pad}}
+        wf["24"] = {"class_type": "InpaintModelConditioning",
+                    "inputs": {"positive": ["14", 0], "negative": ["13", 0],
+                               "vae": ["12", 0], "pixels": ["21", 0], "mask": ["21", 1],
+                               "noise_mask": True}}
+        wf["16"] = {"class_type": "KSampler",
+                    "inputs": {"model": ["10", 0], "positive": ["24", 0], "negative": ["24", 1],
+                               "latent_image": ["24", 2], "seed": seed, "steps": 28,
+                               "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
     elif engine == "controlnet":
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": BASE_UNET}}
         wf["40"] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": CN_UNION}}
@@ -669,7 +709,7 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
             paths = await _job_cli(job, params, upload)
         elif engine == "rembg":
             paths = await _job_rembg(job, params, upload)
-        elif engine in ("inpaint", "face_swap", "supir", "controlnet"):
+        elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint"):
             # Modell-Check (ready-gating greift im Frontend, hier doppelt sicher)
             if not _tool_ready(job["tool"]):
                 raise RuntimeError("Modell laedt noch — Funktion gleich verfuegbar.")
@@ -715,6 +755,7 @@ TOOL_REQUIRES = {
     "flux_img2img": MODELS / "unet/flux1-dev-Q8_0.gguf",
     "upscale": MODELS / "upscale_models/4x-UltraSharp.pth",
     "inpaint": MODELS / "unet/flux1-fill-dev-Q8_0.gguf",
+    "outpaint": MODELS / "unet/flux1-fill-dev-Q8_0.gguf",
     "face_swap": MODELS / "pulid/pulid_flux_v0.9.1.safetensors",
     "controlnet": MODELS / "controlnet/flux1-dev-controlnet-union-pro-2.safetensors",
     "supir": MODELS / "supir/SUPIR-v0Q_fp16.safetensors",
