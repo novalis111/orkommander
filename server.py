@@ -1000,12 +1000,30 @@ async def files(path: str) -> FileResponse:
 # Whitelist der erlaubten Wurzeln. Client schickt root-Key + relativen Pfad,
 # NIE absolute Pfade. Jeder Pfad wird gegen die Wurzel geprueft (kein .. raus).
 ROOTS = {
+    "orko": HOME / "daten/Projekte/orko",   # Hauptarbeits-Repo (Markdown/Bilder/PDF/…)
     "inbox": HOME / "nextcloud/inbox",
     "outbox": HOME / "nextcloud/outbox",
 }
 TEXT_EXT = {".txt", ".md", ".json", ".csv", ".log", ".py", ".sh", ".yaml",
-            ".yml", ".html", ".css", ".js", ".env", ".ini", ".toml", ".xml"}
+            ".yml", ".html", ".css", ".js", ".ini", ".toml", ".xml"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
+AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}
+# Sensibles im auth-losen LAN-Tool NIE zeigen/ausliefern (Secret-Block, alle Endpunkte).
+BLOCKED_PARTS = {".git", ".secrets", "secrets", "node_modules", "__pycache__",
+                 ".venv", ".venv-plan-frontmatter", ".pytest_cache", ".githooks",
+                 ".ruff_cache", ".mypy_cache"}
+BLOCKED_SUFFIX = (".env", "-key.pem", ".key", ".pem")
+BLOCKED_NAMES = {".env"}
+
+
+def _is_blocked(p: Path) -> bool:
+    parts = set(p.parts)
+    if parts & BLOCKED_PARTS:
+        return True
+    if p.name in BLOCKED_NAMES or p.name.endswith(BLOCKED_SUFFIX):
+        return True
+    return False
 
 
 def _safe(root_key: str, rel: str) -> Path:
@@ -1016,6 +1034,10 @@ def _safe(root_key: str, rel: str) -> Path:
     target = (base / (rel or "")).resolve()
     if target != base and base not in target.parents:
         raise HTTPException(400, "Pfad ausserhalb der erlaubten Wurzel.")
+    # Secret-Block relativ zur Wurzel pruefen
+    rel_target = target.relative_to(base) if target != base else Path(".")
+    if _is_blocked(rel_target):
+        raise HTTPException(403, "Geschützter Pfad (Secrets/Git).")
     return target
 
 
@@ -1023,6 +1045,12 @@ def _kind(p: Path) -> str:
     ext = p.suffix.lower()
     if ext in IMAGE_EXT:
         return "image"
+    if ext in VIDEO_EXT:
+        return "video"
+    if ext in AUDIO_EXT:
+        return "audio"
+    if ext == ".pdf":
+        return "pdf"
     if ext in TEXT_EXT:
         return "text"
     return "binary"
@@ -1041,8 +1069,11 @@ async def fs_list(root: str = "inbox", path: str = "") -> JSONResponse:
     if not target.is_dir():
         raise HTTPException(400, "Kein Verzeichnis (ist eine Datei)")
     entries = []
+    base = ROOTS[root].resolve()
     for p in sorted(target.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
-        rel = str(p.relative_to(ROOTS[root].resolve()))
+        if _is_blocked(p.relative_to(base)):
+            continue   # Secrets/Git nicht mal anzeigen
+        rel = str(p.relative_to(base))
         st = p.stat()
         entries.append({
             "name": p.name, "rel": rel, "dir": p.is_dir(),
@@ -1090,7 +1121,7 @@ async def fs_save(root: str = Form(...), path: str = Form(...),
 @app.post(f"{ROOT}/api/fs/delete")
 async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
     target = _safe(root, path)
-    if target in (ROOTS["inbox"].resolve(), ROOTS["outbox"].resolve()):
+    if target in (r.resolve() for r in ROOTS.values()):
         raise HTTPException(400, "Wurzel kann nicht geloescht werden")
     if target.is_dir():
         import shutil as _sh
@@ -1100,6 +1131,46 @@ async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONRespons
     else:
         raise HTTPException(404, "nicht gefunden")
     return JSONResponse({"deleted": True})
+
+
+@app.post(f"{ROOT}/api/fs/move")
+async def fs_move(src_root: str = Form(...), src_path: str = Form(...),
+                  dst_root: str = Form(...), dst_dir: str = Form(""),
+                  copy: int = Form(0)) -> JSONResponse:
+    """Verschieben/Kopieren (Commander-Kern, auch zwischen Wurzeln/Panes)."""
+    import shutil as _sh
+    src = _safe(src_root, src_path)
+    if not src.exists():
+        raise HTTPException(404, "Quelle nicht gefunden")
+    dst_base = _safe(dst_root, dst_dir)
+    dst_base.mkdir(parents=True, exist_ok=True)
+    dst = dst_base / src.name
+    if dst.exists():
+        dst = dst_base / f"{src.stem}_copy{src.suffix}"
+    if copy:
+        (_sh.copytree if src.is_dir() else _sh.copyfile)(src, dst)
+    else:
+        _sh.move(str(src), str(dst))
+    return JSONResponse({"ok": True, "name": dst.name})
+
+
+@app.post(f"{ROOT}/api/fs/rename")
+async def fs_rename(root: str = Form(...), path: str = Form(...),
+                    newname: str = Form(...)) -> JSONResponse:
+    src = _safe(root, path)
+    if not src.exists():
+        raise HTTPException(404, "nicht gefunden")
+    safe_name = Path(newname).name  # keine Pfad-Tricks
+    dst = _safe(root, str(src.relative_to(ROOTS[root].resolve()).parent / safe_name))
+    src.rename(dst)
+    return JSONResponse({"ok": True, "name": dst.name})
+
+
+@app.post(f"{ROOT}/api/fs/mkdir")
+async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
+    target = _safe(root, path)
+    target.mkdir(parents=True, exist_ok=True)
+    return JSONResponse({"ok": True})
 
 
 @app.post(f"{ROOT}/api/fs/upload")
