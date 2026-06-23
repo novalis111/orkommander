@@ -64,7 +64,7 @@ function cmdOpen(){
     if(fk==='del') return cmdDeleteSel(i);
     if(!e) return toast('ℹ️','Keine Auswahl','erst eine Datei wählen',null,null,true);
     if(fk==='view') return cmdOpenEntry(i,e);
-    if(fk==='edit'){ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }
+    if(fk==='edit'){ if(e && !e.dir) cmdView(i, e, 'edit'); }
   });
   const av=$('#cmd-orko'); if(av){ av.src=`${ROOT}/static/img/orko_avatar.png`; av.onerror=()=>{av.onerror=null; av.src=`${ROOT}/static/img/orko_hero.png`;}; }
   $('#act-txt2img').onclick=()=>{ const t=TOOLS.find(x=>x.id==='flux_txt2img'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
@@ -201,9 +201,84 @@ function cmdOpenEntry(i,e){
   const t=tab(i);
   if(e.dir){ cmdGo(i, e.rel); return; }
   if(e.kind==='image'){ openLightbox(t.root, e.rel); }
-  else if(e.kind==='text'){ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }
+  else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // eigener Viewer, KEIN Fremd-Modal
   else { window.open(`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`,'_blank'); }
 }
+
+// ── Commander-eigener Viewer/Editor (Tron-Terminal) — ersetzt das alte "Dateien"-Modal ──
+let cmdViewMDE = null;
+async function cmdView(i, e, mode){
+  const t=tab(i);
+  const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
+  let ov=$('#cmd-view'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.id='cmd-view'; ov.className='cmd-view'; document.body.appendChild(ov);
+  const isMd = e.name.toLowerCase().endsWith('.md');
+  const isText = e.kind==='text';
+  // PDF: eingebettet anzeigen
+  if(e.kind==='pdf'){
+    ov.innerHTML=`<div class="cv-bar"><span class="cv-title">📕 ${esc(e.name)}</span>
+      <span class="cv-sp"></span>
+      <button class="cv-btn" onclick="window.open('${raw}','_blank')">↗ Tab</button>
+      <button class="cv-btn cv-x" onclick="cmdViewClose()">✕</button></div>
+      <iframe class="cv-frame" src="${raw}"></iframe>`;
+    cmdViewWire(); return;
+  }
+  // Text/Markdown: Inhalt laden
+  let content='';
+  try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json().then(d=>d.text||d.content||''); }
+  catch(err){ content='(konnte Datei nicht laden: '+err+')'; }
+  const editing = mode==='edit';
+  ov.innerHTML=`
+    <div class="cv-bar">
+      <span class="cv-title">${isMd?'📝':'📄'} ${esc(e.name)}</span>
+      <span class="cv-mode">
+        ${isMd?`<button class="cv-seg ${!editing?'on':''}" data-m="view">Vorschau</button>`:''}
+        <button class="cv-seg ${editing||!isMd?'on':''}" data-m="edit">Bearbeiten</button>
+      </span>
+      <span class="cv-sp"></span>
+      ${isMd?`<button class="cv-btn" data-act="pdf">📕 PDF</button>`:''}
+      <button class="cv-btn" data-act="orko">🪄 Orko</button>
+      <button class="cv-btn cv-save" data-act="save">💾 Speichern</button>
+      <button class="cv-btn cv-x" data-act="close">✕</button>
+    </div>
+    <div class="cv-body">
+      ${editing||!isMd
+        ? `<textarea id="cv-edit">${esc(content)}</textarea>`
+        : `<div class="cv-md markdown">${marked.parse(content)}</div>`}
+    </div>`;
+  ov._ctx={i,e,content};
+  cmdViewWire();
+  if(editing||!isMd) cmdViewInitEditor(isMd);
+}
+function cmdViewInitEditor(isMd){
+  const ta=$('#cv-edit'); if(!ta) return;
+  if(isMd && window.EasyMDE){
+    cmdViewMDE=new EasyMDE({element:ta, spellChecker:false, autofocus:true,
+      status:false, toolbar:["bold","italic","heading","|","quote","unordered-list","ordered-list","|","link","preview"],
+      minHeight:"60vh"});
+  } else { cmdViewMDE=null; ta.focus(); }
+}
+function cmdViewVal(){ return cmdViewMDE ? cmdViewMDE.value() : ($('#cv-edit')?$('#cv-edit').value:''); }
+function cmdViewWire(){
+  const ov=$('#cmd-view'); if(!ov) return;
+  ov.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const c=ov._ctx; if(c) cmdView(c.i,c.e, b.dataset.m); });
+  ov.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
+    const c=ov._ctx; const act=b.dataset.act;
+    if(act==='close') return cmdViewClose();
+    if(act==='pdf'){ if(c) cmdToTool('md2pdf', c.i, c.e); return; }
+    if(act==='orko'){ if(c){ cmdViewClose(); agentEdit(c.i, c.e, 'rewrite'); } return; }
+    if(act==='save'){
+      const t=tab(c.i);
+      try{ await _fsPost('save', {root:t.root, path:c.e.rel, content:cmdViewVal()}); }
+      catch(err){ return toast('⚠️','Speichern fehlgeschlagen', ''+err, null,null,true); }
+      toast('💾','Gespeichert', c.e.name, null,null,false); cmdLoad(c.i);
+    }
+  });
+  document.addEventListener('keydown', cmdViewEsc);
+}
+function cmdViewEsc(ev){ if(ev.key==='Escape'){ cmdViewClose(); } }
+function cmdViewClose(){ const ov=$('#cmd-view'); if(ov) ov.remove(); cmdViewMDE=null;
+  document.removeEventListener('keydown', cmdViewEsc); }
 
 // ---- Kontextmenü ----
 function cmdMenu(ev, i, e){
@@ -230,7 +305,7 @@ function cmdMenu(ev, i, e){
     items.push(['🪄 Erweitern (Orko)', ()=>agentEdit(i, e, 'extend')]);
     items.push(['🪄 Zusammenfassen (Orko)', ()=>agentEdit(i, e, 'summarize')]);
     if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
-    items.push(['✏️ Editieren', ()=>{ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }]);
+    items.push(['✏️ Editieren', ()=>cmdView(i, e, 'edit')]);
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
   items.push(['—', null]);
   if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
@@ -365,7 +440,7 @@ function cmdKeys(ev){
     t.cur = t.cur==null?0 : Math.max(0, Math.min(t.entries.length-1, t.cur+(k==='ArrowDown'?1:-1)));
     if(!ev.shiftKey) t.sel=new Set([t.cur]); else t.sel.add(t.cur); cmdRender(i); return; }
   if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); }
-  else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir){ const t2=tab(i); fsState={root:t2.root,path:t2.path}; openBrowser(); fsOpen(e.rel,'text'); } }
+  else if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); }
   else if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
   else if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); }
   else if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); }
