@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orko · Wirken statt Verwalten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="orb"><img id="hero" alt="Orko"></div>
+    <div class="intro">
+      <h1>ORKO<span class="sub">— Wirken statt Verwalten —</span></h1>
+      <p>Sprich deinen Wunsch, und Orko wirkt. Bilder aus Worten, Worte aus
+         Bildern — alles lokal, ohne Cloud, ohne Limit.</p>
+      <div class="runes">✦ ✧ ☉ ☽ ✦ ✧ ☉ ☽ ✦</div>
+      <div class="status">
+        <span class="dot" id="d-comfy"><b></b> Bild-Engine</span>
+        <span class="dot" id="d-agy"><b></b> agy</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="quicklinks" id="quicklinks"></div>
+
+  <div class="grid-title">Orkos Zauber</div>
+  <div class="tools" id="tools"></div>
+
+  <div id="baskets-wrap" style="display:none">
+    <div class="grid-title">Deine Körbe an Orko</div>
+    <div class="baskets" id="baskets"></div>
+  </div>
+
+  <footer>ORKO · <span>orko-host</span> · lokal &amp; ungebunden</footer>
+</div>
+
+<div class="scrim" id="scrim">
+  <div class="panel" id="panel">
+    <button class="close" id="close">×</button>
+    <div id="panel-body"></div>
+  </div>
+</div>
+
+<script src="static/app.js"></script>
+</body>
+</html>

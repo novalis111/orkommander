@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""Orko-Web — lokales Quick-Tools-Cockpit auf orko-host.
+
+KISS-Plattform, erweiterbar ueber eine Tool-Registry (TOOLS unten): jede
+Faehigkeit ist EIN Eintrag, kein neuer Code. Heute: flux txt2img/img2img,
+agy-Bildgen, Upscale, Text-Dump. Morgen: neue Kachel = neuer Registry-Eintrag.
+
+Nur lokales Netz, KEIN Auth (bewusst, Heimnetz). Bild-Jobs sind asynchron
+(60-80s) — Frontend pollt /api/job/{id}.
+
+Start:  ~/.venvs/orko-web/bin/python server.py   (oder via systemd)
+Proxy:  Caddy -> http://orko.example.lan/orko/
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+
+# --- Pfade -----------------------------------------------------------------
+BASE = Path(__file__).resolve().parent
+STATIC = BASE / "static"
+HOME = Path.home()
+FLUX = HOME / "daten/Projekte/orko/tools/imagegen/flux_cli.py"
+VENV_PY = HOME / ".venvs/comfyui/bin/python"
+AGY = HOME / ".local/bin/agy"
+OUT_DIR = HOME / "nextcloud/outbox/orko_web"        # interne Web-Daten
+RENDER_DIR = HOME / "nextcloud/outbox/flux_renders"  # EIN Bilder-Topf (CLI + Web)
+UPLOAD_DIR = OUT_DIR / "_uploads"
+DUMP_DIR = OUT_DIR / "_dumps"
+INBOX_DIR = HOME / "nextcloud/inbox/orko_baskets"   # Melanies Pakete fuer Orko
+for d in (OUT_DIR, RENDER_DIR, UPLOAD_DIR, DUMP_DIR, INBOX_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+# Unter welchem Pfad-Praefix laeuft die App hinter Caddy?
+ROOT = os.environ.get("ORKO_WEB_ROOT", "/orko").rstrip("/")
+
+# --- Tool-Registry (HIER erweitern — eine Kachel = ein Eintrag) ------------
+# kind: "render" (Bild raus), "text" (Text rein/raus), "dump" (Ablage)
+TOOLS = [
+    {
+        "id": "flux_txt2img",
+        "icon": "🦊",
+        "title": "Bild aus Text",
+        "subtitle": "FLUX · txt2img",
+        "kind": "render",
+        "fields": [
+            {"name": "prompt", "type": "textarea", "label": "Was soll Orko malen?",
+             "placeholder": "a majestic fox in a misty autumn forest, cinematic"},
+            {"name": "steps", "type": "number", "label": "Qualitaet (Steps)", "default": 25},
+            {"name": "count", "type": "number", "label": "Anzahl Bilder", "default": 1},
+        ],
+        "engine": "flux",
+    },
+    {
+        "id": "flux_img2img",
+        "icon": "🖼️",
+        "title": "Bild aus Bild",
+        "subtitle": "FLUX · img2img",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Ausgangsbild"},
+            {"name": "prompt", "type": "textarea", "label": "Was aendern?",
+             "placeholder": "more fog, golden hour, painterly"},
+            {"name": "strength", "type": "range", "label": "Staerke (0=nah am Original)",
+             "min": 0.2, "max": 0.9, "step": 0.05, "default": 0.55},
+        ],
+        "engine": "flux",
+    },
+    {
+        "id": "agy_image",
+        "icon": "✨",
+        "title": "Premium-Bild (agy)",
+        "subtitle": "Nano Banana Pro · bester Text-im-Bild",
+        "kind": "render",
+        "fields": [
+            {"name": "prompt", "type": "textarea", "label": "Beschreibung",
+             "placeholder": "a tarot card, gold filigree border, mystical"},
+        ],
+        "engine": "agy",
+    },
+    {
+        "id": "text_dump",
+        "icon": "📝",
+        "title": "Notiz / Dump",
+        "subtitle": "Text ablegen — landet in der outbox",
+        "kind": "dump",
+        "fields": [
+            {"name": "title", "type": "text", "label": "Titel"},
+            {"name": "body", "type": "textarea", "label": "Text"},
+        ],
+        "engine": "dump",
+    },
+    {
+        "id": "upscale",
+        "icon": "🔍",
+        "title": "Hochskalieren",
+        "subtitle": "4× schärfer · UltraSharp / RealESRGAN",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "model", "type": "select", "label": "Upscaler",
+             "options": ["4x-UltraSharp.pth", "RealESRGAN_x4plus.pth"]},
+        ],
+        "engine": "upscale",
+    },
+    {
+        "id": "file_browser",
+        "icon": "🗂️",
+        "title": "Dateien",
+        "subtitle": "Inbox & Outbox · anzeigen, laden, bearbeiten",
+        "kind": "browser",
+        "fields": [],
+        "engine": "browser",
+    },
+    {
+        "id": "orko_basket",
+        "icon": "🧺",
+        "title": "Orko-Korb",
+        "subtitle": "Dateien + Text + Auftrag → Paket fuer Orko",
+        "kind": "basket",
+        "fields": [
+            {"name": "title", "type": "text", "label": "Paket-Name",
+             "placeholder": "z.B. Melanie Persona-Material"},
+            {"name": "files", "type": "multifile", "label": "Dateien (Bilder, Docs, …)"},
+            {"name": "notes", "type": "textarea", "label": "Text / Notizen (optional)",
+             "placeholder": "Hier Text eintippen, der mit ins Paket soll …"},
+            {"name": "instruction", "type": "textarea", "label": "Auftrag an Orko (optional)",
+             "placeholder": "z.B. Alle Dateien in Melanies Persona einarbeiten, Tone of Voice schaerfen"},
+        ],
+        "engine": "basket",
+    },
+]
+TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
+
+# --- Job-Store (KISS: im Speicher) -----------------------------------------
+# job = {id, status: queued|running|done|error, tool, result:[urls], error, ts}
+JOBS: dict[str, dict] = {}
+
+app = FastAPI(title="Orko-Web")
+
+
+# --- Helpers ---------------------------------------------------------------
+def _result_url(path: Path) -> str:
+    """Pfad eines Render-Ergebnisses -> oeffentliche URL.
+
+    Render-Bilder liegen in flux_renders (= outbox/flux_renders) und werden
+    ueber den Datei-Browser-Endpunkt ausgeliefert, damit ein Topf reicht.
+    """
+    outbox = (HOME / "nextcloud/outbox").resolve()
+    rel = path.resolve().relative_to(outbox)
+    from urllib.parse import quote
+    return f"{ROOT}/api/fs/raw?root=outbox&path={quote(str(rel))}"
+
+
+async def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 1800) -> None:
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, cwd=str(cwd) if cwd else None,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise RuntimeError(f"Timeout nach {timeout}s")
+    if proc.returncode != 0:
+        tail = (out or b"").decode(errors="replace")[-800:]
+        raise RuntimeError(f"Exit {proc.returncode}: {tail}")
+
+
+async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
+    # EIN Bilder-Topf: alle Render-Ergebnisse nach flux_renders, pro Job ein
+    # Unterordner (job_id) zur Sauberkeit, aber im selben durchsuchbaren Topf.
+    job_out = RENDER_DIR / job["id"]
+    job_out.mkdir(exist_ok=True)
+    prompt = (params.get("prompt") or "").strip()
+    if not prompt:
+        raise RuntimeError("Kein Prompt angegeben.")
+    cmd = [str(VENV_PY), str(FLUX), prompt, "-o", str(job_out),
+           "--steps", str(int(params.get("steps", 25) or 25)),
+           "--count", str(int(params.get("count", 1) or 1))]
+    if upload is not None:
+        cmd += ["-i", str(upload), "-s", str(float(params.get("strength", 0.55) or 0.55))]
+    await _run(cmd, timeout=1800)
+    return sorted(job_out.glob("*.png"))
+
+
+async def _job_agy(job: dict, params: dict) -> list[Path]:
+    job_out = RENDER_DIR / job["id"]
+    job_out.mkdir(exist_ok=True)
+    prompt = (params.get("prompt") or "").strip()
+    if not prompt:
+        raise RuntimeError("Kein Prompt angegeben.")
+    target = job_out / "agy.png"
+    full = (f"Generate an image: {prompt}. Save it as {target}. "
+            f"Confirm the saved path.")
+    await _run([str(AGY), "-p", full], timeout=600)
+    return [target] if target.exists() else []
+
+
+# ComfyUI-HTTP-Helfer fuer Workflows, die nicht ueber flux_cli laufen (Upscale).
+def _comfy_post(workflow: dict) -> str:
+    import urllib.request
+    data = json.dumps({"prompt": workflow}).encode()
+    req = urllib.request.Request("http://127.0.0.1:8188/prompt", data=data,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())["prompt_id"]
+
+
+async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Path]:
+    if upload is None:
+        raise RuntimeError("Upscale braucht ein Eingabebild.")
+    import urllib.request
+    import urllib.parse
+    model = params.get("model") or "4x-UltraSharp.pth"
+    # Bild in ComfyUIs input/ kopieren
+    comfy_in = HOME / "ComfyUI/input"
+    comfy_in.mkdir(exist_ok=True)
+    server_name = f"ups_{job['id']}{upload.suffix.lower() or '.png'}"
+    import shutil as _sh
+    _sh.copyfile(upload, comfy_in / server_name)
+    wf = {
+        "1": {"class_type": "LoadImage", "inputs": {"image": server_name}},
+        "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": model}},
+        "3": {"class_type": "ImageUpscaleWithModel",
+              "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
+        "4": {"class_type": "SaveImage",
+              "inputs": {"images": ["3", 0], "filename_prefix": "upscale"}},
+    }
+    pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, wf)
+    # auf Ergebnis warten
+    deadline = time.time() + 600
+    job_out = RENDER_DIR / job["id"]; job_out.mkdir(exist_ok=True)
+    while time.time() < deadline:
+        await asyncio.sleep(2)
+        hist = json.loads(urllib.request.urlopen(
+            f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
+        entry = hist.get(pid)
+        if entry and entry.get("outputs"):
+            saved = []
+            for node_out in entry["outputs"].values():
+                for img in node_out.get("images", []):
+                    q = urllib.parse.urlencode({"filename": img["filename"],
+                        "subfolder": img.get("subfolder", ""), "type": img.get("type", "output")})
+                    raw = urllib.request.urlopen(
+                        f"http://127.0.0.1:8188/view?{q}", timeout=30).read()
+                    dest = job_out / f"upscaled_{img['filename']}"
+                    dest.write_bytes(raw); saved.append(dest)
+            if saved:
+                return saved
+    raise RuntimeError("Upscale-Timeout")
+
+
+async def _process(job_id: str, params: dict, upload: Path | None) -> None:
+    job = JOBS[job_id]
+    job["status"] = "running"
+    try:
+        engine = TOOLS_BY_ID[job["tool"]]["engine"]
+        if engine == "flux":
+            paths = await _job_flux(job, params, upload)
+        elif engine == "agy":
+            paths = await _job_agy(job, params)
+        elif engine == "upscale":
+            paths = await _job_upscale(job, params, upload)
+        else:
+            raise RuntimeError(f"Engine '{engine}' nicht als Job ausfuehrbar.")
+        if not paths:
+            raise RuntimeError("Keine Ausgabe erzeugt.")
+        job["result"] = [_result_url(p) for p in paths]
+        job["status"] = "done"
+    except Exception as e:  # noqa: BLE001 — Fehler dem Frontend zeigen
+        job["status"] = "error"
+        job["error"] = str(e)
+
+
+# --- API -------------------------------------------------------------------
+@app.get(f"{ROOT}/api/tools")
+async def list_tools() -> JSONResponse:
+    return JSONResponse(TOOLS)
+
+
+@app.get(f"{ROOT}/api/health")
+async def health() -> JSONResponse:
+    # ist die Bild-Engine (ComfyUI) erreichbar?
+    import urllib.request
+    comfy = "down"
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8188/system_stats", timeout=3)
+        comfy = "up"
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"status": "ok", "comfyui": comfy,
+                         "agy": AGY.exists(), "jobs": len(JOBS)})
+
+
+@app.post(f"{ROOT}/api/render")
+async def render(tool: str = Form(...), prompt: str = Form(""),
+                 steps: int = Form(25), count: int = Form(1),
+                 strength: float = Form(0.55), model: str = Form(""),
+                 image: UploadFile | None = File(None)) -> JSONResponse:
+    if tool not in TOOLS_BY_ID:
+        raise HTTPException(400, f"Unbekanntes Tool: {tool}")
+    job_id = uuid.uuid4().hex[:12]
+    upload_path = None
+    if image is not None and image.filename:
+        upload_path = UPLOAD_DIR / f"{job_id}_{Path(image.filename).name}"
+        upload_path.write_bytes(await image.read())
+    JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
+                    "result": [], "error": None, "ts": time.time()}
+    params = {"prompt": prompt, "steps": steps, "count": count,
+              "strength": strength, "model": model}
+    asyncio.create_task(_process(job_id, params, upload_path))
+    return JSONResponse({"job_id": job_id})
+
+
+@app.get(f"{ROOT}/api/job/{{job_id}}")
+async def job_status(job_id: str) -> JSONResponse:
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job unbekannt")
+    return JSONResponse({k: job[k] for k in ("id", "status", "result", "error")})
+
+
+@app.post(f"{ROOT}/api/dump")
+async def dump(title: str = Form(""), body: str = Form("")) -> JSONResponse:
+    ts = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+    safe = "".join(c for c in (title or "notiz") if c.isalnum() or c in "-_")[:40] or "notiz"
+    f = DUMP_DIR / f"{ts}_{safe}.md"
+    f.write_text(f"# {title}\n\n{body}\n", encoding="utf-8")
+    return JSONResponse({"saved": _result_url(f)})
+
+
+def _slug(s: str, fallback: str = "paket") -> str:
+    out = "".join(c if c.isalnum() else "-" for c in (s or "").strip().lower())
+    out = "-".join(p for p in out.split("-") if p)[:50]
+    return out or fallback
+
+
+@app.post(f"{ROOT}/api/basket")
+async def basket(title: str = Form(""), notes: str = Form(""),
+                 instruction: str = Form(""),
+                 files: list[UploadFile] = File(default=[])) -> JSONResponse:
+    """Sammel-Korb: Dateien + Text + Auftrag -> ein Paket in der Orko-Inbox."""
+    ts = time.strftime("%Y%m%d_%H%M", time.localtime())
+    pkg = INBOX_DIR / f"{ts}_{_slug(title)}"
+    pkg.mkdir(parents=True, exist_ok=True)
+
+    saved_files = []
+    for up in files or []:
+        if not up or not up.filename:
+            continue
+        # Pfad-Sicherheit: nur Basename, keine Traversal
+        name = Path(up.filename).name
+        (pkg / name).write_bytes(await up.read())
+        saved_files.append(name)
+
+    # Manifest fuer Orko — selbsterklaerendes Auftrags-Dokument
+    manifest = [f"# Orko-Korb: {title or '(ohne Titel)'}", "",
+                f"- Angelegt: {time.strftime('%Y-%m-%d %H:%M')}",
+                f"- Dateien: {len(saved_files)}", ""]
+    if instruction.strip():
+        manifest += ["## Auftrag an Orko", "", instruction.strip(), ""]
+    if notes.strip():
+        manifest += ["## Notizen / Text", "", notes.strip(), ""]
+    if saved_files:
+        manifest += ["## Enthaltene Dateien", ""] + [f"- {n}" for n in saved_files] + [""]
+    (pkg / "_orko_auftrag.md").write_text("\n".join(manifest), encoding="utf-8")
+
+    return JSONResponse({"package": str(pkg), "files": len(saved_files),
+                         "has_instruction": bool(instruction.strip())})
+
+
+@app.get(f"{ROOT}/api/baskets")
+async def baskets() -> JSONResponse:
+    """Korb-Rueckkanal: alle Pakete + Status (offen / von Orko beantwortet).
+
+    Konvention: Orko legt seine Antwort als `_orko_antwort.md` ins Paket.
+    Ist sie da -> 'beantwortet', sonst 'offen'.
+    """
+    items = []
+    for pkg in sorted(INBOX_DIR.iterdir(), reverse=True):
+        if not pkg.is_dir():
+            continue
+        answered = (pkg / "_orko_antwort.md").is_file()
+        n_files = sum(1 for f in pkg.iterdir()
+                      if f.is_file() and not f.name.startswith("_orko_"))
+        title = pkg.name
+        manifest = pkg / "_orko_auftrag.md"
+        if manifest.is_file():
+            first = manifest.read_text(encoding="utf-8").splitlines()
+            if first and first[0].startswith("# Orko-Korb:"):
+                title = first[0].replace("# Orko-Korb:", "").strip()
+        items.append({
+            "name": pkg.name, "title": title, "files": n_files,
+            "status": "beantwortet" if answered else "offen",
+            "rel": f"orko_baskets/{pkg.name}",          # fuer den Datei-Browser
+            "mtime": int(pkg.stat().st_mtime),
+        })
+    return JSONResponse({"baskets": items})
+
+
+# --- Datei-Ausgabe (Ergebnisse) + Hub-Seite --------------------------------
+@app.get(f"{ROOT}/files/{{path:path}}")
+async def files(path: str) -> FileResponse:
+    target = (OUT_DIR / path).resolve()
+    if not str(target).startswith(str(OUT_DIR.resolve())) or not target.is_file():
+        raise HTTPException(404, "nicht gefunden")
+    return FileResponse(target)
+
+
+# --- Datei-Browser (Inbox/Outbox) ------------------------------------------
+# Whitelist der erlaubten Wurzeln. Client schickt root-Key + relativen Pfad,
+# NIE absolute Pfade. Jeder Pfad wird gegen die Wurzel geprueft (kein .. raus).
+ROOTS = {
+    "inbox": HOME / "nextcloud/inbox",
+    "outbox": HOME / "nextcloud/outbox",
+}
+TEXT_EXT = {".txt", ".md", ".json", ".csv", ".log", ".py", ".sh", ".yaml",
+            ".yml", ".html", ".css", ".js", ".env", ".ini", ".toml", ".xml"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def _safe(root_key: str, rel: str) -> Path:
+    base = ROOTS.get(root_key)
+    if base is None:
+        raise HTTPException(400, f"Unbekannte Wurzel: {root_key}")
+    base = base.resolve()
+    target = (base / (rel or "")).resolve()
+    if target != base and base not in target.parents:
+        raise HTTPException(400, "Pfad ausserhalb der erlaubten Wurzel.")
+    return target
+
+
+def _kind(p: Path) -> str:
+    ext = p.suffix.lower()
+    if ext in IMAGE_EXT:
+        return "image"
+    if ext in TEXT_EXT:
+        return "text"
+    return "binary"
+
+
+@app.get(f"{ROOT}/api/fs/list")
+async def fs_list(root: str = "inbox", path: str = "") -> JSONResponse:
+    target = _safe(root, path)
+    if not target.is_dir():
+        raise HTTPException(404, "Kein Verzeichnis")
+    entries = []
+    for p in sorted(target.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
+        rel = str(p.relative_to(ROOTS[root].resolve()))
+        st = p.stat()
+        entries.append({
+            "name": p.name, "rel": rel, "dir": p.is_dir(),
+            "size": st.st_size, "mtime": int(st.st_mtime),
+            "kind": "dir" if p.is_dir() else _kind(p),
+        })
+    parent = "" if not path else str(Path(path).parent) if str(Path(path).parent) != "." else ""
+    return JSONResponse({"root": root, "path": path, "parent": parent, "entries": entries})
+
+
+@app.get(f"{ROOT}/api/fs/raw")
+async def fs_raw(root: str, path: str, download: int = 0) -> FileResponse:
+    target = _safe(root, path)
+    if not target.is_file():
+        raise HTTPException(404, "Keine Datei")
+    dl = target.name if download else None
+    return FileResponse(target, filename=dl)
+
+
+@app.get(f"{ROOT}/api/fs/text")
+async def fs_text(root: str, path: str) -> JSONResponse:
+    target = _safe(root, path)
+    if not target.is_file():
+        raise HTTPException(404, "Keine Datei")
+    if target.stat().st_size > 2_000_000:
+        raise HTTPException(413, "Datei zu gross fuer den Editor (>2 MB)")
+    try:
+        content = target.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(415, "Keine Textdatei")
+    return JSONResponse({"root": root, "path": path, "content": content})
+
+
+@app.post(f"{ROOT}/api/fs/save")
+async def fs_save(root: str = Form(...), path: str = Form(...),
+                  content: str = Form(...)) -> JSONResponse:
+    target = _safe(root, path)
+    if target.is_dir():
+        raise HTTPException(400, "Ziel ist ein Verzeichnis")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return JSONResponse({"saved": True, "path": path})
+
+
+@app.post(f"{ROOT}/api/fs/delete")
+async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
+    target = _safe(root, path)
+    if target in (ROOTS["inbox"].resolve(), ROOTS["outbox"].resolve()):
+        raise HTTPException(400, "Wurzel kann nicht geloescht werden")
+    if target.is_dir():
+        import shutil as _sh
+        _sh.rmtree(target)
+    elif target.is_file():
+        target.unlink()
+    else:
+        raise HTTPException(404, "nicht gefunden")
+    return JSONResponse({"deleted": True})
+
+
+@app.post(f"{ROOT}/api/fs/upload")
+async def fs_upload(root: str = Form(...), path: str = Form(""),
+                    files: list[UploadFile] = File(default=[])) -> JSONResponse:
+    target = _safe(root, path)
+    target.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for up in files or []:
+        if up and up.filename:
+            (target / Path(up.filename).name).write_bytes(await up.read())
+            n += 1
+    return JSONResponse({"uploaded": n})
+
+
+@app.get(ROOT, response_class=HTMLResponse)
+@app.get(f"{ROOT}/", response_class=HTMLResponse)
+async def hub() -> HTMLResponse:
+    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+
+
+# statische Assets (Hero-Image, css/js) unter ROOT/static
+app.mount(f"{ROOT}/static", StaticFiles(directory=str(STATIC)), name="static")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("ORKO_WEB_PORT", "7860")))

@@ -1,0 +1,14 @@
+# Orko-Web — nur Code versionieren, keine schweren/generierten Artefakte
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.log
+# Generierte/abgelegte Inhalte gehoeren NICHT ins Repo (liegen in nextcloud/)
+static/img/_tmp_*.png
+!static/img/.gitkeep
+# Keine Modelle (die liegen in ~/ComfyUI/models, nie hier)
+*.safetensors
+*.gguf
+*.pth
+*.ckpt

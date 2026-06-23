@@ -1,0 +1,364 @@
+// Orko-Web Frontend — app.js
+// Hub-Logik: Tool-Registry rendern, Modals, Datei-Browser, Lightbox-Viewer,
+// iterativer Bild-Workflow, Async-Job-Toasts. Reines Vanilla-JS, kein Build.
+'use strict';
+
+const ROOT = location.pathname.replace(/\/$/,'').replace(/\/index\.html$/,'') || '/orko';
+const $ = (s,r=document)=>r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let TOOLS=[];
+
+// ---- Status ----
+async function health(){
+  try{ const h=await (await fetch(`${ROOT}/api/health`)).json();
+    setDot('d-comfy', h.comfyui==='up'); setDot('d-agy', h.agy);
+  }catch(e){ setDot('d-comfy',false); setDot('d-agy',false); }
+}
+function setDot(id,up){ const el=$('#'+id); if(el){el.classList.toggle('up',up); el.classList.toggle('down',!up);} }
+
+// ---- Tool-Kacheln aus Registry ----
+async function loadTools(){
+  TOOLS = await (await fetch(`${ROOT}/api/tools`)).json();
+  $('#tools').innerHTML = TOOLS.map((t,i)=>`
+    <div class="tool" data-i="${i}" style="animation:fade .5s ${i*0.06}s both">
+      <div class="ic">${t.icon}</div>
+      <h3>${esc(t.title)}</h3>
+      <div class="st">${esc(t.subtitle)}</div>
+    </div>`).join('');
+  document.querySelectorAll('.tool').forEach(el=>
+    el.onclick=()=>openTool(TOOLS[el.dataset.i]));
+}
+
+// ---- Modal: Felder aus Tool-Definition ----
+function openTool(t, prefill){
+  if(t.kind==='browser'){ openBrowser(); return; }
+  const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
+  const verb = t.kind==='dump' ? 'Ablegen' : t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
+  $('#panel').classList.remove('wide');
+  $('#panel-body').innerHTML = `
+    <h2>${t.icon} ${esc(t.title)}</h2><div class="pst">${esc(t.subtitle)}</div>
+    <form id="spell" data-tool="${t.id}" data-kind="${t.kind}">${f}
+      <button class="cast" type="submit">${verb}</button>
+    </form>
+    <div class="result" id="result"></div>`;
+  $('#spell').onsubmit = cast;
+  $('#scrim').classList.add('open');
+  wireDropPaste();
+}
+function fieldHtml(fd, prefill){
+  const pv = prefill && prefill[fd.name]!=null ? prefill[fd.name] : null;
+  if(fd.type==='textarea') return field(fd,`<textarea name="${fd.name}" placeholder="${esc(fd.placeholder||'')}">${pv!=null?esc(pv):''}</textarea>`);
+  if(fd.type==='file') return field(fd,`<input type="file" name="${fd.name}" accept="image/*">`);
+  if(fd.type==='multifile') return field(fd,`<input type="file" name="${fd.name}" multiple>`);
+  if(fd.type==='select') return field(fd,`<select name="${fd.name}">${(fd.options||[]).map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`);
+  if(fd.type==='range'){ const d=pv??fd.default??0.5;
+    return field(fd,`<span class="rangeval" id="rv-${fd.name}">${d}</span><input type="range" name="${fd.name}" min="${fd.min}" max="${fd.max}" step="${fd.step}" value="${d}" oninput="document.getElementById('rv-${fd.name}').textContent=this.value">`);}
+  if(fd.type==='number') return field(fd,`<input type="number" name="${fd.name}" value="${pv??fd.default??1}">`);
+  return field(fd,`<input type="text" name="${fd.name}" value="${pv!=null?esc(pv):''}" placeholder="${esc(fd.placeholder||'')}">`);
+}
+function field(fd,inner){ return `<div class="field"><label>${esc(fd.label||fd.name)}</label>${inner}</div>`; }
+
+// ---- Auftrag absenden ----
+async function cast(e){
+  e.preventDefault();
+  const form=e.target, tool=form.dataset.tool, kind=form.dataset.kind;
+  const btn=$('.cast',form); btn.disabled=true; const res=$('#result');
+  const fd=new FormData(form); fd.append('tool',tool);
+
+  if(kind==='dump'){
+    try{ const r=await (await fetch(`${ROOT}/api/dump`,{method:'POST',body:fd})).json();
+      res.innerHTML=`<div class="okbox">Abgelegt ✓ → ${esc(r.saved)}</div>`;
+    }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; }
+    btn.disabled=false; return;
+  }
+  if(kind==='basket'){
+    res.innerHTML=`<div class="casting"><div class="ring"></div>Paket wird gepackt…</div>`;
+    try{ const r=await (await fetch(`${ROOT}/api/basket`,{method:'POST',body:fd})).json();
+      res.innerHTML=`<div class="okbox">Korb an Orko übergeben ✓<br>${r.files} Datei(en)`+
+        (r.has_instruction?` · Auftrag notiert`:``)+`<br><small>${esc(r.package)}</small></div>`;
+      form.reset(); loadBaskets();
+    }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; }
+    btn.disabled=false; return;
+  }
+
+  // render — async mit Toast-Benachrichtigung
+  res.innerHTML=`<div class="casting"><div class="ring"></div>Orko wirkt…<small>läuft im Hintergrund — du kannst das Fenster schließen</small></div>`;
+  try{
+    const start=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
+    if(!start.job_id) throw new Error(JSON.stringify(start));
+    trackJob(start.job_id, tool, res);
+    btn.disabled=false;
+  }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; btn.disabled=false; }
+}
+
+// ---- Job-Tracking (global, non-blocking, Toast) ----
+const tracked = {};
+function trackJob(id, tool, resEl){
+  tracked[id] = {tool, resEl};
+  const iv=setInterval(async()=>{
+    let j; try{ j=await (await fetch(`${ROOT}/api/job/${id}`)).json(); }catch(e){ return; }
+    if(j.status==='done'){ clearInterval(iv); onJobDone(id, j);
+    } else if(j.status==='error'){ clearInterval(iv); onJobError(id, j); }
+  },2500);
+}
+function onJobDone(id, j){
+  const t=tracked[id]; const imgs=j.result||[];
+  // im offenen Modal anzeigen (falls noch offen + dieser Job)
+  if(t && t.resEl && document.body.contains(t.resEl)){
+    t.resEl.innerHTML=`<div class="gallery">`+imgs.map(u=>
+      `<a onclick="openLightboxUrl('${u}')">`+`<img src="${u}" loading="lazy"></a>`).join('')+`</div>`;
+  }
+  toast('✨','Bild fertig','Orko hat gewirkt — klick zum Ansehen', imgs[0], ()=>openLightboxUrl(imgs[0]), false);
+  delete tracked[id];
+}
+function onJobError(id, j){
+  const t=tracked[id];
+  if(t && t.resEl && document.body.contains(t.resEl))
+    t.resEl.innerHTML=`<div class="errbox">Orkos Zauber misslang:\n${esc(j.error)}</div>`;
+  toast('⚠️','Fehlgeschlagen', (j.error||'').slice(0,80), null, null, true);
+  delete tracked[id];
+}
+
+// ---- Toasts ----
+function toast(icon,title,sub,img,onclick,isErr){
+  let box=$('#toasts'); if(!box){box=document.createElement('div');box.id='toasts';box.className='toasts';document.body.appendChild(box);}
+  const el=document.createElement('div'); el.className='toast'+(isErr?' err':'');
+  el.innerHTML=(img?`<img src="${img}">`:`<span class="ti">${icon}</span>`)+
+    `<div class="tt">${esc(title)}<small>${esc(sub)}</small></div>`;
+  el.onclick=()=>{ if(onclick)onclick(); el.remove(); };
+  box.appendChild(el);
+  if(!isErr) setTimeout(()=>el.remove(), 12000);
+}
+
+// ---- Datei-Browser ----
+let fsState={root:'inbox',path:''};
+function openBrowser(){
+  $('#panel').classList.add('wide');
+  $('#panel-body').innerHTML=`
+    <h2>🗂️ Dateien</h2><div class="pst">Inbox &amp; Outbox auf orko-host</div>
+    <div class="fsbar">
+      <div class="seg">
+        <button id="r-inbox" class="segb">📥 Inbox</button>
+        <button id="r-outbox" class="segb">📤 Outbox</button>
+      </div>
+      <label class="upbtn">⬆ Hochladen<input type="file" id="fsup" multiple hidden></label>
+    </div>
+    <div class="crumb" id="crumb"></div>
+    <div class="fslist" id="fslist"></div>
+    <div class="fsview" id="fsview"></div>`;
+  $('#r-inbox').onclick=()=>{fsState={root:'inbox',path:''};fsLoad();};
+  $('#r-outbox').onclick=()=>{fsState={root:'outbox',path:''};fsLoad();};
+  $('#fsup').onchange=fsUpload;
+  $('#scrim').classList.add('open');
+  fsLoad();
+}
+async function fsLoad(){
+  document.querySelectorAll('.segb').forEach(b=>b.classList.remove('on'));
+  const rb=$('#r-'+fsState.root); if(rb) rb.classList.add('on');
+  $('#fsview').innerHTML='';
+  let d; try{ d=await (await fetch(`${ROOT}/api/fs/list?root=${fsState.root}&path=${encodeURIComponent(fsState.path)}`)).json(); }
+  catch(e){ $('#fslist').innerHTML=`<div class="errbox">${esc(e)}</div>`; return; }
+  const parts=fsState.path?fsState.path.split('/'):[];
+  let acc='', crumb=`<a onclick="fsGo('')">${fsState.root}</a>`;
+  parts.forEach(p=>{acc=acc?acc+'/'+p:p; crumb+=` / <a onclick="fsGo('${esc(acc)}')">${esc(p)}</a>`;});
+  $('#crumb').innerHTML=crumb;
+  const imgs = d.entries.filter(e=>e.kind==='image');
+  const useGrid = imgs.length>=4 && imgs.length===d.entries.filter(e=>!e.dir).length;
+  const up = fsState.path? `<div class="fsrow" onclick="fsGo('${esc(d.parent)}')"><span class="fi">↩</span> ..</div>`:'';
+  if(useGrid){
+    $('#fslist').innerHTML = up + `<div class="fsgrid">`+d.entries.map(e=>fsCard(e)).join('')+`</div>`;
+  } else {
+    $('#fslist').innerHTML = up + (d.entries.length? d.entries.map(e=>fsRow(e)).join(''):'<div class="fsempty">— leer —</div>');
+  }
+  document.querySelectorAll('[data-rel]').forEach(row=>row.onclick=(ev)=>{
+    if(ev.target.closest('.fsact')) return;
+    if(row.dataset.dir==='true') fsGo(row.dataset.rel);
+    else fsOpen(row.dataset.rel,row.dataset.kind);
+  });
+}
+function fsRow(e){
+  const thumb = e.kind==='image'
+    ? `<img class="thumb" src="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">`
+    : `<span class="fi">${e.dir?'📁':e.kind==='text'?'📄':'📦'}</span>`;
+  const sz = e.dir?'':` <small>${fmtSize(e.size)}</small>`;
+  return `<div class="fsrow" data-rel="${esc(e.rel)}" data-dir="${e.dir}" data-kind="${e.kind}">
+    ${thumb}<span class="fn">${esc(e.name)}</span>${sz}
+    <span class="fsact">
+      ${e.dir?'':`<a title="Download" href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}&download=1">⬇</a>`}
+      <a title="Löschen" onclick="fsDel('${esc(e.rel).replace(/'/g,"\\'")}')">🗑</a>
+    </span></div>`;
+}
+function fsCard(e){
+  if(e.dir) return `<div class="fscard" data-rel="${esc(e.rel)}" data-dir="true" data-kind="dir">
+    <div style="height:90px;display:flex;align-items:center;justify-content:center;font-size:34px">📁</div>
+    <div class="cap">${esc(e.name)}</div></div>`;
+  return `<div class="fscard" data-rel="${esc(e.rel)}" data-dir="false" data-kind="${e.kind}">
+    <img src="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">
+    <div class="cap">${esc(e.name)}</div></div>`;
+}
+function fsGo(p){ fsState.path=p; fsLoad(); }
+async function fsOpen(rel,kind){
+  if(kind==='image'){ openLightbox(fsState.root, rel); return; }
+  const view=$('#fsview');
+  if(kind==='text'){
+    let d; try{ d=await (await fetch(`${ROOT}/api/fs/text?root=${fsState.root}&path=${encodeURIComponent(rel)}`)).json(); }
+    catch(e){ view.innerHTML=`<div class="errbox">${esc(e)}</div>`; return; }
+    view.innerHTML=`<div class="vhdr"><b>${esc(rel.split('/').pop())}</b>
+      <span><button class="mini" onclick="fsSave('${esc(rel).replace(/'/g,"\\'")}')">💾 Speichern</button>
+      <a href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(rel)}&download=1">⬇</a></span></div>
+      <textarea class="vedit" id="vedit"></textarea><div id="vmsg" class="vmsg"></div>`;
+    $('#vedit').value=d.content;
+  } else {
+    view.innerHTML=`<div class="vhdr"><b>${esc(rel.split('/').pop())}</b>
+      <a href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(rel)}&download=1">⬇ Download</a></div>
+      <div class="okbox">Binärdatei — nur Download.</div>`;
+  }
+}
+async function fsSave(rel){
+  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',rel); fd.append('content',$('#vedit').value);
+  try{ await fetch(`${ROOT}/api/fs/save`,{method:'POST',body:fd}); $('#vmsg').innerHTML='<span class="ok">gespeichert ✓</span>'; }
+  catch(e){ $('#vmsg').innerHTML=`<span class="err">${esc(e)}</span>`; }
+}
+async function fsDel(rel){
+  if(!confirm('Wirklich löschen?\n'+rel)) return;
+  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',rel);
+  await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); fsLoad();
+}
+async function fsUpload(e){
+  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',fsState.path);
+  for(const f of e.target.files) fd.append('files',f);
+  await fetch(`${ROOT}/api/fs/upload`,{method:'POST',body:fd}); fsLoad();
+}
+function fmtSize(b){ return b>1e6?(b/1e6).toFixed(1)+' MB':b>1e3?(b/1e3).toFixed(0)+' KB':b+' B'; }
+
+// ---- Lightbox / Bild-Viewer mit Zoom/Pan/Rotate + iterativen Aktionen ----
+let lb={root:'',rel:'',url:'',scale:1,rot:0,x:0,y:0,drag:null};
+function openLightboxUrl(url){ lb={root:'',rel:'',url,scale:1,rot:0,x:0,y:0,drag:null}; showLightbox(url, url.split('/').pop().split('?')[0]); }
+function openLightbox(root, rel){
+  const url=`${ROOT}/api/fs/raw?root=${root}&path=${encodeURIComponent(rel)}`;
+  lb={root,rel,url,scale:1,rot:0,x:0,y:0,drag:null};
+  showLightbox(url, rel.split('/').pop());
+}
+function showLightbox(url, name){
+  let el=$('#lightbox');
+  if(!el){ el=document.createElement('div'); el.id='lightbox'; el.className='lightbox'; document.body.appendChild(el); }
+  const canEdit = !!lb.rel; // nur Dateien (mit rel) koennen iteriert/geloescht werden
+  el.innerHTML=`
+    <div class="lb-bar">
+      <span class="lb-name">${esc(name)}</span>
+      <button class="lb-btn" onclick="lbZoom(1.25)">＋</button>
+      <button class="lb-btn" onclick="lbZoom(0.8)">－</button>
+      <button class="lb-btn" onclick="lbRotate()">⟳</button>
+      <button class="lb-btn" onclick="lbReset()">⟲ Reset</button>
+      <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download>⬇</a>
+      ${canEdit?`<button class="lb-btn" onclick="lbIterate()">🪄 Verändern</button>
+      <button class="lb-btn" onclick="lbUpscale()">🔍 Upscale</button>
+      <button class="lb-btn danger" onclick="lbDelete()">🗑</button>`:''}
+      <button class="lb-btn" onclick="closeLightbox()">✕</button>
+    </div>
+    <div class="lb-stage" id="lb-stage"><img id="lb-img" src="${url}"></div>
+    <div class="lb-foot">Mausrad = Zoom · Ziehen = verschieben · Esc = schließen</div>
+    <div id="lb-panel"></div>`;
+  el.classList.add('open');
+  wireLightbox();
+}
+function lbApply(){ const i=$('#lb-img'); if(i) i.style.transform=`translate(${lb.x}px,${lb.y}px) scale(${lb.scale}) rotate(${lb.rot}deg)`; }
+function lbZoom(f){ lb.scale=Math.max(0.2,Math.min(8,lb.scale*f)); lbApply(); }
+function lbRotate(){ lb.rot=(lb.rot+90)%360; lbApply(); }
+function lbReset(){ lb.scale=1; lb.rot=0; lb.x=0; lb.y=0; lbApply(); }
+function wireLightbox(){
+  const stage=$('#lb-stage');
+  stage.onwheel=e=>{ e.preventDefault(); lbZoom(e.deltaY<0?1.12:0.9); };
+  stage.onmousedown=e=>{ lb.drag={sx:e.clientX-lb.x, sy:e.clientY-lb.y}; stage.classList.add('panning'); };
+  window.onmousemove=e=>{ if(lb.drag){ lb.x=e.clientX-lb.drag.sx; lb.y=e.clientY-lb.drag.sy; lbApply(); } };
+  window.onmouseup=()=>{ lb.drag=null; stage.classList.remove('panning'); };
+}
+function closeLightbox(){ const el=$('#lightbox'); if(el) el.classList.remove('open'); }
+async function lbDelete(){
+  if(!lb.rel || !confirm('Bild löschen?\n'+lb.rel)) return;
+  const fd=new FormData(); fd.append('root',lb.root); fd.append('path',lb.rel);
+  await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); closeLightbox(); fsLoad();
+}
+// iterativer Workflow: aktuelles Bild als img2img-Input in ein Tool laden
+function lbIterate(){
+  openImageAction('flux_img2img', 'Dieses Bild verändern');
+}
+function lbUpscale(){
+  openImageAction('upscale', 'Bild hochskalieren');
+}
+// generisch: Tool mit dem aktuellen Lightbox-Bild als Eingabe oeffnen
+async function openImageAction(toolId, titleHint){
+  const tool = TOOLS.find(t=>t.id===toolId);
+  if(!tool){ toast('ℹ️','Noch nicht verfügbar', toolId+' — Modell lädt evtl. noch', null,null,true); return; }
+  // Bild vom Server holen und als File ins erste file/Input-Feld setzen
+  const blob = await (await fetch(lb.url)).blob();
+  const fileName = (lb.rel||'bild').split('/').pop().split('?')[0] || 'bild.png';
+  closeLightbox();
+  openTool(tool);
+  // Datei in das (erste) file-Input injizieren
+  const inp = $('#panel-body input[type=file]');
+  if(inp){ const dt=new DataTransfer(); dt.items.add(new File([blob], fileName, {type:blob.type||'image/png'})); inp.files=dt.files;
+    const z=inp.closest('.field'); if(z){ z.classList.add('dropzone'); hint(z, '🖼️ '+fileName+' geladen'); } }
+}
+
+// ---- Quick-Links ----
+function renderQuickLinks(){
+  const links=[
+    {t:'📥 Inbox', fn:()=>{fsState={root:'inbox',path:''};openBrowser();}},
+    {t:'📤 Outbox', fn:()=>{fsState={root:'outbox',path:''};openBrowser();}},
+    {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'outbox',path:'flux_renders'};openBrowser();}},
+    {t:'🧺 Neuer Korb', fn:()=>{const b=TOOLS.find(t=>t.id==='orko_basket'); if(b)openTool(b);}},
+  ];
+  const box=$('#quicklinks'); box.innerHTML='';
+  links.forEach(l=>{ const b=document.createElement('button'); b.className='ql'; b.textContent=l.t; b.onclick=l.fn; box.appendChild(b); });
+}
+
+// ---- Koerbe-Rueckkanal ----
+async function loadBaskets(){
+  let d; try{ d=await (await fetch(`${ROOT}/api/baskets`)).json(); }catch(e){ return; }
+  if(!d.baskets || !d.baskets.length){ $('#baskets-wrap').style.display='none'; return; }
+  $('#baskets-wrap').style.display='block';
+  $('#baskets').innerHTML = d.baskets.map(b=>`
+    <div class="basket ${b.status}" data-rel="${esc(b.rel)}">
+      <div class="bk-st">${b.status==='beantwortet'?'✓ beantwortet':'⏳ offen'}</div>
+      <div class="bk-t">${esc(b.title)}</div>
+      <div class="bk-n">${b.files} Datei(en)</div>
+    </div>`).join('');
+  document.querySelectorAll('#baskets .basket').forEach(el=>
+    el.onclick=()=>{ fsState={root:'inbox',path:el.dataset.rel}; openBrowser(); });
+}
+
+// ---- Drag&Drop + Clipboard-Paste ----
+function wireDropPaste(){
+  document.querySelectorAll('#panel-body input[type=file]').forEach(inp=>{
+    const zone = inp.closest('.field') || inp.parentElement;
+    zone.classList.add('dropzone');
+    zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag');});
+    zone.addEventListener('dragleave',()=>zone.classList.remove('drag'));
+    zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('drag');
+      inp.files=e.dataTransfer.files; inp.dispatchEvent(new Event('change'));
+      hint(zone,`${e.dataTransfer.files.length} Datei(en) abgelegt`);});
+  });
+  $('#panel-body').onpaste=e=>{
+    const inp=$('#panel-body input[type=file]'); if(!inp) return;
+    const imgs=[...e.clipboardData.items].filter(i=>i.type.startsWith('image/'));
+    if(!imgs.length) return;
+    const dt=new DataTransfer();
+    imgs.forEach(it=>{const f=it.getAsFile(); if(f) dt.items.add(f);});
+    inp.files=dt.files; inp.dispatchEvent(new Event('change'));
+    const z=inp.closest('.field'); if(z) hint(z,'📋 Bild aus Zwischenablage eingefügt');
+  };
+}
+function hint(zone,msg){ let h=zone.querySelector('.dhint'); if(!h){h=document.createElement('div');h.className='dhint';zone.appendChild(h);} h.textContent=msg; }
+
+// ---- Modal schliessen ----
+function closeModal(){ $('#scrim').classList.remove('open'); $('#panel').classList.remove('wide'); }
+$('#close').onclick=closeModal;
+$('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#lightbox')&&$('#lightbox').classList.contains('open')) closeLightbox(); else closeModal(); } });
+
+// ---- Init ----
+$('#hero').src = `${ROOT}/static/img/orko_hero.png`;
+renderQuickLinks();
+loadTools(); health(); loadBaskets();
+setInterval(health,15000); setInterval(loadBaskets,20000);
