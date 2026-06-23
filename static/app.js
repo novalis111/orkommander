@@ -183,6 +183,38 @@ function dockError(id, err){
 }
 function updateDockVisibility(){ const d=$('#jobdock'); if(d) d.style.display = d.children.length ? 'flex':'none'; }
 
+// ---- Queue-Ansicht (jederzeit aufrufbar: laeuft/wartet/fertig + Laufzeit) ----
+let queueTimer=null;
+function openQueue(){
+  $('#panel').classList.add('wide');
+  $('#panel-body').innerHTML=`<h2>⚙ Render-Queue</h2>
+    <div class="pst">Was läuft, was wartet, was fertig ist — ein Job nach dem anderen (GPU-schonend)</div>
+    <div class="qlist" id="qlist">lädt…</div>`;
+  $('#scrim').classList.add('open');
+  refreshQueue();
+  clearInterval(queueTimer); queueTimer=setInterval(()=>{ if($('#scrim').classList.contains('open')&&$('#qlist')) refreshQueue(); else clearInterval(queueTimer); },2000);
+}
+async function refreshQueue(){
+  let jobs; try{ jobs=await (await fetch(`${ROOT}/api/jobs`)).json(); }catch(e){ return; }
+  const box=$('#qlist'); if(!box) return;
+  if(!jobs.length){ box.innerHTML='<div class="fsempty">Noch keine Renders.</div>'; return; }
+  const now=Date.now()/1000;
+  box.innerHTML=jobs.map(j=>{
+    const st=j.status;
+    let badge, info='';
+    if(st==='running'){ badge='<span class="qb run">▶ läuft</span>';
+      info=j.started?`${Math.round(now-j.started)}s`:''; }
+    else if(st==='queued'){ badge='<span class="qb wait">⏳ wartet</span>'; }
+    else if(st==='done'){ badge='<span class="qb ok">✓ fertig</span>';
+      info=(j.started&&j.finished)?`${Math.round(j.finished-j.started)}s`:''; }
+    else { badge='<span class="qb err">✕ Fehler</span>'; info=(j.error||'').slice(0,40); }
+    const thumb=(st==='done'&&j.result&&j.result[0])?`<img class="q-thumb" src="${j.result[0]}" onclick="openLightboxUrl('${j.result[0]}')">`:`<span class="q-ic">${j.icon||'✨'}</span>`;
+    return `<div class="qrow ${st}">${thumb}
+      <div class="q-info"><div class="q-label">${esc(j.label||'Bild')}</div>
+      <div class="q-meta">${badge} <small>${esc(info)}</small></div></div></div>`;
+  }).join('');
+}
+
 // Job-Dock beim Laden aus dem Server rekonstruieren (ueberlebt Reload)
 async function restoreJobs(){
   let jobs; try{ jobs=await (await fetch(`${ROOT}/api/jobs`)).json(); }catch(e){ return; }
@@ -401,6 +433,7 @@ function renderQuickLinks(){
     {t:'📥 Inbox', fn:()=>{fsState={root:'inbox',path:''};openBrowser();}},
     {t:'📤 Outbox', fn:()=>{fsState={root:'outbox',path:''};openBrowser();}},
     {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'outbox',path:'flux_renders'};openBrowser();}},
+    {t:'⚙ Queue', fn:()=>openQueue()},
     {t:'🧺 Neuer Korb', fn:()=>{const b=TOOLS.find(t=>t.id==='orko_basket'); if(b)openTool(b);}},
   ];
   const box=$('#quicklinks'); box.innerHTML='';

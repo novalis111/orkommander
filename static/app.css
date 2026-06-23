@@ -216,6 +216,23 @@ body::before{
 .jd-x{background:none; border:none; color:var(--ash); font-size:18px; cursor:pointer; line-height:1}
 .jd-x:hover{color:var(--ember)}
 
+/* ---- RENDER-QUEUE-ANSICHT ---- */
+.qlist{display:flex; flex-direction:column; gap:8px; max-height:60vh; overflow-y:auto}
+.qrow{display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px;
+  background:#06100f; border:1px solid #1d6e6e33}
+.qrow.running{border-color:var(--gold)} .qrow.done{border-color:var(--cyan-dim)} .qrow.error{border-color:var(--ember)}
+.q-ic{font-size:24px; width:44px; text-align:center}
+.q-thumb{width:44px; height:44px; object-fit:cover; border-radius:7px; cursor:pointer; border:1px solid var(--cyan-dim)}
+.q-info{flex:1; min-width:0}
+.q-label{color:var(--parch); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.q-meta{margin-top:4px; display:flex; gap:8px; align-items:center}
+.q-meta small{color:var(--ash); font-size:11px}
+.qb{font-size:11px; padding:2px 9px; border-radius:12px; font-family:'Space Mono',monospace}
+.qb.run{background:#d4af6a22; color:var(--gold); border:1px solid var(--gold)}
+.qb.wait{background:#8a9a9822; color:var(--ash); border:1px solid var(--ash)}
+.qb.ok{background:#0f3a3d55; color:var(--cyan); border:1px solid var(--cyan-dim)}
+.qb.err{background:#3a1410; color:var(--ember); border:1px solid var(--ember)}
+
 /* ---- QUICK-NAV (in der Bar) ---- */
 .bar-nav .ql{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan);
   padding:7px 13px; border-radius:20px; cursor:pointer; font-family:'Space Mono',monospace;

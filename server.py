@@ -628,6 +628,7 @@ def _ksampler(model_n, pos_n, neg_n, latent_n, seed, steps, denoise):
 async def _process(job_id: str, params: dict, upload: Path | None) -> None:
     job = JOBS[job_id]
     job["status"] = "running"
+    job["started"] = time.time()
     try:
         engine = TOOLS_BY_ID[job["tool"]]["engine"]
         if engine == "flux":
@@ -654,6 +655,29 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
     except Exception as e:  # noqa: BLE001 — Fehler dem Frontend zeigen
         job["status"] = "error"
         job["error"] = str(e)
+    finally:
+        job["finished"] = time.time()
+
+
+# --- Serieller Job-Worker (EIN Render gleichzeitig -> GPU-Schutz + echte Queue) ---
+JOB_QUEUE: asyncio.Queue = asyncio.Queue()
+
+
+async def _job_worker():
+    while True:
+        job_id, params, upload = await JOB_QUEUE.get()
+        try:
+            if job_id in JOBS and JOBS[job_id]["status"] == "queued":
+                await _process(job_id, params, upload)
+        finally:
+            JOB_QUEUE.task_done()
+
+
+def _ensure_worker():
+    """Worker beim ersten Render-Request starten (lifespan-frei, robust)."""
+    if not getattr(_ensure_worker, "started", False):
+        asyncio.create_task(_job_worker())
+        _ensure_worker.started = True
 
 
 # Welche Modell-Datei braucht ein Tool? (fuer ready-Flag / capability-gating)
@@ -733,7 +757,9 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
               "quality": quality, "aspect": aspect}
-    asyncio.create_task(_process(job_id, params, upload_path))
+    _ensure_worker()
+    await JOB_QUEUE.put((job_id, params, upload_path))
+    JOBS[job_id]["queue_pos"] = JOB_QUEUE.qsize()
     return JSONResponse({"job_id": job_id})
 
 
@@ -751,7 +777,8 @@ async def jobs_list() -> JSONResponse:
     persistente Queue-Ansicht (ueberlebt Browser-Reload, solange Service laeuft)."""
     items = sorted(JOBS.values(), key=lambda j: j.get("ts", 0), reverse=True)[:30]
     return JSONResponse([{k: j.get(k) for k in
-                          ("id", "status", "icon", "label", "result", "error", "ts")}
+                          ("id", "status", "icon", "label", "result", "error",
+                           "ts", "started", "finished")}
                          for j in items])
 
 
