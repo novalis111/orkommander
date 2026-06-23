@@ -583,6 +583,12 @@ document.addEventListener('paste', e=>{
   const files = clipboardImages(e);
   if(!files.length) return;
   e.preventDefault();
+  // a0) Inpaint-Editor offen -> Bild direkt auf den Canvas
+  if($('#scrim').classList.contains('open') && ($('#ip-dz') || $('#ip-editor'))){
+    ipLoad(files[0]);
+    toast('📋','Eingefügt','Stelle übermalen, dann Magie wirken', null, null, false);
+    return;
+  }
   // a) Dropzone im offenen Modal?
   const zone = $('#scrim.open .dz') || $('#panel-body .dz');
   if(zone && $('#scrim').classList.contains('open')){
