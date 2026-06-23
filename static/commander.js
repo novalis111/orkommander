@@ -226,7 +226,7 @@ function cmdRender(i){
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
     if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
-    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
+    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=128" loading="lazy" decoding="async">` : `<span class="ci">${ic}</span>`;
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
     return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;

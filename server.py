@@ -21,8 +21,8 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # --- Pfade -----------------------------------------------------------------
@@ -1439,6 +1439,38 @@ async def fs_raw(root: str, path: str, download: int = 0) -> FileResponse:
         raise HTTPException(404, "Keine Datei")
     dl = target.name if download else None
     return FileResponse(target, filename=dl)
+
+
+_THUMB_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"}
+
+
+@app.get(f"{ROOT}/api/fs/thumb")
+async def fs_thumb(root: str, path: str, request: Request, s: int = 128) -> Response:
+    """On-the-fly-Thumbnail, KEINE Datei auf Platte. ETag (mtime+size) → Browser
+    cached, 304 bei unverändert. Schnelles DCT-Downscale via Pillow draft()."""
+    target = _safe(root, path)
+    if not target.is_file() or target.suffix.lower() not in _THUMB_EXT:
+        raise HTTPException(404, "Kein Bild")
+    s = max(16, min(512, s))
+    st = target.stat()
+    etag = f'"{abs(hash((str(target), int(st.st_mtime), st.st_size, s))):x}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "max-age=86400"})
+    import io
+    from PIL import Image
+
+    def _render() -> bytes:
+        with Image.open(target) as im:
+            im.draft("RGB", (s, s))                 # DCT-Downscale schon beim Dekodieren
+            im = im.convert("RGB")
+            im.thumbnail((s, s), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=70, optimize=True)
+            return buf.getvalue()
+
+    data = await asyncio.get_event_loop().run_in_executor(None, _render)
+    return Response(content=data, media_type="image/jpeg",
+                    headers={"ETag": etag, "Cache-Control": "max-age=86400"})
 
 
 @app.get(f"{ROOT}/api/fs/text")
