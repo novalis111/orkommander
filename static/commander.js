@@ -329,7 +329,12 @@ function cmdViewWire(){
   });
   document.addEventListener('keydown', cmdViewEsc);
 }
-function cmdViewEsc(ev){ if(ev.key==='Escape'){ cmdViewClose(); } }
+function cmdViewEsc(ev){
+  if(ev.key!=='Escape') return;
+  const a=document.activeElement;   // im Editor/Feld: Escape nicht den Viewer schließen lassen
+  if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))){ a.blur(); return; }
+  cmdViewClose();
+}
 function cmdViewClose(){ const ov=$('#cmd-view'); if(ov) ov.remove(); cmdViewMDE=null;
   document.removeEventListener('keydown', cmdViewEsc); }
 
@@ -486,6 +491,10 @@ function cmdEmptyMenu(ev, i){
 function cmdKeys(ev){
   if(!$('#commander') || !$('#commander').classList.contains('open')) return;
   if($('#scrim').classList.contains('open')) return;
+  if($('#cmd-view')) return;        // Viewer/Editor offen -> Commander-Tasten aus
+  // Fokus-Guard: in Eingabefeldern (input/textarea/CodeMirror/contenteditable) NICHT abfangen
+  const a=document.activeElement;
+  if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key;
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
