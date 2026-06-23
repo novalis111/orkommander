@@ -146,6 +146,59 @@ TOOLS = [
         "engine": "supir",
     },
     {
+        "id": "rembg",
+        "icon": "✂️",
+        "title": "Hintergrund weg",
+        "subtitle": "Freisteller · rembg",
+        "kind": "render",
+        "fields": [{"name": "image", "type": "file", "label": "Bild"}],
+        "engine": "rembg",
+    },
+    {
+        "id": "transcribe",
+        "icon": "🎤",
+        "title": "Transkribieren",
+        "subtitle": "Audio/Video → Text · Whisper GPU",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "txt", "timeout": 3600,
+        "cmd": ["{py}", str(HOME / "orko/scripts/transcribe_local_gpu.py"),
+                "{input}", "--out", "{outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Audio/Video-Datei"}],
+    },
+    {
+        "id": "diarize",
+        "icon": "🗣️",
+        "title": "Diarisierung",
+        "subtitle": "Transkript mit Sprechertrennung",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "md", "timeout": 3600,
+        "cmd": ["{py}", str(HOME / "orko/scripts/diarize_media.py"),
+                "{input}", "--out", "{outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Audio/Video-Datei"}],
+    },
+    {
+        "id": "ocr",
+        "icon": "🔡",
+        "title": "Text aus Bild (OCR)",
+        "subtitle": "Foto/Screenshot/PDF → Text",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "txt", "timeout": 600,
+        "cmd": ["{py}", str(HOME / "orko/scripts/ocr_images.py"),
+                "--file", "{input}", "--out-dir", "{out}"],
+        "fields": [{"name": "image", "type": "file", "label": "Bild / PDF"}],
+    },
+    {
+        "id": "md2pdf",
+        "icon": "📄",
+        "title": "Markdown → PDF",
+        "subtitle": "Schönes PDF (Lilith-Circle-Stil)",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "timeout": 300,
+        "cmd": ["bash", str(HOME / "orko/scripts/render_pdf.sh"),
+                "{input}", "--out-dir", "{out}"],
+        "fields": [{"name": "image", "type": "file", "label": "Markdown-Datei (.md)"}],
+    },
+    {
         "id": "file_browser",
         "icon": "🗂️",
         "title": "Dateien",
@@ -177,18 +230,20 @@ TOOLS = [
 TOOL_GROUP = {
     "flux_txt2img": "create", "agy_image": "create",
     "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
-    "face_swap": "edit", "supir": "edit",
+    "face_swap": "edit", "supir": "edit", "rembg": "edit",
+    "transcribe": "media", "diarize": "media", "ocr": "media", "md2pdf": "media",
     "file_browser": "manage", "orko_basket": "manage",
 }
 for _t in TOOLS:
     _t["group"] = TOOL_GROUP.get(_t["id"], "manage")
 
 GROUP_LABELS = {
+    "manage": "🗄️ Dateien & Körbe",
+    "media": "🎙️ Medien & Text",
     "create": "🎨 Erschaffen",
     "edit": "🪄 Bild bearbeiten",
-    "manage": "🗄️ Dateien & Körbe",
 }
-GROUP_ORDER = ["manage", "create", "edit"]
+GROUP_ORDER = ["manage", "media", "create", "edit"]
 
 TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
 
@@ -331,6 +386,93 @@ async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Pat
     return [res]
 
 
+async def _job_rembg(job: dict, params: dict, upload: Path | None) -> list[Path]:
+    """Hintergrund entfernen (rembg, im comfyui-venv installiert)."""
+    if upload is None:
+        raise RuntimeError("Hintergrund-Entfernen braucht ein Bild.")
+    job_out = RENDER_DIR / job["id"]; job_out.mkdir(parents=True, exist_ok=True)
+    out = job_out / f"nobg_{upload.stem}.png"
+    # rembg als API (kein -m verfuegbar): kurzes Inline-Skript im comfyui-venv
+    code = ("from rembg import remove;"
+            f"open({str(out)!r},'wb').write(remove(open({str(upload)!r},'rb').read()))")
+    await _run_env([str(VENV_PY), "-c", code], timeout=300)
+    if not out.exists():
+        raise RuntimeError("rembg lieferte kein Ergebnis.")
+    return [out]
+
+
+async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
+    """DRY-Engine fuer beliebige CLI-Tools auf orko-host.
+
+    Das Tool definiert in der Registry ein `cmd`-Template (Liste). Platzhalter
+    werden sicher substituiert (Whitelist, keine Shell-Interpolation, args bleibt
+    Liste -> injection-sicher). Ergebnisse landen im Job-Ordner.
+
+    Platzhalter:
+      {py}      -> Python aus dem comfyui-venv
+      {input}   -> Pfad der hochgeladenen Datei
+      {out}     -> Job-Ausgabeordner
+      {outfile} -> Job-Ausgabeordner/out.<ext> (ext aus Tool-def 'out_ext')
+      {prompt}  -> Freitext-Param
+      {env:VAR} -> Umgebungsvariable (z.B. HF_HOME-Falle bei diarize)
+    """
+    tooldef = TOOLS_BY_ID[job["tool"]]
+    cmd_tmpl = tooldef.get("cmd")
+    if not cmd_tmpl:
+        raise RuntimeError(f"Tool '{job['tool']}' hat kein cmd-Template.")
+    if tooldef.get("needs_input") and upload is None:
+        raise RuntimeError("Dieses Tool braucht eine Eingabedatei.")
+
+    job_out = RENDER_DIR / job["id"] if tooldef.get("image_out") else (OUT_DIR / "cli" / job["id"])
+    job_out.mkdir(parents=True, exist_ok=True)
+    out_ext = tooldef.get("out_ext", "txt")
+    outfile = job_out / f"out.{out_ext}"
+
+    subst = {
+        "{py}": str(VENV_PY),
+        "{input}": str(upload) if upload else "",
+        "{out}": str(job_out),
+        "{outfile}": str(outfile),
+        "{prompt}": (params.get("prompt") or "").strip(),
+    }
+    cmd = []
+    extra_env = {}
+    for part in cmd_tmpl:
+        if isinstance(part, str) and part.startswith("{env:"):
+            var = part[5:-1]
+            extra_env[var] = tooldef.get("env", {}).get(var, "")
+            continue
+        for k, v in subst.items():
+            part = part.replace(k, v) if isinstance(part, str) else part
+        if part != "":
+            cmd.append(part)
+
+    env = {**os.environ, **extra_env} if extra_env else None
+    await _run_env(cmd, env=env, timeout=tooldef.get("timeout", 1800))
+
+    # Ergebnisse einsammeln: explizite outfile ODER alles Neue im Ordner
+    if outfile.exists():
+        return [outfile]
+    found = sorted([p for p in job_out.rglob("*") if p.is_file()])
+    if not found:
+        raise RuntimeError("Tool lieferte keine Ausgabedatei.")
+    return found
+
+
+async def _run_env(cmd: list[str], env: dict | None = None, timeout: int = 1800) -> None:
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, env=env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise RuntimeError(f"Timeout nach {timeout}s")
+    if proc.returncode != 0:
+        tail = (out or b"").decode(errors="replace")[-800:]
+        raise RuntimeError(f"Exit {proc.returncode}: {tail}")
+
+
 async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path]:
     """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder."""
     import urllib.request
@@ -391,6 +533,10 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
             paths = await _job_agy(job, params)
         elif engine == "upscale":
             paths = await _job_upscale(job, params, upload)
+        elif engine == "cli":
+            paths = await _job_cli(job, params, upload)
+        elif engine == "rembg":
+            paths = await _job_rembg(job, params, upload)
         elif engine in ("inpaint", "face_swap", "supir", "controlnet"):
             # Modell-Check (ready-gating greift im Frontend, hier doppelt sicher)
             if not _tool_ready(job["tool"]):
