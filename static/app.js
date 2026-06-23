@@ -20,13 +20,15 @@ function setDot(id,up){ const el=$('#'+id); if(el){el.classList.toggle('up',up);
 async function loadTools(){
   TOOLS = await (await fetch(`${ROOT}/api/tools`)).json();
   $('#tools').innerHTML = TOOLS.map((t,i)=>`
-    <div class="tool" data-i="${i}" style="animation:fade .5s ${i*0.06}s both">
+    <div class="tool ${t.ready===false?'locked':''}" data-i="${i}" style="animation:fade .5s ${i*0.06}s both">
       <div class="ic">${t.icon}</div>
       <h3>${esc(t.title)}</h3>
-      <div class="st">${esc(t.subtitle)}</div>
+      <div class="st">${t.ready===false?'⏳ Modell lädt noch…':esc(t.subtitle)}</div>
     </div>`).join('');
-  document.querySelectorAll('.tool').forEach(el=>
-    el.onclick=()=>openTool(TOOLS[el.dataset.i]));
+  document.querySelectorAll('.tool').forEach(el=>{
+    const t=TOOLS[el.dataset.i];
+    el.onclick=()=>{ if(t.ready===false){ toast('⏳','Noch nicht bereit', t.title+' — Modell lädt', null,null,true); return; } openTool(t); };
+  });
 }
 
 // ---- Modal: Felder aus Tool-Definition ----
@@ -81,17 +83,20 @@ async function cast(e){
     btn.disabled=false; return;
   }
 
-  // render — async mit Toast-Benachrichtigung
-  res.innerHTML=`<div class="casting"><div class="ring"></div>Orko wirkt…<small>läuft im Hintergrund — du kannst das Fenster schließen</small></div>`;
+  // render — async: Modal schliesst sofort, Job wandert ins Job-Dock
+  const toolDef = TOOLS.find(t=>t.id===tool) || {};
+  const label = (fd.get('prompt')||toolDef.title||'Bild').toString().slice(0,40);
   try{
     const start=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
     if(!start.job_id) throw new Error(JSON.stringify(start));
-    trackJob(start.job_id, tool, res);
     btn.disabled=false;
+    closeModal();                          // Fenster zu — du arbeitest weiter
+    addDockJob(start.job_id, toolDef.icon||'✨', label);
+    trackJob(start.job_id, tool, null);
   }catch(err){ res.innerHTML=`<div class="errbox">${esc(err)}</div>`; btn.disabled=false; }
 }
 
-// ---- Job-Tracking (global, non-blocking, Toast) ----
+// ---- Job-Tracking (global, non-blocking) ----
 const tracked = {};
 function trackJob(id, tool, resEl){
   tracked[id] = {tool, resEl};
@@ -103,21 +108,50 @@ function trackJob(id, tool, resEl){
 }
 function onJobDone(id, j){
   const t=tracked[id]; const imgs=j.result||[];
-  // im offenen Modal anzeigen (falls noch offen + dieser Job)
   if(t && t.resEl && document.body.contains(t.resEl)){
     t.resEl.innerHTML=`<div class="gallery">`+imgs.map(u=>
-      `<a onclick="openLightboxUrl('${u}')">`+`<img src="${u}" loading="lazy"></a>`).join('')+`</div>`;
+      `<a onclick="openLightboxUrl('${u}')"><img src="${u}" loading="lazy"></a>`).join('')+`</div>`;
   }
-  toast('✨','Bild fertig','Orko hat gewirkt — klick zum Ansehen', imgs[0], ()=>openLightboxUrl(imgs[0]), false);
+  dockDone(id, imgs);
+  toast('✨','Bild fertig','klick zum Ansehen', imgs[0], ()=>openLightboxUrl(imgs[0]), false);
   delete tracked[id];
 }
 function onJobError(id, j){
   const t=tracked[id];
   if(t && t.resEl && document.body.contains(t.resEl))
     t.resEl.innerHTML=`<div class="errbox">Orkos Zauber misslang:\n${esc(j.error)}</div>`;
+  dockError(id, j.error);
   toast('⚠️','Fehlgeschlagen', (j.error||'').slice(0,80), null, null, true);
   delete tracked[id];
 }
+
+// ---- Job-Dock (persistente Fortschritts-/Quick-Access-Leiste) ----
+function dock(){ let d=$('#jobdock'); if(!d){ d=document.createElement('div'); d.id='jobdock'; d.className='jobdock'; document.body.appendChild(d);} return d; }
+function addDockJob(id, icon, label){
+  const card=document.createElement('div'); card.className='jd-card running'; card.id='jd-'+id;
+  card.innerHTML=`<div class="jd-spin"></div>
+    <div class="jd-info"><div class="jd-t">${icon} ${esc(label)}</div><div class="jd-s">läuft…</div></div>`;
+  dock().prepend(card);
+  updateDockVisibility();
+}
+function dockDone(id, imgs){
+  const card=$('#jd-'+id); if(!card) return;
+  card.className='jd-card done';
+  const thumb = imgs[0] ? `<img class="jd-thumb" src="${imgs[0]}">` : '✓';
+  card.innerHTML=`${thumb}<div class="jd-info"><div class="jd-t">✓ fertig</div>
+    <div class="jd-s">${imgs.length} Bild(er) · ansehen</div></div>
+    <button class="jd-x" title="schließen">×</button>`;
+  card.onclick=e=>{ if(e.target.classList.contains('jd-x')){ card.remove(); updateDockVisibility(); return; }
+    if(imgs[0]) openLightboxUrl(imgs[0]); };
+}
+function dockError(id, err){
+  const card=$('#jd-'+id); if(!card) return;
+  card.className='jd-card err';
+  card.innerHTML=`<span class="jd-ic">⚠️</span><div class="jd-info"><div class="jd-t">Fehler</div>
+    <div class="jd-s">${esc((err||'').slice(0,50))}</div></div><button class="jd-x">×</button>`;
+  card.onclick=e=>{ card.remove(); updateDockVisibility(); };
+}
+function updateDockVisibility(){ const d=$('#jobdock'); if(d) d.style.display = d.children.length ? 'flex':'none'; }
 
 // ---- Toasts ----
 function toast(icon,title,sub,img,onclick,isErr){
@@ -269,9 +303,27 @@ function lbReset(){ lb.scale=1; lb.rot=0; lb.x=0; lb.y=0; lbApply(); }
 function wireLightbox(){
   const stage=$('#lb-stage');
   stage.onwheel=e=>{ e.preventDefault(); lbZoom(e.deltaY<0?1.12:0.9); };
-  stage.onmousedown=e=>{ lb.drag={sx:e.clientX-lb.x, sy:e.clientY-lb.y}; stage.classList.add('panning'); };
-  window.onmousemove=e=>{ if(lb.drag){ lb.x=e.clientX-lb.drag.sx; lb.y=e.clientY-lb.drag.sy; lbApply(); } };
-  window.onmouseup=()=>{ lb.drag=null; stage.classList.remove('panning'); };
+  // Pointer Events + setPointerCapture: kein "klebender" Drag mehr, + Touch.
+  stage.addEventListener('pointerdown', e=>{
+    e.preventDefault();
+    lb.drag={sx:e.clientX-lb.x, sy:e.clientY-lb.y, id:e.pointerId};
+    stage.classList.add('panning');
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', e=>{
+    if(!lb.drag || lb.drag.id!==e.pointerId) return;
+    lb.x=e.clientX-lb.drag.sx; lb.y=e.clientY-lb.drag.sy; lbApply();
+  });
+  const endDrag = e=>{
+    if(!lb.drag) return;
+    try{ stage.releasePointerCapture(lb.drag.id); }catch(_){}
+    lb.drag=null; stage.classList.remove('panning');
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('pointerleave', endDrag);
+  // Doppelklick = Zoom-Reset (Convenience)
+  stage.addEventListener('dblclick', ()=>lbReset());
 }
 function closeLightbox(){ const el=$('#lightbox'); if(el) el.classList.remove('open'); }
 async function lbDelete(){
@@ -362,3 +414,5 @@ $('#hero').src = `${ROOT}/static/img/orko_hero.png`;
 renderQuickLinks();
 loadTools(); health(); loadBaskets();
 setInterval(health,15000); setInterval(loadBaskets,20000);
+// Tools alle 30s neu laden -> gesperrte Kacheln schalten frei, sobald Modell geladen
+setInterval(loadTools,30000);

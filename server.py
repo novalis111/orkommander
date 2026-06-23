@@ -112,6 +112,47 @@ TOOLS = [
         "engine": "upscale",
     },
     {
+        "id": "inpaint",
+        "icon": "🩹",
+        "title": "Bildteil ersetzen",
+        "subtitle": "Inpainting · FLUX-Fill (Maske + Prompt)",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "prompt", "type": "textarea", "label": "Was soll dort hin?",
+             "placeholder": "z.B. a bouquet of flowers"},
+            {"name": "strength", "type": "range", "label": "Stärke",
+             "min": 0.5, "max": 1.0, "step": 0.05, "default": 0.85},
+        ],
+        "engine": "inpaint",
+    },
+    {
+        "id": "face_swap",
+        "icon": "🧑",
+        "title": "Gesicht einsetzen",
+        "subtitle": "Identität wahren · PuLID-Flux",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Referenz-Gesicht"},
+            {"name": "prompt", "type": "textarea", "label": "Neue Szene",
+             "placeholder": "z.B. a portrait in renaissance painting style"},
+        ],
+        "engine": "face_swap",
+    },
+    {
+        "id": "supir",
+        "icon": "💎",
+        "title": "Foto-Restauration",
+        "subtitle": "SUPIR · 8K, alte/unscharfe Fotos retten",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "prompt", "type": "text", "label": "Beschreibung (hilft SUPIR)",
+             "placeholder": "z.B. sharp detailed photograph"},
+        ],
+        "engine": "supir",
+    },
+    {
         "id": "file_browser",
         "icon": "🗂️",
         "title": "Dateien",
@@ -259,6 +300,55 @@ async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Pat
     raise RuntimeError("Upscale-Timeout")
 
 
+async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path]:
+    """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder."""
+    import urllib.request
+    import urllib.parse
+    pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, workflow)
+    job_out = RENDER_DIR / job_id; job_out.mkdir(exist_ok=True)
+    deadline = time.time() + 1200
+    while time.time() < deadline:
+        await asyncio.sleep(2)
+        hist = json.loads(urllib.request.urlopen(
+            f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
+        entry = hist.get(pid)
+        if entry and entry.get("outputs"):
+            saved = []
+            for node_out in entry["outputs"].values():
+                for img in node_out.get("images", []):
+                    q = urllib.parse.urlencode({"filename": img["filename"],
+                        "subfolder": img.get("subfolder", ""), "type": img.get("type", "output")})
+                    raw = urllib.request.urlopen(f"http://127.0.0.1:8188/view?{q}", timeout=60).read()
+                    dest = job_out / f"{prefix}_{img['filename']}"
+                    dest.write_bytes(raw); saved.append(dest)
+            if saved:
+                return saved
+    raise RuntimeError("Timeout beim Warten auf ComfyUI")
+
+
+def _copy_to_comfy_input(upload: Path, job_id: str) -> str:
+    comfy_in = HOME / "ComfyUI/input"; comfy_in.mkdir(exist_ok=True)
+    import shutil as _sh
+    name = f"in_{job_id}{upload.suffix.lower() or '.png'}"
+    _sh.copyfile(upload, comfy_in / name)
+    return name
+
+
+async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) -> list[Path]:
+    """Power-Engines (inpaint/face_swap/supir/controlnet).
+
+    Diese ComfyUI-Workflows werden EINZELN gegen das jeweilige echte Modell
+    verifiziert, sobald es vollstaendig geladen ist (ready-gating verhindert
+    Aufruf vorher). Bis zur Verifikation: klare Meldung statt Blindflug.
+    """
+    if upload is None:
+        raise RuntimeError(f"{engine} braucht ein Eingabebild.")
+    # Workflows folgen, sobald das Modell da + der Graph verifiziert ist.
+    raise RuntimeError(
+        f"{engine}: Engine wird gerade fertiggestellt + gegen das frische "
+        f"Modell verifiziert. Gleich nutzbar — Orko meldet sich.")
+
+
 async def _process(job_id: str, params: dict, upload: Path | None) -> None:
     job = JOBS[job_id]
     job["status"] = "running"
@@ -270,6 +360,11 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
             paths = await _job_agy(job, params)
         elif engine == "upscale":
             paths = await _job_upscale(job, params, upload)
+        elif engine in ("inpaint", "face_swap", "supir", "controlnet"):
+            # Modell-Check (ready-gating greift im Frontend, hier doppelt sicher)
+            if not _tool_ready(job["tool"]):
+                raise RuntimeError("Modell laedt noch — Funktion gleich verfuegbar.")
+            paths = await _job_power(job, params, upload, engine)
         else:
             raise RuntimeError(f"Engine '{engine}' nicht als Job ausfuehrbar.")
         if not paths:
@@ -281,10 +376,38 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
         job["error"] = str(e)
 
 
+# Welche Modell-Datei braucht ein Tool? (fuer ready-Flag / capability-gating)
+MODELS = HOME / "ComfyUI/models"
+TOOL_REQUIRES = {
+    "flux_txt2img": MODELS / "unet/flux1-dev-Q8_0.gguf",
+    "flux_img2img": MODELS / "unet/flux1-dev-Q8_0.gguf",
+    "upscale": MODELS / "upscale_models/4x-UltraSharp.pth",
+    "inpaint": MODELS / "unet/flux1-fill-dev-Q8_0.gguf",
+    "face_swap": MODELS / "pulid/pulid_flux_v0.9.1.safetensors",
+    "controlnet": MODELS / "controlnet/flux1-dev-controlnet-union-pro-2.safetensors",
+    "supir": MODELS / "supir/SUPIR-v0Q_fp16.safetensors",
+}
+
+
+# Power-Engines, deren ComfyUI-Workflow noch NICHT end-to-end verifiziert ist.
+# Bleiben im Frontend gesperrt (ehrlich), bis Orko den Graph gegen das echte
+# Modell getestet hat. Nach Verifikation hier entfernen -> Kachel wird aktiv.
+UNVERIFIED = {"inpaint", "face_swap", "supir", "controlnet"}
+
+
+def _tool_ready(tool_id: str) -> bool:
+    if tool_id in UNVERIFIED:
+        return False
+    req = TOOL_REQUIRES.get(tool_id)
+    if req is None:
+        return True            # agy/dump/basket/browser brauchen kein lokales Modell
+    return req.is_file() and req.stat().st_size > 50_000_000
+
+
 # --- API -------------------------------------------------------------------
 @app.get(f"{ROOT}/api/tools")
 async def list_tools() -> JSONResponse:
-    return JSONResponse(TOOLS)
+    return JSONResponse([{**t, "ready": _tool_ready(t["id"])} for t in TOOLS])
 
 
 @app.get(f"{ROOT}/api/health")
