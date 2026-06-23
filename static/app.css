@@ -431,7 +431,10 @@ footer span{color:var(--gold)}
 .cmd-list{flex:1; overflow-y:auto}
 .cmd-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-3);
   min-height:var(--tap); cursor:pointer; border-bottom:1px solid #1d6e6e14}
-.cmd-row:hover{background:var(--surface-2)}
+.cmd-row{position:relative}
+.cmd-row:hover{background:linear-gradient(90deg,#1d6e6e22,var(--surface-2))}
+.cmd-row:hover::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--cyan); box-shadow:0 0 6px var(--cyan)}
 .cmd-row.mark{background:#6b3fa033}
 .cmd-row.cur{box-shadow:inset 3px 0 0 var(--gold)}
 .cmd-row .ci{font-size:18px; width:34px; text-align:center; flex-shrink:0}
