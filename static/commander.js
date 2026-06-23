@@ -56,26 +56,17 @@ function cmdOpen(){
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">⚙</span><span class="qb-l">Queue</span></button>
       </div>
       <div class="qb-grow"></div>
-      <!-- FUSS: nützlicher Modul-Status (klickbar) + Settings + Ein-/Ausklappen -->
+      <!-- FUSS: EIN gebündelter Modul-Status (Matrix-Glow) + Settings + Ein-/Ausklappen -->
       <div class="qb-grp qb-foot">
-        <div class="qb-glabel">Module</div>
-        <button class="qb-btn qb-mod" id="mod-comfy" data-help="Bild-Engine (lokales FLUX via ComfyUI). Klick: Status."><span class="qb-i">◆</span><span class="qb-l">Bild-Engine</span></button>
-        <button class="qb-btn qb-mod" id="mod-prox" data-help="LLM-Endpoint (OpenAI-kompatibel, via .env konfiguriert). Klick: Status."><span class="qb-i">❋</span><span class="qb-l">LLM</span></button>
-        <button class="qb-btn qb-mod" id="mod-agy" data-help="agy (Nano Banana, Cloud-Bild). Klick: Status."><span class="qb-i">✦</span><span class="qb-l">agy</span></button>
+        <button class="qb-btn qb-status" id="qb-status" data-help="Module-Status"><span class="qb-dot" id="qb-dot"></span><span class="qb-l" id="qb-status-l">Module</span></button>
       </div>
-      <button class="qb-btn qb-settings" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">⚙</span><span class="qb-l">Einstellungen</span></button>
+      <button class="qb-btn qb-settings" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">⬡</span><span class="qb-l">Einstellungen</span></button>
       <button class="qb-btn qb-toggle" id="qb-toggle" title="Leiste ein-/ausklappen"><span class="qb-i">»</span><span class="qb-l">Einklappen</span></button>
-      <div class="qb-runes" id="cmd-runes" hidden>
-        <span class="rune" id="r-comfy" title="Bild-Engine (ComfyUI/FLUX)">◆</span>
-        <span class="rune" id="r-agy" title="agy">✦</span>
-        <span class="rune" id="r-prox" title="orkoprox-LLM">❋</span>
-      </div>
     </nav>
     <div class="qb-help" id="qb-help"></div>
     <div class="cmd-body">
       <div class="cmd-bar">
         <span class="cmd-title">orkommander</span>
-        <span class="cmd-subtitle">Norton × ChatGPT · lokale Werkbank</span>
       </div>
       <div class="cmd-panes">
         <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
@@ -118,13 +109,12 @@ function cmdOpen(){
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
   $('#act-settings').onclick=()=>openSettings();
-  // Modul-Status klickbar: zeigt was angeschlossen ist
-  const modInfo={'mod-comfy':['◆ Bild-Engine','comfyui','Lokales FLUX über ComfyUI (Bilderzeugung)'],
-    'mod-prox':['❋ LLM','orkoprox','LLM-Endpoint (Text, Companion, Vision) — via .env konfiguriert'],
-    'mod-agy':['✦ agy','agy','Nano Banana (Cloud-Premium-Bild)']};
-  Object.entries(modInfo).forEach(([id,[label,key,desc]])=>{ const b=$('#'+id); if(b) b.onclick=()=>{
-    const up = key==='comfyui' ? _health.comfyui==='up' : _health[key];
-    toast(up?'🟢':'🔴', label, (up?'verbunden — ':'nicht erreichbar — ')+desc, null,null,!up); }; });
+  // Gebündelter Status-Klick → Detail-Toast aller Module
+  $('#qb-status').onclick=()=>{
+    const mods=[['Bild-Engine',_health.comfyui==='up'],['LLM',!!_health.orkoprox],['agy',!!_health.agy]];
+    const down=mods.filter(m=>!m[1]).length;
+    toast(down===0?'🟢':down===1?'🟡':'🔴','Module', mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]}`).join('  ·  '), null,null,down>0);
+  };
   // Hilfe-Popup: Hover auf Quickbar-Button zeigt was es macht
   const help=$('#qb-help');
   qb.querySelectorAll('.qb-btn[data-help]').forEach(b=>{
@@ -139,12 +129,19 @@ function cmdOpen(){
 }
 let _health={};
 async function cmdHealth(){
-  try{ _health=await (await fetch(`${ROOT}/api/health`)).json();
-    modState('mod-comfy', _health.comfyui==='up'); modState('mod-agy', _health.agy); modState('mod-prox', _health.orkoprox);
-  }catch(e){}
+  try{ _health=await (await fetch(`${ROOT}/api/health`)).json(); }catch(e){ _health={}; }
+  const mods=[
+    ['Bild-Engine', _health.comfyui==='up', 'lokales FLUX (ComfyUI)'],
+    ['LLM', !!_health.orkoprox, 'LLM-Endpoint (via .env)'],
+    ['agy', !!_health.agy, 'Cloud-Premium-Bild'],
+  ];
+  const down=mods.filter(m=>!m[1]).length;
+  const dot=$('#qb-dot'), lbl=$('#qb-status-l'), btn=$('#qb-status');
+  if(dot){ dot.className='qb-dot '+(down===0?'st-ok':down===1?'st-warn':'st-err'); }
+  if(lbl){ lbl.textContent = down===0?'Alle Module':down+' Modul'+(down>1?'e':'')+' offline'; }
+  if(btn){ btn.dataset.help = mods.map(m=>`${m[1]?'🟢':'🔴'} ${m[0]} — ${m[2]}`).join('\n'); }
   setTimeout(cmdHealth, 15000);
 }
-function modState(id, up){ const b=$('#'+id); if(b){ b.classList.toggle('mod-up', !!up); b.classList.toggle('mod-down', !up); } }
 function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'); document.removeEventListener('keydown', cmdKeys); }
 
 // Sortiert t.entries IN PLACE = einzige SSOT (Anzeige, cur, sel teilen den Index-Raum)

@@ -639,7 +639,12 @@ function showFiles(zone, files, pre){
 function closeModal(){ $('#scrim').classList.remove('open'); $('#panel').classList.remove('wide'); }
 $('#close').onclick=closeModal;
 $('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#lightbox')&&$('#lightbox').classList.contains('open')) closeLightbox(); else closeModal(); } });
+// Escape: NUR wenn Lightbox/Modal offen → schließen + Event STOPPEN (sonst läuft cmdKeys nach
+// und schließt den ganzen Commander). stopImmediatePropagation = Event-Ownership.
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
+  if($('#lightbox')&&$('#lightbox').classList.contains('open')){ e.stopImmediatePropagation(); closeLightbox(); }
+  else if($('#scrim')&&$('#scrim').classList.contains('open')){ e.stopImmediatePropagation(); closeModal(); }
+}, true);   // capture-phase: läuft VOR cmdKeys, kann es bei Modal-offen stoppen
 
 // ---- Init ----
 // Commander ist SSOT-Oberflaeche. app.js liefert nur noch: TOOLS-Registry (fuers
