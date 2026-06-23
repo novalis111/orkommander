@@ -584,7 +584,8 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
             wf["23"] = {"class_type": "ImageToMask", "inputs": {"image": ["22", 0], "channel": "red"}}
             wf["24"] = {"class_type": "InpaintModelConditioning",
                         "inputs": {"positive": ["14", 0], "negative": ["13", 0],
-                                   "vae": ["12", 0], "pixels": ["20", 0], "mask": ["23", 0]}}
+                                   "vae": ["12", 0], "pixels": ["20", 0], "mask": ["23", 0],
+                                   "noise_mask": True}}
             wf["16"] = {"class_type": "KSampler",
                         "inputs": {"model": ["10", 0], "positive": ["24", 0], "negative": ["24", 1],
                                    "latent_image": ["24", 2], "seed": seed, "steps": 28,
@@ -758,8 +759,12 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
                  image: UploadFile | None = File(None),
                  mask: UploadFile | None = File(None)) -> JSONResponse:
+    import sys
+    print(f"[render] tool={tool!r} prompt={prompt[:30]!r} "
+          f"img={'ja' if image and image.filename else 'nein'} "
+          f"mask={'ja' if mask and mask.filename else 'nein'}", file=sys.stderr, flush=True)
     if tool not in TOOLS_BY_ID:
-        raise HTTPException(400, f"Unbekanntes Tool: {tool}")
+        raise HTTPException(400, f"Unbekanntes Tool: {tool!r} (bekannt: {list(TOOLS_BY_ID)})")
     job_id = uuid.uuid4().hex[:12]
     upload_path = None
     if image is not None and image.filename:
