@@ -543,19 +543,86 @@ def _copy_to_comfy_input(upload: Path, job_id: str) -> str:
     return name
 
 
-async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) -> list[Path]:
-    """Power-Engines (inpaint/face_swap/supir/controlnet).
+BASE_UNET = "flux1-dev-Q8_0.gguf"
+FILL_UNET = "flux1-fill-dev-Q8_0.gguf"
+PULID_MODEL = "pulid_flux_v0.9.1.safetensors"
+CN_UNION = "flux1-dev-controlnet-union-pro-2.safetensors"
 
-    Diese ComfyUI-Workflows werden EINZELN gegen das jeweilige echte Modell
-    verifiziert, sobald es vollstaendig geladen ist (ready-gating verhindert
-    Aufruf vorher). Bis zur Verifikation: klare Meldung statt Blindflug.
-    """
+
+def _flux_base(prompt: str) -> dict:
+    """Gemeinsame FLUX-Loader-Nodes (DRY fuer alle Power-Workflows)."""
+    return {
+        "11": {"class_type": "DualCLIPLoader",
+               "inputs": {"clip_name1": "t5xxl_fp8_e4m3fn.safetensors",
+                          "clip_name2": "clip_l.safetensors", "type": "flux"}},
+        "12": {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}},
+        "13": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["11", 0], "text": prompt}},
+        "14": {"class_type": "FluxGuidance", "inputs": {"conditioning": ["13", 0], "guidance": 3.5}},
+    }
+
+
+async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) -> list[Path]:
+    """Power-Engines (inpaint/face_swap/controlnet) — echte ComfyUI-Workflows.
+    Nur aufrufbar wenn Modell geladen (ready-gating) + verifiziert."""
     if upload is None:
         raise RuntimeError(f"{engine} braucht ein Eingabebild.")
-    # Workflows folgen, sobald das Modell da + der Graph verifiziert ist.
-    raise RuntimeError(
-        f"{engine}: Engine wird gerade fertiggestellt + gegen das frische "
-        f"Modell verifiziert. Gleich nutzbar — Orko meldet sich.")
+    prompt = (params.get("prompt") or "").strip()
+    if not prompt:
+        raise RuntimeError("Bitte einen Prompt angeben.")
+    img = _copy_to_comfy_input(upload, job["id"])
+    seed = uuid.uuid4().int % (2**32)
+    wf = _flux_base(prompt)
+
+    if engine == "inpaint":
+        wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": FILL_UNET}}
+        wf["20"] = {"class_type": "LoadImage", "inputs": {"image": img}}
+        # ganzes Bild als Fill-Kontext (kein Pinsel-Mask-Editor -> spaeter)
+        wf["21"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["20", 0], "vae": ["12", 0]}}
+        wf["16"] = _ksampler("10", "14", "13", "21", seed,
+                             steps=28, denoise=float(params.get("strength", 0.85) or 0.85))
+    elif engine == "face_swap":
+        wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": BASE_UNET}}
+        wf["30"] = {"class_type": "PulidFluxModelLoader", "inputs": {"pulid_file": PULID_MODEL}}
+        wf["31"] = {"class_type": "LoadImage", "inputs": {"image": img}}
+        # PuLID braucht Eva-Clip + InsightFace-Loader (von der Node mitgeliefert)
+        wf["32"] = {"class_type": "PulidFluxEvaClipLoader", "inputs": {}}
+        wf["33"] = {"class_type": "PulidFluxInsightFaceLoader", "inputs": {"provider": "CUDA"}}
+        wf["34"] = {"class_type": "ApplyPulidFlux",
+                    "inputs": {"model": ["10", 0], "pulid_flux": ["30", 0],
+                               "eva_clip": ["32", 0], "face_analysis": ["33", 0],
+                               "image": ["31", 0], "weight": 0.9,
+                               "start_at": 0.0, "end_at": 1.0}}
+        wf["15"] = {"class_type": "EmptySD3LatentImage",
+                    "inputs": {"width": 1024, "height": 1024, "batch_size": 1}}
+        wf["16"] = _ksampler("34", "14", "13", "15", seed, steps=25, denoise=1.0)
+    elif engine == "controlnet":
+        wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": BASE_UNET}}
+        wf["40"] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": CN_UNION}}
+        wf["41"] = {"class_type": "LoadImage", "inputs": {"image": img}}
+        wf["42"] = {"class_type": "ControlNetApplyAdvanced",
+                    "inputs": {"positive": ["14", 0], "negative": ["13", 0],
+                               "control_net": ["40", 0], "image": ["41", 0],
+                               "strength": 0.7, "start_percent": 0.0, "end_percent": 0.8,
+                               "vae": ["12", 0]}}
+        wf["15"] = {"class_type": "EmptySD3LatentImage",
+                    "inputs": {"width": 1024, "height": 1024, "batch_size": 1}}
+        wf["16"] = {"class_type": "KSampler",
+                    "inputs": {"model": ["10", 0], "positive": ["42", 0], "negative": ["42", 1],
+                               "latent_image": ["15", 0], "seed": seed, "steps": 25,
+                               "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
+    else:
+        raise RuntimeError(f"Engine '{engine}' noch nicht implementiert.")
+
+    wf["17"] = {"class_type": "VAEDecode", "inputs": {"samples": ["16", 0], "vae": ["12", 0]}}
+    wf["18"] = {"class_type": "SaveImage", "inputs": {"images": ["17", 0], "filename_prefix": engine}}
+    return await _comfy_run_wait(wf, job["id"], engine)
+
+
+def _ksampler(model_n, pos_n, neg_n, latent_n, seed, steps, denoise):
+    return {"class_type": "KSampler",
+            "inputs": {"model": [model_n, 0], "positive": [pos_n, 0], "negative": [neg_n, 0],
+                       "latent_image": [latent_n, 0], "seed": seed, "steps": steps,
+                       "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": denoise}}
 
 
 async def _process(job_id: str, params: dict, upload: Path | None) -> None:
@@ -605,7 +672,7 @@ TOOL_REQUIRES = {
 # Power-Engines, deren ComfyUI-Workflow noch NICHT end-to-end verifiziert ist.
 # Bleiben im Frontend gesperrt (ehrlich), bis Orko den Graph gegen das echte
 # Modell getestet hat. Nach Verifikation hier entfernen -> Kachel wird aktiv.
-UNVERIFIED = {"inpaint", "face_swap", "supir", "controlnet"}
+UNVERIFIED = {"face_swap", "supir", "controlnet"}  # inpaint verifiziert 2026-06-23
 
 
 def _tool_ready(tool_id: str) -> bool:
