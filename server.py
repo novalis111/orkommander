@@ -1056,6 +1056,155 @@ def _safe(root_key: str, rel: str) -> Path:
     return target
 
 
+# ── Folder-Context-Agent: jeder Ordner traegt seinen eigenen Agent-Kontext ──
+# Kontext-Datei _orko.md (Frontmatter steuert mode, Body = Kontext-Text).
+# mode: cascade (erbt von Eltern) | global (nutzt Preset) | own (nur eigener).
+CONTEXT_FILE = "_orko.md"
+PRESETS_DIR = "_orko_presets"          # unter ROOTS["orko"]
+AGENTS_FALLBACK = ("AGENTS.md", "CLAUDE.md")
+# Reserved: keine User-Datei darf die Kontext-Semantik kapern
+for _r in (CONTEXT_FILE, PRESETS_DIR):
+    BLOCKED_NAMES.discard(_r)          # NICHT blocken (sollen sichtbar/editierbar sein)
+
+
+def _split_frontmatter(text: str) -> tuple[dict, str]:
+    """Flacher YAML-Frontmatter-Parser (key: value). Verschachteltes bleibt roh.
+    Fehlertolerant: kaputtes/fehlendes Frontmatter -> ({}, ganzer Text)."""
+    if not text.startswith("---"):
+        return {}, text
+    end = text.find("\n---", 3)
+    if end == -1:
+        return {}, text
+    fm_raw = text[3:end].strip("\n")
+    body = text[end + 4:].lstrip("\n")
+    fm: dict = {}
+    cur_key = None
+    for line in fm_raw.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in " \t" and cur_key:        # einfache 1-Ebene-Verschachtelung
+            sub = line.strip()
+            if ":" in sub:
+                k, v = sub.split(":", 1)
+                fm.setdefault(cur_key, {})
+                if isinstance(fm[cur_key], dict):
+                    fm[cur_key][k.strip()] = v.strip().strip('"')
+            continue
+        if ":" in line:
+            k, v = line.split(":", 1)
+            k = k.strip(); v = v.strip().strip('"')
+            cur_key = k
+            fm[k] = v if v else {}
+    return fm, body
+
+
+def _read_orko(folder: Path) -> tuple[dict, str]:
+    f = folder / CONTEXT_FILE
+    if not f.is_file():
+        return {}, ""
+    try:
+        return _split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+    except Exception:  # noqa: BLE001
+        return {}, ""
+
+
+def _read_agents_md(folder: Path) -> str | None:
+    for name in AGENTS_FALLBACK:
+        f = folder / name
+        if f.is_file():
+            try:
+                return f.read_text(encoding="utf-8", errors="replace")[:8000]
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
+def _load_preset(preset_id: str | None):
+    """Preset = _orko_presets/<id>.md unter ROOTS['orko']. ({} ,'') wenn nicht da."""
+    if not preset_id:
+        return None
+    pdir = ROOTS["orko"].resolve() / PRESETS_DIR
+    f = pdir / f"{preset_id}.md"
+    if not f.is_file():
+        return None
+    fm, body = _split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+    return {"id": preset_id, "fm": fm, "body": body}
+
+
+def resolve_context(root_key: str, rel_path: str) -> dict:
+    """Sammelt den wirksamen Agent-Kontext fuer einen Ordner.
+    Praezedenz schwach->stark: AGENTS.md < Eltern-Kaskade < globales Preset < eigener Body.
+    Strukturierte defaults: Kind-Override gewinnt. Gibt layers (ohne body) fuer Transparenz."""
+    target = _safe(root_key, rel_path)
+    if target.is_file():
+        target = target.parent
+    base = ROOTS[root_key].resolve()
+    layers: list[dict] = []
+    merged: dict = {}
+    warnings: list[str] = []
+
+    self_fm, self_body = _read_orko(target)
+    mode = self_fm.get("mode", "cascade")
+    if mode not in ("cascade", "global", "own"):
+        warnings.append(f"unbekannter mode '{mode}' -> cascade")
+        mode = "cascade"
+
+    def add(kind, src, body):
+        if body and body.strip():
+            layers.append({"kind": kind, "src": src, "chars": len(body), "_body": body})
+
+    if mode == "own":
+        add("folder-own", str(target.relative_to(base)) or "/", self_body)
+        merged = dict(self_fm.get("defaults", {})) if isinstance(self_fm.get("defaults"), dict) else {}
+
+    elif mode == "global":
+        preset = _load_preset(self_fm.get("use"))
+        if preset is None:
+            warnings.append("Preset nicht gefunden — nur eigener Kontext")
+        else:
+            add(f"preset:{preset['id']}", PRESETS_DIR, preset["body"])
+            if isinstance(preset["fm"].get("defaults"), dict):
+                merged.update(preset["fm"]["defaults"])
+        add("folder-own", str(target.relative_to(base)) or "/", self_body)
+        if isinstance(self_fm.get("defaults"), dict):
+            merged.update(self_fm["defaults"])
+
+    else:  # cascade — Eltern Wurzel->Elter sammeln (generisch zuerst)
+        chain = []
+        node = target.parent if target != base else None
+        while node is not None:
+            fm, body = _read_orko(node)
+            agents = (_read_agents_md(node)
+                      if not fm and not body
+                      and self_fm.get("allow_agents_md_fallback", "true") != "false"
+                      else None)
+            chain.append((node, fm, body, agents))
+            if node == base:
+                break
+            node = node.parent
+        chain.reverse()
+        if str(self_fm.get("inherit", "true")).lower() == "false":
+            chain = []
+        for node, fm, body, agents in chain:
+            rel = str(node.relative_to(base)) or "/"
+            if agents:
+                add("agents-md", rel, agents)
+            add("folder-cascade", rel, body)
+            if isinstance(fm.get("defaults"), dict):
+                merged.update(fm["defaults"])
+        add("folder-own", str(target.relative_to(base)) or "/", self_body)
+        if isinstance(self_fm.get("defaults"), dict):
+            merged.update(self_fm["defaults"])
+
+    system_prompt = "\n\n---\n\n".join(L["_body"] for L in layers)
+    return {
+        "root": root_key, "path": rel_path, "mode": mode,
+        "preset_id": self_fm.get("use") if mode == "global" else None,
+        "layers": [{k: v for k, v in L.items() if k != "_body"} for L in layers],
+        "defaults": merged, "system_prompt": system_prompt, "warnings": warnings,
+    }
+
+
 def _kind(p: Path) -> str:
     ext = p.suffix.lower()
     if ext in IMAGE_EXT:
@@ -1186,6 +1335,26 @@ async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse
     target = _safe(root, path)
     target.mkdir(parents=True, exist_ok=True)
     return JSONResponse({"ok": True})
+
+
+@app.get(f"{ROOT}/api/context/resolve")
+async def context_resolve(root: str = "orko", path: str = "") -> JSONResponse:
+    """Wirksamer Ordner-Kontext (Transparenz-Pane): layers ohne body, defaults, mode.
+    system_prompt wird NICHT roh an die UI gegeben (nur Laenge/Quelle pro layer)."""
+    ctx = resolve_context(root, path)
+    return JSONResponse({k: v for k, v in ctx.items() if k != "system_prompt"})
+
+
+@app.get(f"{ROOT}/api/context/presets")
+async def context_presets() -> JSONResponse:
+    """Liste der globalen Kontext-Presets (_orko_presets/*.md)."""
+    pdir = ROOTS["orko"].resolve() / PRESETS_DIR
+    out = []
+    if pdir.is_dir():
+        for f in sorted(pdir.glob("*.md")):
+            fm, _ = _split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+            out.append({"id": f.stem, "label": fm.get("label", f.stem)})
+    return JSONResponse(out)
 
 
 @app.post(f"{ROOT}/api/fs/upload")
