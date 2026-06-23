@@ -1,0 +1,248 @@
+// Orko Commander — Two-Pane-Dateimanager, EIN Kontext für alle Tools.
+// Tabs pro Pane · Clipboard (Cut/Copy/Paste) · Favoriten · Multi-Select ·
+// Kontextmenü pro Dateityp (Bild/Video/MD/PDF) · In-Place-Edit · F-Tasten.
+// Nutzt bestehende FS-Endpunkte + Tool-Engines aus app.js. Kein Build.
+'use strict';
+
+const CMD = {
+  roots: [['orko','📦 orko'],['inbox','📥 inbox'],['outbox','📤 outbox']],
+  panes: [
+    {id:'L', tabs:[{root:'orko', path:'', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
+    {id:'R', tabs:[{root:'outbox', path:'flux_renders', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
+  ],
+  active: 0,
+  clip: null,   // {root, items:[rel...], mode:'copy'|'cut'}
+};
+function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
+function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
+function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
+
+function cmdOpen(){
+  let el=$('#commander');
+  if(!el){ el=document.createElement('div'); el.id='commander'; el.className='commander'; document.body.appendChild(el); }
+  el.innerHTML=`
+    <div class="cmd-bar">
+      <span class="cmd-title">🗂️ Orko Commander</span>
+      <span class="cmd-keys">Tab=Seite · Enter=öffnen · Strg+C/X/V · F5 Kopieren · F6 Verschieben · F7 Ordner · F8 Löschen · Leertaste=markieren · Rechtsklick=Tools</span>
+      <button class="cmd-x" onclick="cmdClose()">✕</button>
+    </div>
+    <div class="cmd-favs" id="cmd-favs"></div>
+    <div class="cmd-panes">
+      <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
+      <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
+    </div>`;
+  el.classList.add('open');
+  renderFavs(); cmdRender(0); cmdRender(1);
+  document.addEventListener('keydown', cmdKeys);
+}
+function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'); document.removeEventListener('keydown', cmdKeys); }
+
+async function cmdLoad(i){
+  const t=tab(i);
+  try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json();
+    t.entries=d.entries; t.parent=d.parent;
+  }catch(e){ t.entries=[]; }
+  t.sel=new Set(); t.cur=0;
+  cmdRender(i);
+}
+
+function renderFavs(){
+  const box=$('#cmd-favs'); if(!box) return;
+  const list=favs();
+  box.innerHTML=`<span class="fav-lbl">★</span>`+list.map((f,idx)=>
+    `<button class="fav" data-idx="${idx}" title="${esc(f.root)}/${esc(f.path)}">${esc(f.label)} <i data-del="${idx}">×</i></button>`).join('')
+    +`<button class="fav add" id="fav-add">+ hier merken</button>`;
+  box.querySelectorAll('.fav[data-idx]').forEach(b=>b.onclick=(ev)=>{
+    if(ev.target.dataset.del!=null){ const f=favs(); f.splice(+ev.target.dataset.del,1); setFavs(f); renderFavs(); return; }
+    const f=favs()[+b.dataset.idx]; const t=tab(CMD.active); t.root=f.root; t.path=f.path; cmdLoad(CMD.active);
+  });
+  $('#fav-add').onclick=()=>{ const t=tab(CMD.active); const f=favs();
+    f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f); renderFavs(); };
+}
+
+function cmdRender(i){
+  const p=CMD.panes[i], t=tab(i); const box=$('#pane-'+p.id); if(!box) return;
+  const rootSel=CMD.roots.map(([k,l])=>`<option value="${k}" ${k===t.root?'selected':''}>${l}</option>`).join('');
+  // Tab-Leiste
+  const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab ${ti===p.at?'on':''}" data-t="${ti}">${esc(tb.path.split('/').pop()||tb.root)}<i data-ct="${ti}">×</i></span>`).join('')
+    +`<span class="cmd-tab add" data-newtab="1">+</span>`;
+  const up = t.path ? `<div class="cmd-row up" data-act="up"><span class="ci">↩</span> ..</div>` : '';
+  const rows = t.entries.map((e,idx)=>{
+    const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
+    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">` : `<span class="ci">${ic}</span>`;
+    const sz = e.dir?'':`<small>${fmtSize(e.size)}</small>`;
+    const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'');
+    return `<div class="cmd-row ${cls}" data-idx="${idx}">${thumb}<span class="cn">${esc(e.name)}</span>${sz}</div>`;
+  }).join('');
+  box.className='cmd-panewrap'+(i===CMD.active?' active':'');
+  box.innerHTML=`
+    <div class="cmd-tabs">${tabbar}</div>
+    <div class="cmd-head">
+      <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
+      <span class="cmd-path" title="/${esc(t.path)}">/${esc(t.path)}</span>
+    </div>
+    <div class="cmd-list">${up}${rows||'<div class="cmd-empty">— leer —</div>'}</div>`;
+  box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
+  // Tab-Events
+  box.querySelectorAll('.cmd-tab').forEach(tb=>{
+    if(tb.dataset.newtab){ tb.onclick=()=>{ p.tabs.push({root:t.root,path:t.path,sel:new Set(),cur:0,entries:[],parent:''}); p.at=p.tabs.length-1; cmdLoad(i); }; return; }
+    tb.onclick=(ev)=>{ if(ev.target.dataset.ct!=null){ if(p.tabs.length>1){ p.tabs.splice(+ev.target.dataset.ct,1); p.at=Math.min(p.at,p.tabs.length-1);} cmdLoad(i); return;} p.at=+tb.dataset.t; cmdLoad(i); };
+  });
+  // Zeilen-Events
+  box.querySelectorAll('.cmd-row').forEach(row=>{
+    if(row.dataset.act==='up'){ row.onclick=()=>{ CMD.active=i; cmdGo(i, t.parent||''); }; return; }
+    const idx=+row.dataset.idx, e=t.entries[idx];
+    row.onclick=(ev)=>{ CMD.active=i; t.cur=idx;
+      if(ev.ctrlKey||ev.metaKey){ t.sel.has(idx)?t.sel.delete(idx):t.sel.add(idx); }
+      else { t.sel=new Set([idx]); } cmdRender(i); };
+    row.ondblclick=()=>{ CMD.active=i; cmdOpenEntry(i, e); };
+    row.oncontextmenu=(ev)=>{ ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
+  });
+}
+function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
+function cmdGo(i,path){ const t=tab(i); t.path=path; cmdLoad(i); }
+function cmdOpenEntry(i,e){
+  const t=tab(i);
+  if(e.dir){ cmdGo(i, e.rel); return; }
+  if(e.kind==='image'){ openLightbox(t.root, e.rel); }
+  else if(e.kind==='text'){ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }
+  else { window.open(`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`,'_blank'); }
+}
+
+// ---- Kontextmenü ----
+function cmdMenu(ev, i, e){
+  const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
+  const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
+  const items=[];
+  if(!e.dir && e.kind==='image'){
+    items.push(['🪄 Bearbeiten (Anweisung)', ()=>cmdToTool('kontext', i, e)]);
+    items.push(['🔍 Hochskalieren', ()=>cmdToTool('upscale', i, e)]);
+    items.push(['🩹 Inpaint (Maske)', ()=>cmdToTool('inpaint', i, e)]);
+    items.push(['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)]);
+    items.push(['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)]);
+    items.push(['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)]);
+    items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel)]);
+  } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
+    items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
+    items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);
+    items.push(['▶ Abspielen', ()=>window.open(raw,'_blank')]);
+  } else if(!e.dir && e.name.toLowerCase().endsWith('.md')){
+    items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
+    items.push(['✏️ Editieren', ()=>{ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }]);
+  } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
+  else if(!e.dir && e.kind==='text'){ items.push(['✏️ Editieren', ()=>{ fsState={root:t.root,path:t.path}; openBrowser(); fsOpen(e.rel,'text'); }]); }
+  items.push(['—', null]);
+  if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
+  items.push(['📋 Kopieren (Strg+C)', ()=>cmdClipboard(i,'copy')]);
+  items.push(['✂ Ausschneiden (Strg+X)', ()=>cmdClipboard(i,'cut')]);
+  items.push([`➡ Direkt nach ${other.root}`, ()=>cmdTransferSel(i, true)]);
+  items.push(['✎ Umbenennen', ()=>cmdRename(i, e)]);
+  items.push(['🗑 Löschen', ()=>cmdDeleteSel(i)]);
+  showMenu(ev.clientX, ev.clientY, items);
+}
+function showMenu(x,y,items){
+  let m=$('#cmd-menu'); if(m) m.remove();
+  m=document.createElement('div'); m.id='cmd-menu'; m.className='cmd-menu';
+  m.innerHTML=items.map((it,i)=> it[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-i="${i}">${it[0]}</div>`).join('');
+  document.body.appendChild(m);
+  m.style.left=Math.min(x, innerWidth-240)+'px'; m.style.top=Math.min(y, innerHeight-items.length*30)+'px';
+  m.querySelectorAll('.cmd-mi').forEach(mi=>mi.onclick=()=>{ const fn=items[+mi.dataset.i][1]; m.remove(); if(fn)fn(); });
+  setTimeout(()=>document.addEventListener('click', ()=>{ const x=$('#cmd-menu'); if(x)x.remove(); }, {once:true}), 0);
+}
+
+// ---- Tool-Aktionen (Bild/Datei als Input, In-Place-Ziel mitgeben) ----
+async function cmdFetchFile(root, e){
+  const blob=await (await fetch(`${ROOT}/api/fs/raw?root=${root}&path=${encodeURIComponent(e.rel)}`)).blob();
+  return new File([blob], e.name, {type:blob.type||'application/octet-stream'});
+}
+async function cmdToTool(toolId, i, e){
+  const t=tab(i); const tool=TOOLS.find(x=>x.id===toolId);
+  if(!tool){ toast('ℹ️','Nicht verfügbar', toolId, null,null,true); return; }
+  if(tool.ready===false){ toast('⏳','Modell lädt noch', tool.title, null,null,true); return; }
+  const file=await cmdFetchFile(t.root, e);
+  // In-Place: Ergebnis neben die Quelldatei (gleicher Ordner)
+  window.cmdOutTarget = {root:t.root, path:t.path};
+  if(toolId==='inpaint'){ openInpaint(tool); ipLoad(file); return; }
+  openTool(tool);
+  const inp=$('#panel-body input[type=file]');
+  if(inp){ const dt=new DataTransfer(); dt.items.add(file); inp.files=dt.files;
+    const z=inp.closest('.dz'); if(z){ z.classList.add('has'); showFiles(z, inp.files, '📎 '); } }
+  toast('🗂️','Aus Commander', e.name+' → Ergebnis landet hier', null,null,false);
+}
+
+// ---- Clipboard (Cut/Copy/Paste) ----
+function cmdClipboard(i, mode){
+  const t=tab(i); const items=[...t.sel].map(idx=>t.entries[idx].rel);
+  if(!items.length) return;
+  CMD.clip={root:t.root, items, mode};
+  toast('📋', mode==='cut'?'Ausgeschnitten':'Kopiert', items.length+' Element(e)', null,null,false);
+}
+async function cmdPaste(i){
+  if(!CMD.clip) return;
+  const t=tab(i);
+  for(const rel of CMD.clip.items){
+    const fd=new FormData();
+    fd.append('src_root',CMD.clip.root); fd.append('src_path',rel);
+    fd.append('dst_root',t.root); fd.append('dst_dir',t.path);
+    fd.append('copy', CMD.clip.mode==='cut'?'0':'1');
+    await fetch(`${ROOT}/api/fs/move`,{method:'POST',body:fd});
+  }
+  const wasCut = CMD.clip.mode==='cut'; CMD.clip = wasCut?null:CMD.clip;
+  cmdLoad(i); cmdLoad(1-i);
+  toast('📋', wasCut?'Verschoben':'Eingefügt', t.root+'/'+t.path, null,null,false);
+}
+async function cmdTransferSel(i, copy){
+  const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
+  const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
+  for(const rel of items){
+    const fd=new FormData();
+    fd.append('src_root',t.root); fd.append('src_path',rel);
+    fd.append('dst_root',other.root); fd.append('dst_dir',other.path); fd.append('copy',copy?'1':'0');
+    await fetch(`${ROOT}/api/fs/move`,{method:'POST',body:fd});
+  }
+  cmdLoad(i); cmdLoad(1-i);
+  toast('🗂️', copy?'Kopiert':'Verschoben', `${items.length} → ${other.root}`, null,null,false);
+}
+async function cmdRename(i, e){
+  const nn=prompt('Neuer Name:', e.name); if(!nn || nn===e.name) return;
+  const fd=new FormData(); fd.append('root',tab(i).root); fd.append('path',e.rel); fd.append('newname',nn);
+  await fetch(`${ROOT}/api/fs/rename`,{method:'POST',body:fd}); cmdLoad(i);
+}
+async function cmdDeleteSel(i){
+  const t=tab(i); const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
+  if(!confirm('Löschen?\n'+items.join('\n'))) return;
+  for(const rel of items){ const fd=new FormData(); fd.append('root',t.root); fd.append('path',rel);
+    await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); }
+  cmdLoad(i);
+}
+async function cmdMkdir(i){
+  const n=prompt('Ordnername:'); if(!n) return;
+  const t=tab(i); const fd=new FormData();
+  fd.append('root',t.root); fd.append('path',(t.path?t.path+'/':'')+n);
+  await fetch(`${ROOT}/api/fs/mkdir`,{method:'POST',body:fd}); cmdLoad(i);
+}
+
+// ---- Tastatur ----
+function cmdKeys(ev){
+  if(!$('#commander') || !$('#commander').classList.contains('open')) return;
+  if($('#scrim').classList.contains('open')) return;
+  const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
+  const k=ev.key;
+  if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
+  if(k==='Escape'){ cmdClose(); return; }
+  if((ev.ctrlKey||ev.metaKey) && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
+  if((ev.ctrlKey||ev.metaKey) && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
+  if((ev.ctrlKey||ev.metaKey) && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
+  if(k==='Enter' && e){ ev.preventDefault(); cmdOpenEntry(i, e); return; }
+  if(k===' ' && e){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
+    t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); return; }
+  if((k==='ArrowDown'||k==='ArrowUp') && t.entries.length){ ev.preventDefault();
+    t.cur = t.cur==null?0 : Math.max(0, Math.min(t.entries.length-1, t.cur+(k==='ArrowDown'?1:-1)));
+    if(!ev.shiftKey) t.sel=new Set([t.cur]); else t.sel.add(t.cur); cmdRender(i); return; }
+  if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); }
+  else if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); }
+  else if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); }
+  else if((k==='F8'||k==='Delete')){ ev.preventDefault(); cmdDeleteSel(i); }
+}
+
+function cmdInit(){ cmdLoad(0); cmdLoad(1); }

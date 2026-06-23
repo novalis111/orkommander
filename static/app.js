@@ -149,6 +149,7 @@ async function ipCast(){
   const fd=new FormData();
   fd.append('tool','inpaint'); fd.append('prompt',prompt);
   fd.append('strength', ($('#ip-strength')&&$('#ip-strength').value)||'0.95');
+  if(window.cmdOutTarget){ fd.append('out_root',window.cmdOutTarget.root); fd.append('out_path',window.cmdOutTarget.path); window.cmdOutTarget=null; }
   fd.append('image', st.file, st.file.name||'bild.png');
   fd.append('mask', maskBlob, 'mask.png');
   try{
@@ -188,6 +189,8 @@ async function cast(e){
   const form=e.target, tool=form.dataset.tool, kind=form.dataset.kind;
   const btn=$('.cast',form); btn.disabled=true; const res=$('#result');
   const fd=new FormData(form); fd.append('tool',tool);
+  // In-Place-Edit aus dem Commander: Ergebnis neben die Quelldatei
+  if(window.cmdOutTarget){ fd.append('out_root',window.cmdOutTarget.root); fd.append('out_path',window.cmdOutTarget.path); window.cmdOutTarget=null; }
 
   if(kind==='basket'){
     res.innerHTML=`<div class="casting"><div class="ring"></div>Paket wird gepackt…</div>`;
@@ -532,8 +535,7 @@ async function openImageAction(toolId, titleHint){
 // ---- Quick-Links ----
 function renderQuickLinks(){
   const links=[
-    {t:'📥 Inbox', fn:()=>{fsState={root:'inbox',path:''};openBrowser();}},
-    {t:'📤 Outbox', fn:()=>{fsState={root:'outbox',path:''};openBrowser();}},
+    {t:'🗂️ Commander', fn:()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } }},
     {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'outbox',path:'flux_renders'};openBrowser();}},
     {t:'⚙ Queue', fn:()=>openQueue()},
     {t:'🧺 Neuer Korb', fn:()=>{const b=TOOLS.find(t=>t.id==='orko_basket'); if(b)openTool(b);}},

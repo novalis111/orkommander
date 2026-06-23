@@ -371,9 +371,16 @@ def _dims(aspect: str, base: int) -> tuple[int, int]:
     return max(512, w), max(512, h)
 
 
+def _job_out_dir(job: dict, params: dict) -> Path:
+    """Ausgabe-Ordner: In-Place neben Quelldatei (_out_dir) ODER flux_renders/<job>."""
+    od = params.get("_out_dir")
+    if od:
+        p = Path(od); p.mkdir(parents=True, exist_ok=True); return p
+    p = RENDER_DIR / job["id"]; p.mkdir(parents=True, exist_ok=True); return p
+
+
 async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
-    job_out = RENDER_DIR / job["id"]
-    job_out.mkdir(exist_ok=True)
+    job_out = _job_out_dir(job, params)
     prompt = (params.get("prompt") or "").strip()
     if not prompt:
         raise RuntimeError("Kein Prompt angegeben.")
@@ -467,7 +474,7 @@ async def _job_rembg(job: dict, params: dict, upload: Path | None) -> list[Path]
     """Hintergrund entfernen (rembg, im comfyui-venv installiert)."""
     if upload is None:
         raise RuntimeError("Hintergrund-Entfernen braucht ein Bild.")
-    job_out = RENDER_DIR / job["id"]; job_out.mkdir(parents=True, exist_ok=True)
+    job_out = _job_out_dir(job, params)
     out = job_out / f"nobg_{upload.stem}.png"
     # rembg als API (kein -m verfuegbar): kurzes Inline-Skript im comfyui-venv
     code = ("from rembg import remove;"
@@ -863,6 +870,7 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  strength: float = Form(0.55), model: str = Form(""),
                  quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
                  seed: str = Form(""),
+                 out_root: str = Form(""), out_path: str = Form(""),
                  image: UploadFile | None = File(None),
                  mask: UploadFile | None = File(None)) -> JSONResponse:
     import sys
@@ -887,10 +895,17 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                     "icon": _tool.get("icon", "✨"),
                     "label": (prompt or _tool.get("title", "Bild"))[:48],
                     "result": [], "error": None, "ts": time.time()}
+    # In-Place-Edit: Ergebnis NEBEN die Quelldatei (gleicher Ordner) statt flux_renders
+    out_override = None
+    if out_root and out_root in ROOTS:
+        try:
+            out_override = _safe(out_root, out_path)
+        except Exception:  # noqa: BLE001
+            out_override = None
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
               "quality": quality, "aspect": aspect, "_mask_server": mask_server,
-              "seed": (seed.strip() or None)}
+              "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None}
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
     JOBS[job_id]["queue_pos"] = JOB_QUEUE.qsize()
@@ -1192,10 +1207,9 @@ async def hub() -> HTMLResponse:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     # Cache-Busting: mtime der Assets anhaengen -> Browser laedt bei jedem Edit frisch
     try:
-        v_js = int((STATIC / "app.js").stat().st_mtime)
-        v_css = int((STATIC / "app.css").stat().st_mtime)
-        html = html.replace("static/app.js", f"static/app.js?v={v_js}")
-        html = html.replace("static/app.css", f"static/app.css?v={v_css}")
+        for asset in ("app.js", "app.css", "commander.js"):
+            v = int((STATIC / asset).stat().st_mtime)
+            html = html.replace(f"static/{asset}", f"static/{asset}?v={v}")
     except Exception:  # noqa: BLE001
         pass
     # Caddy/Browser nicht cachen lassen (die HTML selbst ist klein + dynamisch)
