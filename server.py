@@ -49,12 +49,15 @@ TOOLS = [
         "id": "flux_txt2img",
         "icon": "🦊",
         "title": "Bild aus Text",
-        "subtitle": "FLUX · txt2img",
+        "subtitle": "FLUX · txt2img · enterprise",
         "kind": "render",
         "fields": [
             {"name": "prompt", "type": "textarea", "label": "Was soll Orko malen?",
-             "placeholder": "a majestic fox in a misty autumn forest, cinematic"},
-            {"name": "steps", "type": "number", "label": "Qualitaet (Steps)", "default": 25},
+             "placeholder": "a majestic fox in a misty autumn forest, cinematic, highly detailed"},
+            {"name": "quality", "type": "select", "label": "Qualität",
+             "options": ["Standard", "Schnell", "Maximal (Hi-Res-Refine)"]},
+            {"name": "aspect", "type": "select", "label": "Format",
+             "options": ["Quadrat 1:1", "Quer 3:2", "Hoch 2:3", "Breit 16:9"]},
             {"name": "count", "type": "number", "label": "Anzahl Bilder", "default": 1},
         ],
         "engine": "flux",
@@ -63,14 +66,16 @@ TOOLS = [
         "id": "flux_img2img",
         "icon": "🖼️",
         "title": "Bild aus Bild",
-        "subtitle": "FLUX · img2img",
+        "subtitle": "FLUX · img2img · enterprise",
         "kind": "render",
         "fields": [
             {"name": "image", "type": "file", "label": "Ausgangsbild"},
-            {"name": "prompt", "type": "textarea", "label": "Was aendern?",
+            {"name": "prompt", "type": "textarea", "label": "Was ändern?",
              "placeholder": "more fog, golden hour, painterly"},
-            {"name": "strength", "type": "range", "label": "Staerke (0=nah am Original)",
+            {"name": "strength", "type": "range", "label": "Stärke (0=nah am Original)",
              "min": 0.2, "max": 0.9, "step": 0.05, "default": 0.55},
+            {"name": "quality", "type": "select", "label": "Qualität",
+             "options": ["Standard", "Schnell", "Maximal (Hi-Res-Refine)"]},
         ],
         "engine": "flux",
     },
@@ -216,21 +221,56 @@ async def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 1800) -> 
         raise RuntimeError(f"Exit {proc.returncode}: {tail}")
 
 
+# Qualitaets-Presets: Steps + Basis-Aufloesung. "Maximal" rendert + Hi-Res-Refine.
+QUALITY = {
+    "Schnell":                  {"steps": 14, "base": 768},
+    "Standard":                 {"steps": 25, "base": 1024},
+    "Maximal (Hi-Res-Refine)":  {"steps": 32, "base": 1024, "hires": True},
+}
+ASPECT = {
+    "Quadrat 1:1": (1, 1), "Quer 3:2": (3, 2),
+    "Hoch 2:3": (2, 3), "Breit 16:9": (16, 9),
+}
+
+
+def _dims(aspect: str, base: int) -> tuple[int, int]:
+    """Maße aus Seitenverhältnis + Basiskante, auf 64 gerundet (FLUX-freundlich)."""
+    rw, rh = ASPECT.get(aspect, (1, 1))
+    if rw >= rh:
+        w = base; h = round(base * rh / rw / 64) * 64
+    else:
+        h = base; w = round(base * rw / rh / 64) * 64
+    return max(512, w), max(512, h)
+
+
 async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
-    # EIN Bilder-Topf: alle Render-Ergebnisse nach flux_renders, pro Job ein
-    # Unterordner (job_id) zur Sauberkeit, aber im selben durchsuchbaren Topf.
     job_out = RENDER_DIR / job["id"]
     job_out.mkdir(exist_ok=True)
     prompt = (params.get("prompt") or "").strip()
     if not prompt:
         raise RuntimeError("Kein Prompt angegeben.")
+    q = QUALITY.get(params.get("quality") or "Standard", QUALITY["Standard"])
+    w, h = _dims(params.get("aspect") or "Quadrat 1:1", q["base"])
     cmd = [str(VENV_PY), str(FLUX), prompt, "-o", str(job_out),
-           "--steps", str(int(params.get("steps", 25) or 25)),
-           "--count", str(int(params.get("count", 1) or 1))]
+           "--steps", str(q["steps"]), "--count", str(int(params.get("count", 1) or 1)),
+           "-W", str(w), "-H", str(h)]
     if upload is not None:
         cmd += ["-i", str(upload), "-s", str(float(params.get("strength", 0.55) or 0.55))]
     await _run(cmd, timeout=1800)
-    return sorted(job_out.glob("*.png"))
+    imgs = sorted(job_out.glob("*.png"))
+
+    # Hi-Res-Refine: jedes Basisbild 2x hochskalieren (UltraSharp) fuer Enterprise-
+    # Schaerfe. (Voller Latent-Refine-Pass folgt, wenn VRAM-Budget verifiziert.)
+    if q.get("hires") and imgs:
+        refined = []
+        for img in imgs:
+            try:
+                ups = await _upscale_file(img, job["id"], "4x-UltraSharp.pth")
+                refined.append(ups or img)
+            except Exception:
+                refined.append(img)
+        return refined
+    return imgs
 
 
 async def _job_agy(job: dict, params: dict) -> list[Path]:
@@ -256,18 +296,13 @@ def _comfy_post(workflow: dict) -> str:
         return json.loads(r.read())["prompt_id"]
 
 
-async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Path]:
-    if upload is None:
-        raise RuntimeError("Upscale braucht ein Eingabebild.")
-    import urllib.request
-    import urllib.parse
-    model = params.get("model") or "4x-UltraSharp.pth"
-    # Bild in ComfyUIs input/ kopieren
-    comfy_in = HOME / "ComfyUI/input"
-    comfy_in.mkdir(exist_ok=True)
-    server_name = f"ups_{job['id']}{upload.suffix.lower() or '.png'}"
+async def _upscale_file(image: Path, job_id: str, model: str) -> Path | None:
+    """Skaliert EINE Bilddatei mit einem Upscale-Modell hoch. Wiederverwendbar
+    fuer das Upscale-Tool UND den Hi-Res-Refine-Pass. Gibt das Ergebnis zurueck."""
     import shutil as _sh
-    _sh.copyfile(upload, comfy_in / server_name)
+    comfy_in = HOME / "ComfyUI/input"; comfy_in.mkdir(exist_ok=True)
+    server_name = f"ups_{job_id}_{image.stem}{image.suffix.lower() or '.png'}"
+    _sh.copyfile(image, comfy_in / server_name)
     wf = {
         "1": {"class_type": "LoadImage", "inputs": {"image": server_name}},
         "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": model}},
@@ -276,28 +311,18 @@ async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Pat
         "4": {"class_type": "SaveImage",
               "inputs": {"images": ["3", 0], "filename_prefix": "upscale"}},
     }
-    pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, wf)
-    # auf Ergebnis warten
-    deadline = time.time() + 600
-    job_out = RENDER_DIR / job["id"]; job_out.mkdir(exist_ok=True)
-    while time.time() < deadline:
-        await asyncio.sleep(2)
-        hist = json.loads(urllib.request.urlopen(
-            f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
-        entry = hist.get(pid)
-        if entry and entry.get("outputs"):
-            saved = []
-            for node_out in entry["outputs"].values():
-                for img in node_out.get("images", []):
-                    q = urllib.parse.urlencode({"filename": img["filename"],
-                        "subfolder": img.get("subfolder", ""), "type": img.get("type", "output")})
-                    raw = urllib.request.urlopen(
-                        f"http://127.0.0.1:8188/view?{q}", timeout=30).read()
-                    dest = job_out / f"upscaled_{img['filename']}"
-                    dest.write_bytes(raw); saved.append(dest)
-            if saved:
-                return saved
-    raise RuntimeError("Upscale-Timeout")
+    out = await _comfy_run_wait(wf, job_id, "upscaled")
+    return out[0] if out else None
+
+
+async def _job_upscale(job: dict, params: dict, upload: Path | None) -> list[Path]:
+    if upload is None:
+        raise RuntimeError("Upscale braucht ein Eingabebild.")
+    model = params.get("model") or "4x-UltraSharp.pth"
+    res = await _upscale_file(upload, job["id"], model)
+    if not res:
+        raise RuntimeError("Upscale lieferte kein Ergebnis.")
+    return [res]
 
 
 async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path]:
@@ -428,6 +453,7 @@ async def health() -> JSONResponse:
 async def render(tool: str = Form(...), prompt: str = Form(""),
                  steps: int = Form(25), count: int = Form(1),
                  strength: float = Form(0.55), model: str = Form(""),
+                 quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
                  image: UploadFile | None = File(None)) -> JSONResponse:
     if tool not in TOOLS_BY_ID:
         raise HTTPException(400, f"Unbekanntes Tool: {tool}")
@@ -439,7 +465,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
                     "result": [], "error": None, "ts": time.time()}
     params = {"prompt": prompt, "steps": steps, "count": count,
-              "strength": strength, "model": model}
+              "strength": strength, "model": model,
+              "quality": quality, "aspect": aspect}
     asyncio.create_task(_process(job_id, params, upload_path))
     return JSONResponse({"job_id": job_id})
 
