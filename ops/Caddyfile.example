@@ -1,0 +1,12 @@
+# Orko-Web — LAN, mkcert-Zert (lokal vertraut), HTTPS fuer Clipboard-Paste.
+# HTTP -> HTTPS Redirect, damit alte Links/Bookmarks weiter gehen.
+
+http://orko.example.lan, http://192.0.2.10, http://orko-host {
+	redir https://{host}{uri} permanent
+}
+
+https://orko.example.lan, https://192.0.2.10, https://orko-host {
+	tls /etc/caddy/certs/orko.crt /etc/caddy/certs/orko.key
+	redir / /orko/ 302
+	reverse_proxy /orko* 127.0.0.1:7860
+}
