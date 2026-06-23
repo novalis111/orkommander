@@ -11,8 +11,8 @@ let TOOLS=[];
 // ---- Status ----
 async function health(){
   try{ const h=await (await fetch(`${ROOT}/api/health`)).json();
-    setDot('d-comfy', h.comfyui==='up'); setDot('d-agy', h.agy);
-  }catch(e){ setDot('d-comfy',false); setDot('d-agy',false); }
+    setDot('d-comfy', h.comfyui==='up'); setDot('d-agy', h.agy); setDot('d-prox', h.orkoprox);
+  }catch(e){ setDot('d-comfy',false); setDot('d-agy',false); setDot('d-prox',false); }
 }
 function setDot(id,up){ const el=$('#'+id); if(el){el.classList.toggle('up',up); el.classList.toggle('down',!up);} }
 
@@ -432,7 +432,8 @@ $('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('#lightbox')&&$('#lightbox').classList.contains('open')) closeLightbox(); else closeModal(); } });
 
 // ---- Init ----
-$('#hero').src = `${ROOT}/static/img/orko_hero.png`;
+$('#hero').src = `${ROOT}/static/img/orko_avatar.png`;
+$('#hero').onerror = ()=>{ $('#hero').onerror=null; $('#hero').src = `${ROOT}/static/img/orko_hero.png`; };
 renderQuickLinks();
 loadTools(); health(); loadBaskets();
 setInterval(health,15000); setInterval(loadBaskets,20000);

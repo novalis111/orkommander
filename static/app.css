@@ -22,32 +22,24 @@ body::before{
 }
 .wrap{max-width:1180px; margin:0 auto; padding:0 24px; position:relative; z-index:2}
 
-/* ---- HERO ---- */
-header{position:relative; padding:64px 0 40px; display:grid;
-  grid-template-columns:auto 1fr; gap:48px; align-items:center}
-.orb{position:relative; width:240px; height:340px; flex-shrink:0}
-.orb img{width:100%; height:100%; object-fit:cover; border-radius:14px;
-  border:1px solid #d4af6a44; box-shadow:0 0 60px #1d6e6e55, 0 20px 60px #0008;
-  filter:saturate(1.05)}
-.orb::after{content:""; position:absolute; inset:-12px; border-radius:18px;
-  background:conic-gradient(from 0deg,transparent,#5fe3d833,transparent,#6b3fa033,transparent);
-  z-index:-1; animation:spin 14s linear infinite; filter:blur(8px)}
 @keyframes spin{to{transform:rotate(360deg)}}
-.intro h1{font-family:'Cinzel',serif; font-weight:900; font-size:clamp(40px,7vw,76px);
-  line-height:.95; letter-spacing:.02em; color:var(--gold-bright);
-  text-shadow:0 0 30px #d4af6a55, 0 2px 0 #0008}
-.intro h1 .sub{display:block; font-family:'Cormorant Garamond',serif; font-style:italic;
-  font-weight:500; font-size:clamp(18px,2.6vw,26px); color:var(--cyan);
-  letter-spacing:.04em; margin-top:8px; text-shadow:0 0 18px #5fe3d855}
-.intro p{font-family:'Cormorant Garamond',serif; font-size:21px; color:var(--parch);
-  margin-top:20px; max-width:46ch; opacity:.85}
-.runes{margin-top:18px; font-size:12px; letter-spacing:.45em; color:var(--gold); opacity:.6}
-.status{margin-top:16px; display:inline-flex; gap:14px; font-size:12px; color:var(--ash)}
-.dot{display:inline-flex; align-items:center; gap:7px}
-.dot b{width:8px; height:8px; border-radius:50%; background:#555;
-  box-shadow:0 0 0 #0000; transition:.4s}
-.dot.up b{background:var(--cyan); box-shadow:0 0 10px var(--cyan)}
-.dot.down b{background:var(--ember); box-shadow:0 0 10px var(--ember)}
+
+/* ---- STICKY HEADER-BAR (kompakt) ---- */
+.bar{position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:16px;
+  padding:10px 24px; background:#0a1014ee; backdrop-filter:blur(10px);
+  border-bottom:1px solid #d4af6a22; margin:0 -24px 8px}
+.bar-avatar{width:42px; height:42px; border-radius:50%; object-fit:cover;
+  border:1px solid #d4af6a55; box-shadow:0 0 14px #1d6e6e55; flex-shrink:0}
+.bar-brand{font-family:'Cinzel',serif; font-weight:900; font-size:20px; color:var(--gold-bright);
+  letter-spacing:.04em; line-height:1; display:flex; flex-direction:column; gap:2px}
+.bar-brand span{font-family:'Cormorant Garamond',serif; font-style:italic; font-weight:500;
+  font-size:12px; color:var(--cyan); letter-spacing:.02em}
+.bar-nav{flex:1; display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end}
+.bar-status{display:flex; gap:8px; flex-shrink:0}
+.dot{display:inline-flex; align-items:center}
+.dot b{width:9px; height:9px; border-radius:50%; background:#555; box-shadow:0 0 0 #0000; transition:.4s}
+.dot.up b{background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
+.dot.down b{background:var(--ember); box-shadow:0 0 8px var(--ember)}
 
 /* ---- TOOL-GRID ---- */
 .grid-title{font-family:'Cinzel',serif; font-size:14px; letter-spacing:.4em;
@@ -224,13 +216,11 @@ header{position:relative; padding:64px 0 40px; display:grid;
 .jd-x{background:none; border:none; color:var(--ash); font-size:18px; cursor:pointer; line-height:1}
 .jd-x:hover{color:var(--ember)}
 
-/* ---- QUICK-LINKS ---- */
-.quicklinks{display:flex; flex-wrap:wrap; gap:10px; margin-top:30px}
-.ql{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan);
-  padding:10px 18px; border-radius:24px; cursor:pointer; font-family:'Space Mono',monospace;
-  font-size:13px; transition:.2s}
-.ql:hover{border-color:var(--gold); color:var(--gold-bright);
-  box-shadow:0 0 18px #1d6e6e44; transform:translateY(-2px)}
+/* ---- QUICK-NAV (in der Bar) ---- */
+.bar-nav .ql{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan);
+  padding:7px 13px; border-radius:20px; cursor:pointer; font-family:'Space Mono',monospace;
+  font-size:12px; transition:.2s; white-space:nowrap}
+.bar-nav .ql:hover{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 14px #1d6e6e44}
 
 /* ---- KOERBE ---- */
 .baskets{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px}
@@ -263,9 +253,10 @@ footer span{color:var(--gold)}
 
 @media(max-width:720px){
   .wrap{padding:0 16px}
-  header{grid-template-columns:1fr; text-align:center; padding:40px 0 28px; gap:28px}
-  .orb{margin:0 auto; width:180px; height:255px}
-  .intro h1{font-size:clamp(34px,11vw,52px)}
+  .bar{padding:8px 16px; gap:10px; margin:0 -16px 8px; flex-wrap:wrap}
+  .bar-brand span{display:none}
+  .bar-nav{order:3; flex-basis:100%; justify-content:flex-start}
+  .toolgroup{margin-top:24px}
   .grp-grid,.baskets{grid-template-columns:1fr 1fr; gap:12px}
   .tool{padding:16px}
   .panel{padding:22px}
