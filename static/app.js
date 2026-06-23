@@ -407,17 +407,46 @@ function wireDropPaste(){
     zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('drag');
       inp.files=e.dataTransfer.files; showFiles(zone, inp.files);});
   });
-  // Paste -> erste Dropzone im Modal
-  $('#panel-body').onpaste=e=>{
-    const zone=$('#panel-body .dz'); if(!zone) return;
-    const inp=zone.querySelector('input[type=file]');
-    const imgs=[...e.clipboardData.items].filter(i=>i.type.startsWith('image/'));
-    if(!imgs.length) return;
-    const dt=new DataTransfer();
-    imgs.forEach(it=>{const f=it.getAsFile(); if(f) dt.items.add(f);});
-    inp.files=dt.files; showFiles(zone, inp.files, '📋 ');
-  };
 }
+
+// ---- GLOBALER Clipboard-Paste (Strg+V geht IMMER, kein Reinklick noetig) ----
+// 1) offene Dropzone -> Bild dort einfuegen.  2) sonst -> img2img direkt oeffnen.
+function clipboardImages(e){
+  const items = e.clipboardData ? [...e.clipboardData.items] : [];
+  const files = items.filter(i=>i.type && i.type.startsWith('image/'))
+                     .map(i=>i.getAsFile()).filter(Boolean);
+  return files;
+}
+function filesToInput(inp, files, zone){
+  const dt=new DataTransfer(); files.forEach(f=>dt.items.add(f)); inp.files=dt.files;
+  if(zone) showFiles(zone, inp.files, '📋 ');
+}
+document.addEventListener('paste', e=>{
+  // in echten Textfeldern normal pasten lassen
+  const t=e.target;
+  if(t && (t.tagName==='TEXTAREA' || (t.tagName==='INPUT' && t.type==='text'))){
+    if(!clipboardImages(e).length) return;  // Text-Paste -> durchlassen
+  }
+  const files = clipboardImages(e);
+  if(!files.length) return;
+  e.preventDefault();
+  // a) Dropzone im offenen Modal?
+  const zone = $('#scrim.open .dz') || $('#panel-body .dz');
+  if(zone && $('#scrim').classList.contains('open')){
+    filesToInput(zone.querySelector('input[type=file]'), files, zone);
+    toast('📋','Eingefügt', files[0].name||'Bild', null, null, false);
+    return;
+  }
+  // b) nichts offen -> img2img direkt mit dem Bild starten
+  const t2i = TOOLS.find(x=>x.id==='flux_img2img');
+  if(t2i){
+    openTool(t2i);
+    const inp=$('#panel-body input[type=file]');
+    const zone2=$('#panel-body .dz');
+    if(inp){ filesToInput(inp, files, zone2); }
+    toast('📋','Bild eingefügt','img2img bereit — Prompt eingeben', null, null, false);
+  }
+});
 function showFiles(zone, files, pre){
   const box=zone.querySelector('.dz-files'); if(!box) return;
   if(!files || !files.length){ box.innerHTML=''; zone.classList.remove('has'); return; }
