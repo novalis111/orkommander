@@ -39,35 +39,40 @@ function cmdOpen(){
   let el=$('#commander');
   if(!el){ el=document.createElement('div'); el.id='commander'; el.className='commander'; document.body.appendChild(el); }
   el.innerHTML=`
-    <div class="cmd-bar">
-      <img class="cmd-orko" id="cmd-orko" alt="Orko">
-      <span class="cmd-title">orkommander</span>
-      <div class="cmd-actions">
-        <button class="cmd-act" id="act-tree" title="Ordnerbaum (T)">🌳 Baum</button>
-        <button class="cmd-act create" id="act-txt2img">🎨 Bild erschaffen</button>
-        <button class="cmd-act" id="act-agy">✨ agy</button>
-        <button class="cmd-act" id="act-basket">🧺 Korb</button>
-        <button class="cmd-act" id="act-queue">⚙ Queue</button>
-      </div>
-      <div class="cmd-runes" id="cmd-runes">
+    <nav class="cmd-quickbar">
+      <img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander">
+      <button class="qb-btn" id="act-tree" title="Ordnerbaum (T)">🌳</button>
+      <div class="qb-sep"></div>
+      <button class="qb-btn" id="act-txt2img" title="Bild erschaffen (FLUX)">🎨</button>
+      <button class="qb-btn" id="act-agy" title="agy — Premium-Bild">✨</button>
+      <button class="qb-btn" id="act-basket" title="Orko-Korb (Paket an Orko)">🧺</button>
+      <button class="qb-btn" id="act-queue" title="Render-Queue">⚙</button>
+      <div class="qb-grow"></div>
+      <div class="qb-runes" id="cmd-runes">
         <span class="rune" id="r-comfy" title="Bild-Engine">◆</span>
         <span class="rune" id="r-agy" title="agy">✦</span>
         <span class="rune" id="r-prox" title="orkoprox">❋</span>
       </div>
-    </div>
-    <div class="cmd-favs" id="cmd-favs"></div>
-    <div class="cmd-panes">
-      <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
-      <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
-    </div>
-    <div class="cmd-fkeys" id="cmd-fkeys">
-      <button class="fkey" data-fk="view"><b>F3</b> Ansehen</button>
-      <button class="fkey" data-fk="edit"><b>F4</b> Editieren</button>
-      <button class="fkey" data-fk="copy"><b>F5</b> Kopieren</button>
-      <button class="fkey" data-fk="move"><b>F6</b> Verschieben</button>
-      <button class="fkey" data-fk="mkdir"><b>F7</b> Ordner</button>
-      <button class="fkey" data-fk="del"><b>F8</b> Löschen</button>
-      <span class="fkey-hint">Tab wechselt Seite · Rechtsklick = Orkos Tools · Strg+C/X/V</span>
+    </nav>
+    <div class="cmd-body">
+      <div class="cmd-bar">
+        <span class="cmd-title">orkommander</span>
+        <span class="cmd-subtitle">Norton × ChatGPT · lokale Werkbank</span>
+      </div>
+      <div class="cmd-favs" id="cmd-favs"></div>
+      <div class="cmd-panes">
+        <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
+        <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
+      </div>
+      <div class="cmd-fkeys" id="cmd-fkeys">
+        <button class="fkey" data-fk="view"><b>F3</b> Ansehen</button>
+        <button class="fkey" data-fk="edit"><b>F4</b> Editieren</button>
+        <button class="fkey" data-fk="copy"><b>F5</b> Kopieren</button>
+        <button class="fkey" data-fk="move"><b>F6</b> Verschieben</button>
+        <button class="fkey" data-fk="mkdir"><b>F7</b> Ordner</button>
+        <button class="fkey" data-fk="del"><b>F8</b> Löschen</button>
+        <span class="fkey-hint">Tab wechselt Seite · Rechtsklick = Orkos Tools · Strg+C/X/V</span>
+      </div>
     </div>`;
   el.classList.add('open');
   // F-Tasten-Leiste unten klickbar (Norton-Stil): wirken auf aktiven Pane/Auswahl
@@ -533,7 +538,8 @@ function lineDiff(a, b){
 
 // ── Baum-Navigation (lazy, ausklappbar) — togglebar, navigiert linken Pane ──
 const TREE = { open:false, expanded:new Set(), root:'orko_data' };
-function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree(); }
+function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree();
+  const b=$('#act-tree'); if(b) b.classList.toggle('on', TREE.open); }
 async function treeChildren(root, path){
   try{ return (await (await fetch(`${ROOT}/api/fs/tree?root=${root}&path=${encodeURIComponent(path)}`)).json()).dirs||[]; }
   catch(e){ return []; }
