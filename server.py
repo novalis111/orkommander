@@ -1853,6 +1853,21 @@ def _register_providers() -> None:
 _register_providers()
 
 
+# Bekannte Provider-Typen (für den Mount-Manager: was IST aktiv, was WÄRE möglich).
+# Generalistisch erweiterbar: neuer Adapter → hier eintragen + in _register_providers().
+PROVIDER_CATALOG = [
+    {"key": "prov_leitivo", "name": "Leitivo", "icon": "🔗",
+     "desc": "CRM-HQ als Dateibaum (Kontakte/Aufgaben/Rechnungen)",
+     "env": ["LV_BASE_URL", "LV_API_KEY"]},
+]
+
+
+@app.get(f"{ROOT}/api/providers")
+async def api_providers() -> JSONResponse:
+    out = [{**p, "active": p["key"] in PROVIDERS} for p in PROVIDER_CATALOG]
+    return JSONResponse({"providers": out})
+
+
 @app.get(f"{ROOT}/api/fs/list")
 async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
     # Virtual Provider? → an Adapter dispatchen statt Dateisystem

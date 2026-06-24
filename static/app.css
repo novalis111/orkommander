@@ -1246,3 +1246,7 @@ footer span{color:var(--gold)}
 .mnt-btn.umount{background:#1a0f0c; border-color:#7a2a1a; color:var(--ember)}
 .mnt-btn.umount:hover{border-color:var(--ember); box-shadow:0 0 12px #7a2a1a88}
 .mnt-smb #smb-go{align-self:flex-end}
+
+/* Provider-Sektion im Mount-Manager */
+.mnt-off{flex-shrink:0; color:var(--ash); font-style:italic; font-size:11px}
+.mnt-off code, .mnt-empty code{color:var(--cyan); font-style:normal}

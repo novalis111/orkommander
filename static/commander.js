@@ -1518,7 +1518,19 @@ async function cmdMountManager(){
       <span class="mnt-ic">🔌</span><span class="mnt-nm">${esc(u.label)}<small> · ${esc(u.size||'')}</small></span>
       ${u.mounted?'<small class="mnt-on">aktiv</small>':`<button class="mnt-btn" data-mount-usb="${esc(u.dev)}">einbinden</button>`}</div>`).join('')
       || '<div class="mnt-empty">Kein Wechseldatenträger erkannt.</div>';
-    body.innerHTML=`<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
+    // SaaS-Provider (generalistisch: Leitivo + später weitere) — eigene Kategorie
+    let provHtml='';
+    try{
+      const pd=await (await fetch(`${ROOT}/api/providers`)).json();
+      provHtml=(pd.providers||[]).map(p=>`<div class="mnt-row">
+        <span class="mnt-ic">${p.icon||'🔗'}</span>
+        <span class="mnt-nm">${esc(p.name)}<small> · ${esc(p.desc)}</small></span>
+        ${p.active?`<button class="mnt-btn" data-prov-open="${esc(p.key)}">öffnen</button>`
+                  :`<small class="mnt-off">inaktiv · .env: ${esc((p.env||[]).join(', '))}</small>`}</div>`).join('');
+    }catch(e){ /* Provider-Endpoint optional */ }
+    const provSec=provHtml?`<div class="mnt-sec"><div class="mnt-h">🔗 SaaS / Provider</div>${provHtml}
+      <div class="mnt-empty">API-Adapter (kein Mount) — zeigt externe Dienste als Dateibaum. Aktiv via Key in <code>.env</code>.</div></div>`:'';
+    body.innerHTML=`${provSec}<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
       <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
       <div class="mnt-sec"><div class="mnt-h">🖧 Netzwerk-Freigabe (SMB)</div>
         <div class="mnt-smb">
@@ -1541,6 +1553,10 @@ async function cmdMountManager(){
     $('#smb-user')&&($('#smb-user').onkeydown=e=>e.stopPropagation());
     body.querySelectorAll('[data-mount-rc]').forEach(b=>b.onclick=()=>doMount('rclone', b.dataset.mountRc, b));
     body.querySelectorAll('[data-mount-usb]').forEach(b=>b.onclick=()=>doMount('usb', b.dataset.mountUsb, b));
+    body.querySelectorAll('[data-prov-open]').forEach(b=>b.onclick=()=>{   // SaaS-Provider in aktivem Pane öffnen
+      if(!CMD.roots.some(r=>r[0]===b.dataset.provOpen)) CMD.roots.push([b.dataset.provOpen, b.closest('.mnt-row').querySelector('.mnt-nm').textContent.trim()]);
+      sideGo(b.dataset.provOpen, ''); el.remove();
+    });
     body.querySelectorAll('[data-umount]').forEach(b=>b.onclick=async()=>{
       await fetch(`${ROOT}/api/mounts/unmount`,{method:'POST',body:new URLSearchParams({root_key:b.dataset.umount})});
       toast('⏏','Ausgehängt','',null,null,false); refresh(); cmdLoad(0); cmdLoad(1); });
