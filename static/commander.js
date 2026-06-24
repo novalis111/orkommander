@@ -619,17 +619,23 @@ function cmdMenu(ev, i, e){
     items.push(['📂 Öffnen', ()=>cmdGo(i, e.rel)]);
     items.push(['—', null]);
   } else if(e.kind==='image'){
+    // 3 häufigste direkt, Rest in zwei thematischen Submenüs (Audit-Konsolidierung 17→3+2)
+    items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel, cmdImageList(i))]);
     items.push(['🪄 Bearbeiten (Anweisung)', ()=>cmdToTool('kontext', i, e)]);
     items.push(['🔍 Hochskalieren', ()=>cmdToTool('upscale', i, e)]);
-    items.push(['🩹 Inpaint (Maske)', ()=>cmdToTool('inpaint', i, e)]);
-    items.push(['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)]);
-    items.push(['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)]);
-    items.push(['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)]);
-    items.push(['🎛️ Komposition steuern (ControlNet)', ()=>cmdToTool('controlnet', i, e)]);
-    items.push(['🖼️ Bild erweitern (Outpaint)', ()=>cmdToTool('outpaint', i, e)]);
-    items.push(['💎 Foto restaurieren (Upscale+)', ()=>cmdToTool('supir', i, e)]);
-    items.push(['🔤 Text auslesen (OCR)', ()=>cmdToTool('ocr', i, e)]);
-    items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel, cmdImageList(i))]);
+    items.push(['—', null]);
+    items.push(['🎨 KI-Bild ▸', [
+      ['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)],
+      ['🩹 Inpaint (Maske)', ()=>cmdToTool('inpaint', i, e)],
+      ['🖼️ Erweitern (Outpaint)', ()=>cmdToTool('outpaint', i, e)],
+      ['🎛️ Komposition (ControlNet)', ()=>cmdToTool('controlnet', i, e)],
+      ['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)],
+      ['💎 Foto restaurieren (SUPIR)', ()=>cmdToTool('supir', i, e)],
+    ]]);
+    items.push(['🔧 Umwandeln ▸', [
+      ['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)],
+      ['🔤 Text auslesen (OCR)', ()=>cmdToTool('ocr', i, e)],
+    ]]);
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
     items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);
@@ -663,10 +669,26 @@ function cmdMenu(ev, i, e){
 function showMenu(x,y,items){
   let m=$('#cmd-menu'); if(m) m.remove();
   m=document.createElement('div'); m.id='cmd-menu'; m.className='cmd-menu';
-  m.innerHTML=items.map((it,i)=> it[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-i="${i}">${it[0]}</div>`).join('');
+  // Item-Formate: ['—',null]=Separator · [label, fn]=Aktion · [label+' ▸', [subitems]]=Submenu (Array als 2. Element)
+  const isSub = it => Array.isArray(it[1]);
+  m.innerHTML=items.map((it,i)=> it[0]==='—'?'<div class="cmd-sep"></div>'
+    :`<div class="cmd-mi${isSub(it)?' has-sub':''}" data-i="${i}">${it[0]}${isSub(it)?'<span class="cmd-mi-arr">▸</span>':''}</div>`).join('');
   document.body.appendChild(m);
   m.style.left=Math.min(x, innerWidth-240)+'px'; m.style.top=Math.min(y, innerHeight-items.length*30)+'px';
-  m.querySelectorAll('.cmd-mi').forEach(mi=>mi.onclick=()=>{ const fn=items[+mi.dataset.i][1]; m.remove(); if(fn)fn(); });
+  m.querySelectorAll('.cmd-mi').forEach(mi=>{
+    const it=items[+mi.dataset.i];
+    if(isSub(it)){
+      mi.onmouseenter=()=>{ m.querySelectorAll('.cmd-submenu').forEach(s=>s.remove());
+        const sub=document.createElement('div'); sub.className='cmd-menu cmd-submenu';
+        sub.innerHTML=it[1].map((s,si)=> s[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-si="${si}">${s[0]}</div>`).join('');
+        mi.appendChild(sub);
+        const r=mi.getBoundingClientRect(); if(r.right+220>innerWidth) sub.classList.add('flip-left');
+        sub.querySelectorAll('.cmd-mi').forEach(si2=>si2.onclick=(ev)=>{ ev.stopPropagation(); const fn=it[1][+si2.dataset.si][1]; m.remove(); if(fn)fn(); }); };
+      mi.onclick=(ev)=>ev.stopPropagation();   // Klick auf Submenu-Träger selbst tut nichts
+    } else {
+      mi.onclick=()=>{ const fn=it[1]; m.remove(); if(fn)fn(); };
+    }
+  });
   setTimeout(()=>document.addEventListener('click', ()=>{ const x=$('#cmd-menu'); if(x)x.remove(); }, {once:true}), 0);
 }
 

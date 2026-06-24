@@ -1090,3 +1090,9 @@ footer span{color:var(--gold)}
 .CodeMirror-scroll::-webkit-scrollbar-thumb:hover, .cv-prev-pane::-webkit-scrollbar-thumb:hover, .cv-md::-webkit-scrollbar-thumb:hover,
 .editor-preview::-webkit-scrollbar-thumb:hover, .editor-preview-side::-webkit-scrollbar-thumb:hover, #cv-edit::-webkit-scrollbar-thumb:hover{
   background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
+
+/* ── Kontextmenü-Submenus (W3/W4) ── */
+.cmd-mi.has-sub{position:relative}
+.cmd-mi-arr{position:absolute; right:10px; color:var(--cyan); font-size:11px}
+.cmd-submenu{position:absolute; left:100%; top:-4px; min-width:200px; z-index:60}
+.cmd-submenu.flip-left{left:auto; right:100%}
