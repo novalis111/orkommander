@@ -1900,6 +1900,28 @@ async def fs_upload_one(root: str = Form(...), path: str = Form(""),
                          "rel": str(dst.relative_to(_safe(root, "")))})
 
 
+@app.post(f"{ROOT}/api/fs/save-image")
+async def fs_save_image(root: str = Form(...), path: str = Form(""),
+                        name: str = Form(...), image: UploadFile = File(...),
+                        overwrite: int = Form(0)) -> JSONResponse:
+    """Bild-Editor-Ergebnis (Crop/Rotate als Blob) speichern. Default: neue Datei
+    (_edit-Suffix bei Kollision), kein destruktives Überschreiben ohne overwrite."""
+    import shutil as _sh
+    folder = _safe(root, path)
+    folder.mkdir(parents=True, exist_ok=True)
+    safe = Path(name).name or "bild.png"
+    if safe.suffix.lower() not in _THUMB_EXT:
+        safe = safe + ".png"
+    dst = folder / safe
+    if dst.exists() and not overwrite:
+        stem = dst.stem; suf = dst.suffix
+        dst = _uniq_target(folder, f"{stem}_edit{suf}")
+    with dst.open("wb") as out:
+        await asyncio.get_event_loop().run_in_executor(None, _sh.copyfileobj, image.file, out)
+    return JSONResponse({"ok": True, "name": dst.name,
+                         "rel": str(dst.relative_to(_safe(root, "")))})
+
+
 @app.post(f"{ROOT}/api/fs/upload-note")
 async def fs_upload_note(root: str = Form(...), path: str = Form(""),
                          note: str = Form(...)) -> JSONResponse:

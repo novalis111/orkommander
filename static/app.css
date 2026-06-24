@@ -1011,3 +1011,12 @@ footer span{color:var(--gold)}
 .lb-stage[data-fx="slide"] .lb-layer.lb-enter{opacity:0; transform:translateX(8%)}
 .lb-stage[data-fx="none"] .lb-layer{transition:none}
 .lb-stage[data-fx="none"] .lb-layer.lb-enter{opacity:1; transform:none; filter:none}
+
+/* ── Bild-Editor: Crop-Overlay (Matrix) ── */
+.lb-crop{position:absolute; inset:0; z-index:8}
+.lb-crop-box{position:absolute; border:1.5px solid var(--cyan); box-shadow:0 0 0 9999px rgba(2,8,9,.62), 0 0 14px #1d6e6e88;
+  cursor:move; background:repeating-linear-gradient(0deg,#5fe3d808 0 1px,transparent 1px 28px)}
+.lb-ch{position:absolute; right:-7px; bottom:-7px; width:14px; height:14px; background:var(--cyan);
+  border-radius:2px; box-shadow:0 0 8px var(--cyan); cursor:nwse-resize}
+.lb-crop-bar{position:absolute; left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:var(--space-2);
+  background:#06100fdd; border:1px solid var(--bd-active); border-radius:var(--radius-md); padding:8px}

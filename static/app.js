@@ -545,7 +545,9 @@ function showLightbox(url, name){
       <button class="lb-btn" onclick="lbReset()" title="Zurücksetzen">⟲</button>
       <button class="lb-btn" onclick="lbFullscreen()" title="Vollbild (F)">⛶</button>
       <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download title="Herunterladen">⬇</a>
-      ${canEdit?`<button class="lb-btn" onclick="lbIterate()" title="Mit KI verändern">🪄</button>
+      ${canEdit?`<button class="lb-btn" onclick="lbCropStart()" title="Zuschneiden">✂</button>
+      <button class="lb-btn" onclick="lbSaveRotated()" title="Gedreht speichern" id="lb-saverot" style="display:none">💾 drehen</button>
+      <button class="lb-btn" onclick="lbIterate()" title="Mit KI verändern">🪄</button>
       <button class="lb-btn" onclick="lbUpscale()" title="Hochskalieren">🔍</button>
       <button class="lb-btn danger" onclick="lbDelete()" title="Löschen">🗑</button>`:''}
       <button class="lb-btn" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
@@ -564,7 +566,75 @@ function showLightbox(url, name){
 }
 function lbApply(){ const i=$('#lb-img'); if(i) i.style.transform=`translate(${lb.x}px,${lb.y}px) scale(${lb.scale}) rotate(${lb.rot}deg)`; }
 function lbZoom(f){ lb.scale=Math.max(0.2,Math.min(8,lb.scale*f)); lbApply(); }
-function lbRotate(){ lb.rot=(lb.rot+90)%360; lbApply(); }
+function lbRotate(){ lb.rot=(lb.rot+90)%360; lbApply();
+  const b=$('#lb-saverot'); if(b && lb.rel) b.style.display=lb.rot?'inline-flex':'none'; }
+// Gedrehtes Bild als neue Datei speichern (Canvas brennt Rotation ein)
+async function lbSaveRotated(){
+  if(!lb.rel || !lb.rot) return;
+  const src=$('#lb-img'); if(!src) return;
+  const full=new Image();
+  full.onload=async()=>{
+    const rad=lb.rot*Math.PI/180, swap=(lb.rot%180!==0);
+    const cv=document.createElement('canvas');
+    cv.width=swap?full.naturalHeight:full.naturalWidth; cv.height=swap?full.naturalWidth:full.naturalHeight;
+    const ctx=cv.getContext('2d'); ctx.translate(cv.width/2,cv.height/2); ctx.rotate(rad);
+    ctx.drawImage(full,-full.naturalWidth/2,-full.naturalHeight/2);
+    cv.toBlob(b=>lbSaveBlob(b,'gedreht'),'image/png');
+  };
+  full.src=lb.url;
+}
+// Crop: Auswahl-Rechteck über dem Bild, Apply schneidet zu + speichert
+function lbCropStart(){
+  if(!lb.rel) return;
+  lbStop();
+  const stage=$('#lb-stage'); const img=$('#lb-img'); if(!stage||!img) return;
+  if($('#lb-crop')) return;
+  const r=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  const ov=document.createElement('div'); ov.id='lb-crop'; ov.className='lb-crop';
+  // Startauswahl: mittlere 60%
+  const w=r.width*0.6, h=r.height*0.6, x=(r.left-sr.left)+(r.width-w)/2, y=(r.top-sr.top)+(r.height-h)/2;
+  ov.innerHTML=`<div class="lb-crop-box" id="lb-cbox" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">
+    <span class="lb-ch" data-h="se"></span></div>
+    <div class="lb-crop-bar"><button class="lb-btn" id="lb-cdo">✂ Zuschneiden + speichern</button><button class="lb-btn" id="lb-cx">Abbrechen</button></div>`;
+  stage.appendChild(ov);
+  const box=$('#lb-cbox'); let drag=null;
+  box.addEventListener('pointerdown',e=>{ if(e.target.classList.contains('lb-ch')) return;
+    drag={mode:'move', sx:e.clientX, sy:e.clientY, l:box.offsetLeft, t:box.offsetTop}; box.setPointerCapture(e.pointerId); });
+  const handle=box.querySelector('.lb-ch');
+  handle.addEventListener('pointerdown',e=>{ e.stopPropagation(); drag={mode:'size', sx:e.clientX, sy:e.clientY, w:box.offsetWidth, h:box.offsetHeight}; handle.setPointerCapture(e.pointerId); });
+  const move=e=>{ if(!drag) return;
+    if(drag.mode==='move'){ box.style.left=Math.max(0,drag.l+(e.clientX-drag.sx))+'px'; box.style.top=Math.max(0,drag.t+(e.clientY-drag.sy))+'px'; }
+    else { box.style.width=Math.max(30,drag.w+(e.clientX-drag.sx))+'px'; box.style.height=Math.max(30,drag.h+(e.clientY-drag.sy))+'px'; } };
+  ov.addEventListener('pointermove',move);
+  ov.addEventListener('pointerup',()=>drag=null);
+  $('#lb-cx').onclick=()=>ov.remove();
+  $('#lb-cdo').onclick=()=>lbCropApply(box, img);
+}
+function lbCropApply(box, img){
+  const full=new Image();
+  full.onload=()=>{
+    const ir=img.getBoundingClientRect(), br=box.getBoundingClientRect();
+    const scale=full.naturalWidth/ir.width;             // Display-px → natural-px
+    const sx=Math.max(0,(br.left-ir.left)*scale), sy=Math.max(0,(br.top-ir.top)*scale);
+    const sw=Math.min(full.naturalWidth-sx, br.width*scale), sh=Math.min(full.naturalHeight-sy, br.height*scale);
+    const cv=document.createElement('canvas'); cv.width=Math.round(sw); cv.height=Math.round(sh);
+    cv.getContext('2d').drawImage(full, sx,sy,sw,sh, 0,0,sw,sh);
+    cv.toBlob(b=>lbSaveBlob(b,'crop'),'image/png');
+    $('#lb-crop')?.remove();
+  };
+  full.src=lb.url;
+}
+async function lbSaveBlob(blob, suffix){
+  if(!blob) return;
+  const folder=lb.rel.split('/').slice(0,-1).join('/');
+  const base=lb.rel.split('/').pop().replace(/\.[^.]+$/,'');
+  const fd=new FormData(); fd.append('root',lb.root); fd.append('path',folder);
+  fd.append('name', `${base}_${suffix}.png`); fd.append('image', blob, `${base}_${suffix}.png`);
+  try{ const r=await (await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd})).json();
+    toast('💾','Gespeichert', r.name||'', null,null,false);
+    if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(0); cmdLoad(1); }
+  }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
+}
 function lbReset(){ lb.scale=1; lb.rot=0; lb.x=0; lb.y=0; lbApply(); }
 function wireLightbox(){
   const stage=$('#lb-stage');
