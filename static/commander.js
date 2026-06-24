@@ -1025,6 +1025,7 @@ function cmdKeys(ev){
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
+  if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
   if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
   if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
@@ -1131,6 +1132,22 @@ function cmdHelpOverlay(){
   document.body.appendChild(el);
 }
 
+// Pane-Vergleich (Strg+Shift+C): markiert in BEIDEN Panes, was fehlt/neuer/unterschiedlich ist (TC-Stil)
+function cmdCompare(){
+  const A=tab(0), B=tab(1);
+  const mapB=new Map(B.entries.filter(e=>!e.up&&!e.dir).map(e=>[e.name, e]));
+  const mapA=new Map(A.entries.filter(e=>!e.up&&!e.dir).map(e=>[e.name, e]));
+  let diff=0;
+  A.sel=new Set(); B.sel=new Set();
+  // Links markieren: fehlt rechts ODER neuer/größer als rechts
+  A.entries.forEach((e,ix)=>{ if(e.up||e.dir) return; const b=mapB.get(e.name);
+    if(!b || (e.mtime||0)>(b.mtime||0) || (e.size||0)!==(b.size||0)){ A.sel.add(ix); diff++; } });
+  // Rechts markieren: fehlt links ODER neuer/größer als links
+  B.entries.forEach((e,ix)=>{ if(e.up||e.dir) return; const a=mapA.get(e.name);
+    if(!a || (e.mtime||0)>(a.mtime||0) || (e.size||0)!==(a.size||0)){ B.sel.add(ix); } });
+  cmdRender(0); cmdRender(1);
+  toast('⇄','Panes verglichen', `${diff} Unterschied(e) markiert · F5/F6 gleicht ab`, null,null,false);
+}
 // Rekursive Inhalts-Suche (Strg+Shift+F) — Dateiname + optional Inhalt, Treffer springt in den Ordner
 function cmdSearch(i){
   if($('#cmd-search')){ $('#cmd-search').remove(); return; }
@@ -1184,6 +1201,8 @@ function cmdPalette(){
     {label:'Lesezeichen setzen', hint:'Strg+D', run:()=>cmdBookmarkAdd(i)},
     {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
     {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
+    {label:'Suchen (rekursiv, Inhalt)…', hint:'Strg+Shift+F', run:()=>cmdSearch(i)},
+    {label:'Panes vergleichen', hint:'Strg+Shift+C', run:()=>cmdCompare()},
     {label:'Rückgängig (letzte Aktion)', hint:'Strg+Z', run:()=>cmdUndo()},
     {label:'Werkzeug-Galerie', hint:'G', run:()=>toolGallery()},
     {label:'Agent hier starten', hint:'', run:()=>agentSpawn(t.root,t.path)},
