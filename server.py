@@ -1801,13 +1801,8 @@ class LeitivoProvider:
         obj = await loop.run_in_executor(None, lambda: self._req("GET", f"{api_path}/{eid}"))
         if fname == "notizen.md":
             return str(obj.get("notes", "")).encode(), "text/markdown"
-        # _details.md: alle Felder hübsch als Markdown
-        lines = [f"# {obj.get('name') or obj.get('title') or eid}", ""]
-        for k, v in obj.items():
-            if v is None or k in ("avatar_url",):
-                continue
-            lines.append(f"- **{k}:** {v}")
-        return ("\n".join(lines) + "\n").encode(), "text/markdown"
+        # _details.md: strukturiert + deutsche Labels + leere/technische Felder weg (Info-Architektur)
+        return _render_entity_md(obj, eid).encode(), "text/markdown"
 
     async def mkdir(self, path: str, name: str) -> dict:
         """Neuer Ordner in einer Sektion = neue Entität (write-Scope nötig)."""
@@ -1836,6 +1831,71 @@ class LeitivoProvider:
         await _a.get_event_loop().run_in_executor(
             None, lambda: self._req("DELETE", f"{api_path}/{eid}"))
         return {"ok": True}
+
+
+# Deutsche Labels + Gruppierung für Entitäts-Felder (Info-Architektur, generalistisch).
+_FIELD_LABELS = {
+    "company": "Firma", "email": "E-Mail", "phone": "Telefon",
+    "preferred_channel": "Bevorzugter Kanal", "lifecycle_stage": "Phase",
+    "address_line1": "Straße", "address_line2": "Zusatz", "postal_code": "PLZ",
+    "city": "Ort", "country": "Land", "territory": "Region",
+    "website_url": "Website", "linkedin_url": "LinkedIn", "twitter_url": "Twitter/X",
+    "tags": "Tags", "notes": "Notiz", "type": "Typ", "source": "Quelle",
+    "title": "Titel", "description": "Beschreibung", "status": "Status",
+    "priority": "Priorität", "due_date": "Fällig", "category": "Kategorie",
+    "created_at": "Erstellt", "updated_at": "Geändert",
+}
+# Felder, die im Detail NICHT angezeigt werden (technisches Rauschen)
+_FIELD_HIDE = {"id", "avatar_url", "version", "completeness_score", "owner_user_id",
+               "parent_contact_id", "org_unit_id", "custom_fields", "snoozed_until",
+               "waiting_for", "waiting_since", "project_id", "context", "energy",
+               "name", "title",   # stehen schon im H1-Titel
+               "notes"}   # notes hat eigene Datei
+_FIELD_GROUPS = [
+    ("Kontakt", ["company", "email", "phone", "preferred_channel"]),
+    ("Adresse", ["address_line1", "address_line2", "postal_code", "city", "country", "territory"]),
+    ("Web", ["website_url", "linkedin_url", "twitter_url"]),
+    ("Status", ["type", "status", "priority", "lifecycle_stage", "category", "due_date", "tags", "source"]),
+    ("Zeit", ["created_at", "updated_at"]),
+]
+
+
+def _fmt_val(k, v) -> str:
+    if isinstance(v, list):
+        return " · ".join(str(x) for x in v) if v else ""
+    if k in ("created_at", "updated_at", "due_date") and v:
+        return str(v)[:16].replace("T", " ")
+    return str(v)
+
+
+def _render_entity_md(obj: dict, eid: str) -> str:
+    title = obj.get("name") or obj.get("title") or eid
+    out = [f"# {title}", ""]
+    used = set()
+    for group, keys in _FIELD_GROUPS:
+        rows = []
+        for k in keys:
+            v = obj.get(k)
+            used.add(k)
+            if v in (None, "", [], {}):
+                continue
+            rows.append(f"- **{_FIELD_LABELS.get(k, k)}:** {_fmt_val(k, v)}")
+        if rows:
+            out.append(f"## {group}")
+            out.extend(rows)
+            out.append("")
+    # Beschreibung (Aufgaben) prominent unten, falls vorhanden
+    if obj.get("description"):
+        out += ["## Beschreibung", str(obj["description"]), ""]
+        used.add("description")
+    # Restliche, nicht zugeordnete + nicht versteckte Felder (Vollständigkeit ohne Rauschen)
+    rest = [f"- **{_FIELD_LABELS.get(k, k)}:** {_fmt_val(k, v)}"
+            for k, v in obj.items()
+            if k not in used and k not in _FIELD_HIDE and v not in (None, "", [], {})]
+    if rest:
+        out.append("## Weiteres")
+        out.extend(rest)
+    return "\n".join(out) + "\n"
 
 
 def _iso_ts(s) -> int:
