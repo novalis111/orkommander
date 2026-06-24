@@ -53,6 +53,7 @@ const ICO={
   link: _svg('<path d="M10 13a4 4 0 0 0 5.5.5l3-3a4 4 0 0 0-5.5-5.5l-1.5 1.5"/><path d="M14 11a4 4 0 0 0-5.5-.5l-3 3a4 4 0 0 0 5.5 5.5l1.5-1.5"/>'),
   reload: _svg('<path d="M20 11a8 8 0 1 0-.5 4"/><path d="M20 5v6h-6"/>'),
   upload: _svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'),
+  robot: _svg('<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><path d="M2 12v3M22 12v3"/>'),
   // Ansicht-Umschalter
   vDetails: _svg('<path d="M9 5h12M9 12h12M9 19h12M4 5h.01M4 12h.01M4 19h.01"/>'),
   vList: _svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
@@ -104,6 +105,7 @@ function cmdOpen(){
         <div class="qb-glabel">System</div>
         <button class="qb-btn" id="act-upload" data-help="Dateien hochladen (Bulk, große Dateien, Notiz/_orko.md) in den aktiven Ordner."><span class="qb-i">${ICO.upload}</span><span class="qb-l">Upload</span></button>
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">${ICO.queue}</span><span class="qb-l">Queue</span></button>
+        <button class="qb-btn" id="act-agent" data-help="Agent (claude/codex…) für den aktiven Ordner starten — fertiger Terminal-Befehl zum Kopieren."><span class="qb-i">${ICO.robot}</span><span class="qb-l">Agent</span></button>
         <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
       </div>
       <div class="qb-grow"></div>
@@ -164,6 +166,7 @@ function cmdOpen(){
     localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim'); setTgl(); };
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
+  $('#act-agent').onclick=()=>{ const t=tab(CMD.active); agentSpawn(t.root, t.path); };
   $('#act-settings').onclick=()=>openSettings();
   // Orb = Toggle (Klick, oben verdrahtet); Rechtsklick/Status-Label → Modul-Detail-Toast
   const showMods=()=>{
@@ -1178,6 +1181,44 @@ function uploadFail(it, msg){
   else { it.state='error'; it.err=msg; }
 }
 function uploadCancelAll(){ UP.items.forEach(i=>{ if(i.xhr) i.xhr.abort(); }); UP.items=[]; UP.running=0; }
+
+// „Agent hier starten" (Stufe 1): Briefing → Copy-Befehl. Tool führt NICHTS aus.
+async function agentSpawn(root, path){
+  if($('#agent-spawn')) $('#agent-spawn').remove();
+  let reg; try{ reg=await (await fetch(`${ROOT}/api/agents`)).json(); }catch(e){ toast('⚠️','Agenten nicht ladbar',''+e,null,null,true); return; }
+  const here = path ? path.split('/').pop() : (CMD.roots.find(r=>r[0]===root)?.[1]||root);
+  const el=document.createElement('div'); el.id='agent-spawn'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box">
+    <div class="oa-h"><span class="oa-orb"></span><span>Agent hier starten</span><small>${esc(root)}:/${esc(path||'')}</small></div>
+    <div class="oa-ctx">🤖 Agent-Mission für Ordner <b>${esc(here)}</b> — Orko baut dir den fertigen Terminal-Befehl. <b>Ausgeführt wird nichts</b>, du kopierst + startest selbst.</div>
+    <div class="as-row">
+      <label>Agent</label>
+      <select class="lb-sel" id="as-agent">${reg.agents.map(a=>`<option value="${esc(a.id)}" data-yolo="${a.has_yolo?1:0}">${esc(a.label)}</option>`).join('')}</select>
+      <label class="as-yolo"><input type="checkbox" id="as-yolo" ${reg.yolo_default?'checked':''}> YOLO <span class="as-warn" title="Agent arbeitet autonom ohne Rückfragen/Sicherheitsnetz — nur in vertrauten Ordnern">⚠</span></label>
+    </div>
+    <textarea class="oa-in" id="as-brief" rows="4" placeholder="Auftrag an den Agenten… (z.B. 'Sortiere die Bilder nach Motiv', 'Fasse die Notizen zu einem Bericht zusammen'). Ordner-Kontext (_orko.md) wird automatisch vorangestellt."></textarea>
+    <div class="oa-out" id="as-out"></div>
+    <div class="oa-bar"><button class="oa-x" id="as-x">Schließen</button><button class="oa-send" id="as-make">▸ Befehl erzeugen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  $('#as-x').onclick=()=>el.remove();
+  const yoloBox=$('#as-yolo'), agentSel=$('#as-agent');
+  const syncYolo=()=>{ const has=agentSel.selectedOptions[0]?.dataset.yolo==='1'; yoloBox.disabled=!has; if(!has) yoloBox.checked=false; };
+  agentSel.onchange=syncYolo; syncYolo();
+  $('#as-make').onclick=async()=>{
+    const out=$('#as-out'); out.innerHTML='<div class="casting"><div class="ring"></div>baue Befehl…</div>';
+    const fd=new FormData(); fd.append('root',root); fd.append('path',path||''); fd.append('agent_id',agentSel.value);
+    fd.append('briefing',$('#as-brief').value); fd.append('yolo', yoloBox.checked?'1':'0');
+    try{ const r=await (await fetch(`${ROOT}/api/agent/spawn-cmd`,{method:'POST',body:fd})).json();
+      out.innerHTML=`<div class="as-cmd-wrap"><div class="as-cmd-lbl">Im Terminal ausführen:</div>
+        <pre class="as-cmd" id="as-cmd">${esc(r.cmd)}</pre>
+        <button class="oa-send" id="as-copy">📋 Befehl kopieren</button>
+        <div class="oa-hint">Briefing gespeichert: <code>${esc(r.briefing_path.split('/').slice(-2).join('/'))}</code></div></div>`;
+      $('#as-copy').onclick=()=>{ navigator.clipboard.writeText(r.cmd).then(()=>toast('📋','Kopiert','In die Zwischenablage',null,null,false)); };
+    }catch(e){ out.innerHTML=`<div class="errbox">Fehler: ${esc(''+e)}</div>`; }
+  };
+}
 
 function cmdInit(){
   TREE.open = localStorage.getItem('orkoTree')==='1';

@@ -1020,3 +1020,14 @@ footer span{color:var(--gold)}
   border-radius:2px; box-shadow:0 0 8px var(--cyan); cursor:nwse-resize}
 .lb-crop-bar{position:absolute; left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:var(--space-2);
   background:#06100fdd; border:1px solid var(--bd-active); border-radius:var(--radius-md); padding:8px}
+
+/* ── Agent-Spawn-Modal (Briefing → Copy-Befehl) ── */
+.as-row{display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap}
+.as-row label{font-size:12px; color:var(--ash)}
+.as-yolo{display:inline-flex; align-items:center; gap:5px; cursor:pointer}
+.as-warn{color:var(--ember); cursor:help}
+.as-cmd-wrap{display:flex; flex-direction:column; gap:var(--space-2)}
+.as-cmd-lbl{font-size:11px; color:var(--ash); text-transform:uppercase; letter-spacing:.06em}
+.as-cmd{background:#06100f; border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--parch);
+  font-family:'JetBrains Mono',monospace; font-size:12px; padding:var(--space-2) var(--space-3); white-space:pre-wrap;
+  word-break:break-all; box-shadow:0 0 12px #1d6e6e33; max-height:30vh; overflow:auto}

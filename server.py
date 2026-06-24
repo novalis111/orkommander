@@ -1826,6 +1826,87 @@ async def agent_edit(root: str = Form(...), path: str = Form(...),
                          "context_layers": len(ctx["layers"]), "tier_used": tier})
 
 
+# ── „Agent hier starten" Stufe 1: Briefing → Copy-Befehl (SICHER, kein RCE) ──
+# Agenten-Registry: Default + via .env (AGENT_SPAWN_CONFIG = JSON-Pfad) überschreibbar.
+_AGENT_PLACEHOLDERS = {"{cwd}", "{briefing_file}", "{briefing_text}", "{file}"}
+_DEFAULT_AGENTS = [
+    {"id": "claude", "label": "Claude Code",
+     "cmd_template": 'cd {cwd} && claude --append-system-prompt "$(cat {briefing_file})"',
+     "cmd_template_yolo": 'cd {cwd} && claude --dangerously-skip-permissions --append-system-prompt "$(cat {briefing_file})"',
+     "briefing_mode": "file"},
+    {"id": "codex", "label": "Codex CLI",
+     "cmd_template": 'cd {cwd} && codex "$(cat {briefing_file})"',
+     "cmd_template_yolo": 'cd {cwd} && codex --full-auto --dangerously-bypass-approvals-and-sandbox "$(cat {briefing_file})"',
+     "briefing_mode": "file"},
+    {"id": "cursor", "label": "Cursor Agent",
+     "cmd_template": "cd {cwd} && cursor-agent --instructions {briefing_file}",
+     "briefing_mode": "file"},
+]
+
+
+def _agent_registry() -> list[dict]:
+    """Validierte Agenten-Liste. .env AGENT_SPAWN_CONFIG (JSON-Datei) überschreibt Default.
+    Schema: id/label/cmd_template Pflicht; nur erlaubte Platzhalter; KEINE Secrets im Template."""
+    import re as _re
+    cfg = os.environ.get("AGENT_SPAWN_CONFIG", "").strip()
+    raw = _DEFAULT_AGENTS
+    if cfg and Path(cfg).expanduser().is_file():
+        try:
+            data = json.loads(Path(cfg).expanduser().read_text())
+            raw = data.get("agents", raw) if isinstance(data, dict) else raw
+        except Exception:  # noqa: BLE001
+            raw = _DEFAULT_AGENTS
+    out = []
+    for a in raw:
+        if not isinstance(a, dict) or not a.get("id") or not a.get("cmd_template"):
+            continue
+        # Platzhalter-Allowlist: nur {cwd}/{briefing_file}/{briefing_text}/{file}
+        bad = set(_re.findall(r"\{[a-z_]+\}", a["cmd_template"] + a.get("cmd_template_yolo", "")))
+        if bad - _AGENT_PLACEHOLDERS:
+            continue
+        out.append({"id": a["id"], "label": a.get("label", a["id"]),
+                    "cmd_template": a["cmd_template"], "cmd_template_yolo": a.get("cmd_template_yolo"),
+                    "has_yolo": bool(a.get("cmd_template_yolo"))})
+    return out
+
+
+def _yolo_default() -> bool:
+    return os.environ.get("AGENT_SPAWN_YOLO_DEFAULT", "").lower() in ("1", "true", "yes")
+
+
+@app.get(f"{ROOT}/api/agents")
+async def agents_list() -> JSONResponse:
+    ag = _agent_registry()
+    # Templates NICHT roh an die UI (nur Meta) — Rendern passiert serverseitig
+    return JSONResponse({"agents": [{"id": a["id"], "label": a["label"], "has_yolo": a["has_yolo"]} for a in ag],
+                         "yolo_default": _yolo_default()})
+
+
+@app.post(f"{ROOT}/api/agent/spawn-cmd")
+async def agent_spawn_cmd(root: str = Form(...), path: str = Form(""), agent_id: str = Form(...),
+                          briefing: str = Form(""), yolo: int = Form(0)) -> JSONResponse:
+    """Schreibt Briefing (+ Ordner-Kontext) nach {cwd}/.orko/briefing_<ts>.md und rendert den
+    Shell-Befehl zum Kopieren. FÜHRT NICHTS AUS (kein RCE) — der Mensch pastet ins Terminal."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    ag = next((a for a in _agent_registry() if a["id"] == agent_id), None)
+    if not ag:
+        raise HTTPException(400, "Unbekannter Agent")
+    # Mission-Prompt + Ordner-Kontext voranstellen
+    ctx_fm, ctx_body = _read_orko(base)
+    ctx = (f"# Kontext: {ctx_fm.get('purpose','')}\n{ctx_body}\n\n" if (ctx_fm or ctx_body) else "")
+    full = ctx + (briefing or "Arbeite in diesem Ordner. Dokumentiere deine Schritte.")
+    orko_dir = base / ".orko"; orko_dir.mkdir(exist_ok=True)
+    import time as _t
+    bf = orko_dir / f"briefing_{int(_t.time())}.md"
+    bf.write_text(full + "\n", encoding="utf-8")
+    tmpl = (ag.get("cmd_template_yolo") or ag["cmd_template"]) if yolo else ag["cmd_template"]
+    cmd = (tmpl.replace("{cwd}", str(base)).replace("{briefing_file}", str(bf))
+              .replace("{briefing_text}", full.replace('"', '\\"')).replace("{file}", str(base)))
+    return JSONResponse({"cmd": cmd, "briefing_path": str(bf), "yolo": bool(yolo)})
+
+
 @app.post(f"{ROOT}/api/agent/compose")
 async def agent_compose(root: str = Form(...), path: str = Form(""),
                         kind: str = Form("text"), prompt: str = Form(...),
