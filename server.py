@@ -736,13 +736,16 @@ async def _job_agy(job: dict, params: dict) -> list[Path]:
 
 
 # ComfyUI-HTTP-Helfer fuer Workflows, die nicht ueber flux_cli laufen (Upscale).
-def _comfy_post(workflow: dict) -> str:
+def _comfy_post(workflow: dict) -> str | None:
     import urllib.request
     data = json.dumps({"prompt": workflow}).encode()
     req = urllib.request.Request("http://127.0.0.1:8188/prompt", data=data,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read())["prompt_id"]
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read()).get("prompt_id")   # None wenn ComfyUI den Graph ablehnt
+    except (OSError, ValueError):
+        return None                                          # Backend tot/überlastet → sauberer Job-Fehler statt Crash
 
 
 async def _upscale_file(image: Path, job_id: str, model: str) -> Path | None:
@@ -878,13 +881,26 @@ async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path
     import urllib.parse
     await _ensure_comfyui()                       # Backend on-demand (Power-Jobs)
     pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, workflow)
+    if not pid:
+        raise RuntimeError("ComfyUI hat den Auftrag nicht angenommen (Backend nicht erreichbar?).")
     job_out = RENDER_DIR / job_id; job_out.mkdir(exist_ok=True)
     deadline = time.time() + 1200
+    stalls = 0
     while time.time() < deadline:
         await asyncio.sleep(2)
-        hist = json.loads(urllib.request.urlopen(
-            f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
+        try:
+            hist = json.loads(urllib.request.urlopen(
+                f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
+        except (OSError, ValueError):
+            stalls += 1
+            if stalls >= 8:   # ComfyUI ~16s nicht erreichbar → abbrechen statt 20 Min hängen
+                raise RuntimeError("ComfyUI nicht mehr erreichbar — Render abgebrochen.")
+            continue
+        stalls = 0
+        # Job in der Queue verschwunden + kein Output → Fehlschlag (z.B. Node-Error), nicht ewig warten
         entry = hist.get(pid)
+        if entry and entry.get("status", {}).get("status_str") == "error":
+            raise RuntimeError("ComfyUI-Render fehlgeschlagen (Node-Fehler — siehe ComfyUI-Log).")
         if entry and entry.get("outputs"):
             saved = []
             for node_out in entry["outputs"].values():
