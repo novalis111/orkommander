@@ -1038,3 +1038,17 @@ footer span{color:var(--gold)}
 .cmd-row.clip-cut{opacity:.45}                                   /* ausgeschnitten = ausgegraut */
 .cmd-row.clip-copy .cn{color:var(--cyan)}                        /* kopiert = cyan markiert */
 .cmd-row.clip-cut .cn,.cmd-row.clip-copy .cn{font-style:italic}
+
+/* ── Mission Control: Liste + Live-Terminal ── */
+.mc-row{display:flex; align-items:center; gap:var(--space-2); padding:6px var(--space-2); border-bottom:1px solid var(--bd); font-family:'JetBrains Mono',monospace; font-size:12px}
+.mc-state{width:16px; text-align:center; flex-shrink:0}
+.mc-running{color:var(--gold-bright)} .mc-done{color:var(--cyan)} .mc-killed,.mc-ended{color:var(--ash)}
+.mc-nm{flex:1; color:var(--parch); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.mc-term-box{width:min(820px,95vw)}
+.mc-screen{background:#04090a; border:1px solid var(--bd-active); border-radius:var(--radius-sm); color:#cfe8e4;
+  font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:1.45; padding:var(--space-3);
+  height:54vh; overflow:auto; white-space:pre-wrap; word-break:break-word; box-shadow:inset 0 0 30px #000}
+.mc-input-row{margin-top:var(--space-2)}
+.mc-input{width:100%; box-sizing:border-box; background:#06100f; border:1px solid var(--cyan); border-radius:var(--radius-sm);
+  color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px; padding:9px var(--space-3); outline:none;
+  box-shadow:0 0 10px #1d6e6e44}

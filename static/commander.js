@@ -167,6 +167,7 @@ function cmdOpen(){
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
   $('#act-agent').onclick=()=>{ const t=tab(CMD.active); agentSpawn(t.root, t.path); };
+  $('#act-agent').oncontextmenu=(ev)=>{ ev.preventDefault(); missionList(); };   // Rechtsklick = laufende Missionen
   $('#act-settings').onclick=()=>openSettings();
   // Orb = Toggle (Klick, oben verdrahtet); Rechtsklick/Status-Label → Modul-Detail-Toast
   const showMods=()=>{
@@ -1257,12 +1258,25 @@ async function agentSpawn(root, path){
     </div>
     <textarea class="oa-in" id="as-brief" rows="4" placeholder="Auftrag an den Agenten… (z.B. 'Sortiere die Bilder nach Motiv', 'Fasse die Notizen zu einem Bericht zusammen'). Ordner-Kontext (_orko.md) wird automatisch vorangestellt."></textarea>
     <div class="oa-out" id="as-out"></div>
-    <div class="oa-bar"><button class="oa-x" id="as-x">Schließen</button><button class="oa-send" id="as-make">▸ Befehl erzeugen</button></div>
+    <div class="oa-bar"><button class="oa-x" id="as-x">Schließen</button>
+      <button class="oa-x" id="as-mission" title="Als autonome tmux-Mission starten (nur wenn ENABLE_TMUX_SPAWN)">🚀 Als Mission</button>
+      <button class="oa-send" id="as-make">▸ Befehl kopieren</button></div>
   </div>`;
   document.body.appendChild(el);
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
   overlayEsc(el, ()=>el.remove());
   $('#as-x').onclick=()=>el.remove();
+  $('#as-mission').onclick=async()=>{
+    const out=$('#as-out'); out.innerHTML='<div class="casting"><div class="ring"></div>starte Mission…</div>';
+    const fd=new FormData(); fd.append('root',root); fd.append('path',path||''); fd.append('agent_id',$('#as-agent').value);
+    fd.append('briefing',$('#as-brief').value);
+    const r=await fetch(`${ROOT}/api/mission/spawn`,{method:'POST',body:fd});
+    if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){}
+      out.innerHTML=`<div class="errbox">${esc(''+m)}</div>`; return; }
+    const d=await r.json(); el.remove();
+    toast('🚀','Mission gestartet', d.session, null,null,false);
+    missionTerminal(d.mission_id, d.session);    // Live-Terminal direkt öffnen
+  };
   const yoloBox=$('#as-yolo'), agentSel=$('#as-agent');
   const syncYolo=()=>{ const has=agentSel.selectedOptions[0]?.dataset.yolo==='1'; yoloBox.disabled=!has; if(!has) yoloBox.checked=false; };
   agentSel.onchange=syncYolo; syncYolo();
@@ -1278,6 +1292,91 @@ async function agentSpawn(root, path){
       $('#as-copy').onclick=()=>{ navigator.clipboard.writeText(r.cmd).then(()=>toast('📋','Kopiert','In die Zwischenablage',null,null,false)); };
     }catch(e){ out.innerHTML=`<div class="errbox">Fehler: ${esc(''+e)}</div>`; }
   };
+}
+
+// ── Mission Control: Liste laufender tmux-Missionen + Live-Terminal (sehen + eingreifen) ──
+function missionList(){
+  if($('#mc-modal')) $('#mc-modal').remove();
+  const el=document.createElement('div'); el.id='mc-modal'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box up-box">
+    <div class="oa-h"><span class="oa-orb"></span><span>Missionen</span></div>
+    <div id="mc-list"><div class="casting"><div class="ring"></div>lädt…</div></div>
+    <div class="oa-bar"><button class="oa-x" id="mc-x">Schließen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove());
+  $('#mc-x').onclick=()=>el.remove();
+  const refresh=async()=>{
+    let d; try{ d=await (await fetch(`${ROOT}/api/missions`)).json(); }catch(e){ return; }
+    const box=$('#mc-list'); if(!box) return;
+    if(!d.enabled){ box.innerHTML='<div class="oa-hint">tmux-Spawn ist deaktiviert. Zum Aktivieren <code>ENABLE_TMUX_SPAWN=true</code> in <code>.env</code> setzen (RCE — nur in vertrautem Netz).</div>'; return; }
+    if(!d.missions.length){ box.innerHTML='<div class="up-empty">Keine Missionen. Starte eine über 🤖 Agent → „Als Mission starten".</div>'; return; }
+    box.innerHTML=d.missions.map(m=>`<div class="mc-row">
+      <span class="mc-state mc-${m.state}">${m.state==='running'?'▶':m.state==='done'?'✓':m.state==='killed'?'✕':'•'}</span>
+      <span class="mc-nm">${esc(m.agent)} · ${esc(m.root)}:/${esc(m.path||'')}</span>
+      <button class="qa" data-term="${m.id}" data-sess="${esc(m.session)}" title="Terminal">⌨</button>
+      <button class="qa" data-rep="${m.id}" title="Report">📄</button>
+      ${m.state==='running'?`<button class="qa" data-kill="${m.id}" title="Abbrechen">✕</button>`:''}
+    </div>`).join('');
+    box.querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>missionTerminal(b.dataset.term, b.dataset.sess));
+    box.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>missionReport(b.dataset.rep));
+    box.querySelectorAll('[data-kill]').forEach(b=>b.onclick=async()=>{ if(!confirm('Mission abbrechen?'))return;
+      await fetch(`${ROOT}/api/mission/${b.dataset.kill}/kill`,{method:'POST'}); refresh(); });
+  };
+  refresh(); el._mcTimer=setInterval(()=>{ if(document.body.contains(el)) refresh(); else clearInterval(el._mcTimer); }, 3000);
+}
+async function missionReport(mid){
+  const r=await (await fetch(`${ROOT}/api/mission/${mid}/report`)).json();
+  const el=document.createElement('div'); el.id='mc-report'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box"><div class="oa-h"><span>📄 Mission-Report</span><small>${esc(r.state)}</small></div>
+    <div class="oa-answer">${typeof marked!=='undefined'?marked.parse(r.markdown||''):esc(r.markdown||'')}</div>
+    <div class="oa-bar"><button class="oa-x" id="mr-x">Schließen</button></div></div>`;
+  document.body.appendChild(el); el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove()); $('#mr-x').onclick=()=>el.remove();
+}
+// Minimaler ANSI→HTML (SGR-Farben), für das Live-Terminal — kein xterm.js (KISS, offline)
+function ansiToHtml(s){
+  const esc2=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const COL={30:'#1a1a1a',31:'#e0734a',32:'#5fe3a0',33:'#e8c14a',34:'#5fb8e3',35:'#b07fe0',36:'#5fe3d8',37:'#cfe8e4',
+             90:'#6a8a86',91:'#ff8a6a',92:'#7fffc0',93:'#ffd96a',94:'#7fd0ff',95:'#d0a0ff',96:'#9ffff0',97:'#fff'};
+  let out='', open=false;
+  s.split(/(\x1b\[[0-9;]*m)/).forEach(part=>{
+    const m=part.match(/^\x1b\[([0-9;]*)m$/);
+    if(m){ const codes=m[1].split(';').map(Number);
+      if(codes.includes(0)||m[1]===''){ if(open){out+='</span>';open=false;} return; }
+      const fg=codes.find(c=>COL[c]); if(fg!=null){ if(open)out+='</span>'; out+=`<span style="color:${COL[fg]}">`; open=true; }
+    } else out+=esc2(part);
+  });
+  if(open) out+='</span>'; return out;
+}
+function missionTerminal(mid, sess){
+  if($('#mc-term')) $('#mc-term').remove();
+  const el=document.createElement('div'); el.id='mc-term'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box mc-term-box">
+    <div class="oa-h"><span>⌨ ${esc(sess)}</span><small>live · sehen + eingreifen</small></div>
+    <pre class="mc-screen" id="mc-screen">verbinde…</pre>
+    <div class="mc-input-row"><input class="mc-input" id="mc-input" placeholder="Eingabe an den Agenten… (Enter sendet, ↑ History, Strg+C)"></div>
+    <div class="oa-bar"><button class="oa-x" id="mt-x">Schließen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  const scheme=location.protocol==='https:'?'wss':'ws';
+  const ws=new WebSocket(`${scheme}://${location.host}${ROOT}/ws/terminal?session=${encodeURIComponent(sess)}`);
+  const screen=$('#mc-screen'), inp=$('#mc-input');
+  ws.onmessage=(e)=>{ const m=JSON.parse(e.data);
+    if(m.type==='screen'){ screen.innerHTML=ansiToHtml(m.data); screen.scrollTop=screen.scrollHeight; }
+    else if(m.type==='end'){ screen.innerHTML+='\n<span style="color:#6a8a86">— Session beendet —</span>'; } };
+  ws.onclose=()=>{ const s=$('#mc-screen'); if(s && !s.innerHTML.includes('beendet')) s.innerHTML+='\n<span style="color:#6a8a86">— getrennt —</span>'; };
+  inp.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='Enter'){ if(inp.value){ ws.send(JSON.stringify({type:'keys',data:inp.value})); } ws.send(JSON.stringify({type:'enter'})); inp.value=''; }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); ws.send(JSON.stringify({type:'key',data:'Up'})); }
+    else if(ev.key==='ArrowDown'){ ev.preventDefault(); ws.send(JSON.stringify({type:'key',data:'Down'})); }
+    else if(ev.ctrlKey&&ev.key==='c'){ ev.preventDefault(); ws.send(JSON.stringify({type:'key',data:'C-c'})); }
+    else if(ev.key==='Escape'){ ev.preventDefault(); ws.close(); el.remove(); } };
+  const close=()=>{ try{ws.close();}catch(_){} el.remove(); };
+  el.onclick=(ev)=>{ if(ev.target===el) close(); };
+  $('#mt-x').onclick=close;
+  inp.focus();
 }
 
 function cmdInit(){

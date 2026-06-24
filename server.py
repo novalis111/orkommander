@@ -2094,6 +2094,54 @@ async def mission_kill(mid: str) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
+# ── W3: interaktives Web-Terminal zu einer Mission-tmux-Session (sehen + eingreifen) ──
+@app.websocket(f"{ROOT}/ws/terminal")
+async def ws_terminal(ws: WebSocket):
+    # Auth am Handshake (Cookie); Session muss orkm_-Präfix haben (nie fremde tmux-Sessions)
+    if _auth_on() and not _verify_cookie(ws.cookies.get(COOKIE)):
+        await ws.close(code=1008); return
+    sess = ws.query_params.get("session", "")
+    if not sess.startswith("orkm_") or not _tmux_spawn_enabled():
+        await ws.close(code=1008); return
+    await ws.accept()
+    import subprocess
+    stop = False
+
+    async def pump_out():
+        last = None
+        while not stop:
+            r = subprocess.run(["tmux", "capture-pane", "-p", "-e", "-t", sess], capture_output=True, text=True)
+            if r.returncode != 0:
+                try: await ws.send_json({"type": "end"})
+                except Exception: pass
+                return
+            if r.stdout != last:
+                last = r.stdout
+                try: await ws.send_json({"type": "screen", "data": r.stdout})
+                except Exception: return
+            await asyncio.sleep(1.0)
+
+    task = asyncio.create_task(pump_out())
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if msg.get("type") == "keys":
+                keys = msg.get("data", "")
+                # send-keys NUR an die orkm_-Session dieses Sockets (kein Targeting fremder Sessions)
+                subprocess.run(["tmux", "send-keys", "-t", sess, "-l", keys], capture_output=True)
+            elif msg.get("type") == "enter":
+                subprocess.run(["tmux", "send-keys", "-t", sess, "Enter"], capture_output=True)
+            elif msg.get("type") == "key":     # Spezialtasten (Up/Down/C-c …)
+                subprocess.run(["tmux", "send-keys", "-t", sess, msg.get("data", "")], capture_output=True)
+    except WebSocketDisconnect:
+        pass
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        stop = True
+        task.cancel()
+
+
 @app.post(f"{ROOT}/api/agent/compose")
 async def agent_compose(root: str = Form(...), path: str = Form(""),
                         kind: str = Form("text"), prompt: str = Form(...),
