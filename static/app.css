@@ -782,10 +782,12 @@ footer span{color:var(--gold)}
 .cmd-views + .cmd-quick{margin-left:var(--space-2)}
 
 /* DETAILS = bestehende Tabelle (Default, kein Override nötig) */
-/* LISTE = kompakt, keine Thumbs/Metadaten, schmale Zeilen */
-.cmd-list[data-view="liste"] .cmd-row{padding:1px var(--space-3); min-height:0}
-.cmd-list[data-view="liste"] .ct,.cmd-list[data-view="liste"] .cdt,.cmd-list[data-view="liste"] .csz{display:none}
-.cmd-list[data-view="liste"] .ci{font-size:13px; width:18px}
+/* LISTE = kompakt: Mini-Thumbnail/Icon vorn, keine Metadaten, schmale Zeilen */
+.cmd-list[data-view="liste"] .cmd-row{padding:2px var(--space-3); min-height:0}
+.cmd-list[data-view="liste"] .cdt,.cmd-list[data-view="liste"] .csz{display:none}
+.cmd-list[data-view="liste"] .ct{width:22px; height:22px; border-radius:3px}
+.cmd-list[data-view="liste"] .ci{width:22px; flex-shrink:0}
+.cmd-list[data-view="liste"] .ci svg{width:18px; height:18px}
 .cmd-list[data-view="liste"] .cn{font-size:12.5px}
 
 /* KACHELN = Grid, mittlere Thumbs + Name drunter */
@@ -854,7 +856,7 @@ footer span{color:var(--gold)}
 .oa-x:hover{color:var(--parch); border-color:var(--bd)}
 
 /* ── Datei-Typ-Icons (SVG, SSOT-Token-Farben pro Typ) ── */
-.ci svg{width:18px; height:18px; display:block}
+.ci svg{width:24px; height:24px; display:block; margin:0 auto}
 .fi-dir{color:var(--gold)}
 .fi-up{color:var(--cyan); opacity:.75}
 .fi-image{color:#5fb8e3}
