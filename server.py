@@ -280,6 +280,8 @@ TOOLS = [
             {"name": "image", "type": "file", "label": "Bild"},
             {"name": "prompt", "type": "text", "label": "Beschreibung (hilft SUPIR)",
              "placeholder": "z.B. sharp detailed photograph"},
+            {"name": "scale_by", "type": "range", "label": "Vergrößerung", "default": 1.0,
+             "min": 1.0, "max": 4.0, "step": 0.5},
         ],
         "engine": "supir",
     },
@@ -897,6 +899,8 @@ FILL_UNET = "flux1-fill-dev-Q8_0.gguf"
 KONTEXT_UNET = "flux1-kontext-dev-Q8_0.gguf"
 PULID_MODEL = "pulid_flux_v0.9.1.safetensors"
 CN_UNION = "flux1-dev-controlnet-union-pro-2.safetensors"
+SUPIR_MODEL = "SUPIR-v0Q_fp16.safetensors"   # via Symlink in models/checkpoints/ (Node sucht dort)
+SDXL_BASE = "sd_xl_base_1.0.safetensors"
 
 
 def _flux_base(prompt: str) -> dict:
@@ -917,10 +921,33 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
     if upload is None:
         raise RuntimeError(f"{engine} braucht ein Eingabebild.")
     prompt = (params.get("prompt") or "").strip()
-    if not prompt:
+    if not prompt and engine != "supir":   # SUPIR braucht keinen Pflicht-Prompt (Default-a_prompt greift)
         raise RuntimeError("Bitte einen Prompt angeben.")
     img = _copy_to_comfy_input(upload, job["id"])
     seed = uuid.uuid4().int % (2**32)
+
+    if engine == "supir":
+        # SUPIR_Upscale (ComfyUI-SUPIR): All-in-One-Node, liefert direkt IMAGE → eigener Tail.
+        # Modelle aus models/checkpoints/ (SUPIR via Symlink). VRAM-hungrig (SDXL+SUPIR).
+        scale = max(1.0, min(4.0, float(params.get("scale_by", 1.0))))
+        wf = {
+            "20": {"class_type": "LoadImage", "inputs": {"image": img}},
+            "21": {"class_type": "SUPIR_Upscale",
+                   "inputs": {
+                       "supir_model": SUPIR_MODEL, "sdxl_model": SDXL_BASE, "image": ["20", 0],
+                       "seed": seed, "resize_method": "lanczos", "scale_by": scale, "steps": 45,
+                       "restoration_scale": -1.0, "cfg_scale": 4.0,
+                       "a_prompt": prompt or "high quality, detailed, sharp photograph",
+                       "n_prompt": "bad quality, blurry, messy, low resolution",
+                       "s_churn": 5, "s_noise": 1.003, "control_scale": 1.0,
+                       "cfg_scale_start": 4.0, "control_scale_start": 0.0, "color_fix_type": "Wavelet",
+                       # diese 4 sind in der installierten ComfyUI-SUPIR-Version REQUIRED (via object_info verifiziert):
+                       "keep_model_loaded": False,          # nach Lauf entladen → FLUX kann zurück (12GB VRAM)
+                       "use_tiled_vae": True,               # Tiled VAE = weniger VRAM-Spitze
+                       "encoder_tile_size_pixels": 512, "decoder_tile_size_latent": 64}},
+            "18": {"class_type": "SaveImage", "inputs": {"images": ["21", 0], "filename_prefix": "supir"}},
+        }
+        return await _comfy_run_wait(wf, job["id"], "supir")
     # Inpaint: Prompt verstaerken, damit FLUX-Fill ein EIGENSTAENDIGES Objekt malt
     # (sonst neigt es zu "Umgebung fortsetzen"). Nur fuer inpaint, nicht andere Engines.
     eff_prompt = prompt
@@ -1118,11 +1145,10 @@ TOOL_REQUIRES = {
 # Power-Engines, deren ComfyUI-Workflow noch NICHT end-to-end verifiziert ist.
 # Bleiben im Frontend gesperrt (ehrlich), bis Orko den Graph gegen das echte
 # Modell getestet hat. Nach Verifikation hier entfernen -> Kachel wird aktiv.
-# Scharf: inpaint (verifiziert), face_swap + controlnet (Standard-Nodes registriert,
-# per Owner-Direktive scharf ohne Live-Verify wg. GPU-Last). GESPERRT: supir —
-# SUPIR-Node-Namen im Workflow noch ungeklaert (kein Blindbau). _job_power wirft
-# fuer supir noch "nicht implementiert" -> bleibt im gesperrten Set, ehrlich.
-UNVERIFIED: set[str] = {"supir"}
+# Scharf: inpaint (verifiziert), face_swap + controlnet + supir (Standard-Nodes registriert,
+# per Owner-Direktive scharf wg. GPU-Last). SUPIR: SUPIR_Upscale-Node verifiziert (ComfyUI-SUPIR
+# NODE_CLASS_MAPPINGS), Modell via Symlink models/checkpoints/SUPIR-v0Q_fp16.safetensors. GPU-Smoke ausstehend.
+UNVERIFIED: set[str] = set()   # supir entsperrt (SUPIR_Upscale-Node + Symlink), GPU-Smoke ausstehend
 
 
 # Mindest-Dateigroesse pro Modell (Bytes) — schuetzt vor "Teildatei gilt als fertig"

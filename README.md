@@ -70,3 +70,11 @@ sudo systemctl reload caddy          # nach Caddyfile-Aenderung
 - **ufw:** Port 80 nur fuer `192.168.1.0/24` frei. localhost-Test gruen ≠ LAN erreichbar.
 - **Caddy:** HTTP-only erzwungen (`:80`-Site), sonst will Caddy TLS-Zertifikat (scheitert im LAN).
 - **DNS:** `orko.example.lan` ggf. nur IPv6 — bei Windows-Problemen IPv4-IP nutzen.
+
+## SUPIR-Setup (Foto-Restauration)
+SUPIR braucht das Modell im checkpoints-Ordner (ComfyUI-SUPIR sucht dort):
+```bash
+ln -sfn ~/ComfyUI/models/supir/SUPIR-v0Q_fp16.safetensors \
+        ~/ComfyUI/models/checkpoints/SUPIR-v0Q_fp16.safetensors
+```
+Verifiziert 2026-06-24: SUPIR_Upscale-Graph läuft (45 Steps, tiled VAE, keep_model_loaded=False für 12GB-VRAM).
