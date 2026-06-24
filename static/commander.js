@@ -661,6 +661,72 @@ function cvSchedule(fn){ if(_cvRt) return; _cvRt=requestAnimationFrame(()=>{ _cv
 function mdeCM(){ return cmdViewMDE?cmdViewMDE.codemirror:null; }
 function cvVal(){ return cmdViewMDE?cmdViewMDE.value():($('#cv-edit')?$('#cv-edit').value:''); }
 
+// ══════════ Voice → Text (Whisper OVH + Orko-Veredelung), wiederverwendbar ══════════
+// attachVoice(btn, opts): btn = Mic-Button-Element. opts:
+//   getCtx()    -> {root, path, selection}   (Folder-Kontext + markierter Text)
+//   insert(txt) -> fügt den fertigen Text ein (an Cursor / über Selektion)
+// Aufnahme via MediaRecorder; Popup mit Veredeln-Toggle + optionaler Anweisung; wiederholbar.
+const VOICE={rec:null, chunks:[], stream:null, btn:null, opts:null, active:false};
+
+async function voiceToggle(btn, opts){
+  if(VOICE.active){ voiceStop(); return; }
+  if(!navigator.mediaDevices?.getUserMedia){ toast('🎙','Kein Mikrofon','Browser erlaubt keine Audio-Aufnahme.',null,null,true); return; }
+  try{ VOICE.stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){ toast('🎙','Mikrofon verweigert','Bitte Mikrofon-Zugriff erlauben.',null,null,true); return; }
+  VOICE.chunks=[]; VOICE.btn=btn; VOICE.opts=opts; VOICE.active=true;
+  btn.classList.add('rec');
+  const mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'audio/webm';
+  VOICE.rec=new MediaRecorder(VOICE.stream, {mimeType:mime});
+  VOICE.rec.ondataavailable=(e)=>{ if(e.data.size) VOICE.chunks.push(e.data); };
+  VOICE.rec.onstop=()=>voiceProcess();
+  VOICE.rec.start();
+  voicePopup(btn);   // Live-Popup mit Stop + Optionen
+}
+function voiceStop(){
+  if(VOICE.rec && VOICE.rec.state!=='inactive') VOICE.rec.stop();
+  VOICE.stream?.getTracks().forEach(t=>t.stop());
+  VOICE.active=false; VOICE.btn?.classList.remove('rec');
+}
+function voicePopup(btn){
+  document.querySelector('.voice-pop')?.remove();
+  const refine=localStorage.getItem('voiceRefine')!=='0';
+  const p=document.createElement('div'); p.className='voice-pop';
+  p.innerHTML=`
+    <div class="vp-rec"><span class="vp-dot"></span>Aufnahme läuft… <button class="vp-stop" id="vp-stop">■ Fertig</button></div>
+    <label class="vp-tog"><input type="checkbox" id="vp-refine" ${refine?'checked':''}> von Orko glätten/formulieren</label>
+    <input class="vp-instr" id="vp-instr" placeholder="optionale Anweisung (z.B. als Stichpunkte, förmlich)…">
+    <div class="vp-status" id="vp-status"></div>`;
+  document.body.appendChild(p);
+  const r=btn.getBoundingClientRect();
+  p.style.top=(r.bottom+6)+'px'; p.style.left=Math.max(8, Math.min(r.left, innerWidth-p.offsetWidth-8))+'px';
+  $('#vp-stop').onclick=()=>voiceStop();
+  $('#vp-refine').onchange=(e)=>localStorage.setItem('voiceRefine', e.target.checked?'1':'0');
+}
+async function voiceProcess(){
+  const pop=document.querySelector('.voice-pop'); const st=$('#vp-status');
+  if(st) st.innerHTML='<span class="vp-spin"></span>transkribiere…';
+  const refine=$('#vp-refine')?$('#vp-refine').checked:true;
+  const instr=$('#vp-instr')?$('#vp-instr').value.trim():'';
+  const ctx=VOICE.opts?.getCtx?.()||{};
+  const blob=new Blob(VOICE.chunks, {type:'audio/webm'});
+  const fd=new FormData();
+  fd.append('audio', blob, 'voice.webm');
+  fd.append('refine', refine?'1':'0');
+  if(instr) fd.append('instruction', instr);
+  if(ctx.selection) fd.append('selection', ctx.selection);
+  if(ctx.root) fd.append('root', ctx.root);
+  if(ctx.path) fd.append('path', ctx.path||'');
+  try{
+    const r=await fetch(`${ROOT}/api/voice/transcribe`, {method:'POST', body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status);
+    const d=await r.json();
+    if(!d.text){ if(st) st.textContent='(nichts erkannt)'; return; }
+    VOICE.opts.insert(d.text);
+    pop?.remove();
+    toast('🎙','Eingefügt', d.refined?'von Orko formuliert':'Roh-Transkript', null,null,false);
+  }catch(err){ if(st) st.textContent='Fehler: '+err; }
+}
+
 async function cmdView(i, e, mode){
   const t=tab(i);
   const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
@@ -1865,29 +1931,8 @@ function uploadOpen(root, path, files){
   drop.ondragover=(e)=>{ e.preventDefault(); drop.classList.add('drag'); };
   drop.ondragleave=()=>drop.classList.remove('drag');
   drop.ondrop=(e)=>{ e.preventDefault(); drop.classList.remove('drag'); uploadAdd([...e.dataTransfer.files]); };
-  // Paste: Bilder/Dateien aus der Zwischenablage — am document lauschen (ein div bekommt
-  // sonst NIE ein paste-Event), nur solange das Modal offen ist, Notiz-Feld bleibt Text-Paste.
-  const onPaste=(e)=>{
-    if(!document.body.contains(el)){ document.removeEventListener('paste', onPaste); return; }
-    if(e.target===$('#up-note')) return;   // im Notiz-Feld normal Text einfügen
-    const items=[...(e.clipboardData?.items||[])];
-    const files=[];
-    for(const it of items){
-      if(it.kind==='file'){ const f=it.getAsFile(); if(f) files.push(f); }
-    }
-    if(files.length){
-      e.preventDefault();
-      // Screenshots heißen generisch 'image.png' → eindeutigen Namen mit Zeitstempel geben
-      const stamped=files.map(f=>{ if(/^image\.\w+$/i.test(f.name)){
-        const ext=(f.type.split('/')[1]||'png');
-        const d=new Date(), p=n=>(''+n).padStart(2,'0');
-        const ts=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-        return new File([f], `einfügen_${ts}.${ext}`, {type:f.type}); } return f; });
-      uploadAdd(stamped);
-      const dr=$('#up-drop'); if(dr){ dr.classList.add('pasted'); setTimeout(()=>dr.classList.remove('pasted'), 500); }
-    }
-  };
-  document.addEventListener('paste', onPaste);
+  // Clipboard-Paste (Bilder/Dateien) wird ZENTRAL im globalen Handler (app.js) behandelt —
+  // der erkennt das offene Upload-Modal und ruft uploadPasteFiles(). Kein zweiter Handler hier.
   $('#up-close').onclick=()=>{ if(UP.running && !confirm('Upload läuft — wirklich schließen?')) return; uploadCancelAll(); el.remove(); };
   $('#up-start').onclick=()=>uploadStart();
   $('#up-pause').onclick=()=>{ UP.paused=!UP.paused; $('#up-pause').textContent=UP.paused?'▶ Weiter':'⏸ Pause'; if(!UP.paused) uploadPump(); };
@@ -1902,6 +1947,19 @@ function uploadOpen(root, path, files){
 function uploadAdd(files){
   for(const f of files){ UP.items.push({file:f, name:f.name, size:f.size, state:'queued', pct:0, tries:0, xhr:null}); }
   uploadRenderList(); uploadRenderSummary();
+}
+// Wird vom globalen Paste-Handler (app.js) gerufen, wenn das Upload-Modal offen ist.
+// Generische Screenshot-Namen (image.png) → Zeitstempel-Namen. Gibt true wenn was eingefügt wurde.
+function uploadPasteFiles(files){
+  if(!files || !files.length) return false;
+  const stamped=files.map(f=>{ if(/^image\.\w+$/i.test(f.name||'')){
+    const ext=((f.type||'image/png').split('/')[1]||'png');
+    const d=new Date(), p=n=>(''+n).padStart(2,'0');
+    const ts=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    return new File([f], `einfügen_${ts}.${ext}`, {type:f.type}); } return f; });
+  uploadAdd(stamped);
+  const dr=$('#up-drop'); if(dr){ dr.classList.add('pasted'); setTimeout(()=>dr.classList.remove('pasted'), 500); }
+  return true;
 }
 function uploadRenderList(){
   const box=$('#up-list'); if(!box) return;

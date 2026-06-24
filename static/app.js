@@ -769,6 +769,13 @@ function filesToInput(inp, files, zone){
   if(zone) showFiles(zone, inp.files, '📋 ');
 }
 document.addEventListener('paste', e=>{
+  // HÖCHSTE PRIORITÄT: Upload-Modal offen → Bilder/Dateien dorthin (auch aus Notizfeld-Fokus),
+  // NICHT img2img öffnen. Text-Paste im Notizfeld bleibt unberührt (clipboardImages leer).
+  if(document.getElementById('up-modal') && typeof uploadPasteFiles==='function'){
+    const imgs=clipboardImages(e);
+    if(imgs.length){ e.preventDefault(); uploadPasteFiles(imgs); return; }
+    return;   // kein Bild → Text-Paste normal (z.B. ins Notizfeld) durchlassen
+  }
   // in echten Textfeldern normal pasten lassen
   const t=e.target;
   if(t && (t.tagName==='TEXTAREA' || (t.tagName==='INPUT' && t.type==='text'))){
