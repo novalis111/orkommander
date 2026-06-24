@@ -3240,6 +3240,315 @@ async def ws_terminal(ws: WebSocket):
         task.cancel()
 
 
+# ════════════ CHAT-SESSIONS ⇄ tmux-Bridge (Spec: SPEC_chat_sessions_tmux_bridge.md) ════════════
+# Ordnergebundene Agenten-Chats. tmux = Engine (orkc_<id>), JSONL im Ordner = persistente Wahrheit.
+# Gate: ENABLE_TMUX_SPAWN + Auth (wie Mission Control). RAG bewusst NICHT hier (Backlog, entkoppelt).
+CHATS: dict[str, dict] = {}          # live-Registry (id -> meta), nach Restart aus Platte rehydrierbar
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r")
+
+
+def _chat_dir(base: Path) -> Path:
+    d = base / ".orko" / "sessions"; d.mkdir(parents=True, exist_ok=True); return d
+
+
+def _chat_append(cid: str, obj: dict) -> None:
+    m = _chat_rehydrate(cid)
+    if not m:
+        return
+    obj = {"t": int(time.time()), **obj}
+    with open(m["jsonl"], "a", encoding="utf-8") as f:
+        f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+
+
+def _chat_save_meta(m: dict) -> None:
+    keep = {k: m.get(k) for k in ("id", "agent", "root", "path", "cwd", "session",
+                                  "started", "ended", "status", "title")}
+    Path(m["meta"]).write_text(json.dumps(keep, ensure_ascii=False, indent=0), encoding="utf-8")
+
+
+def _chat_alive(sess: str) -> bool:
+    import subprocess
+    return subprocess.run(["tmux", "has-session", "-t", sess], capture_output=True).returncode == 0
+
+
+def _chat_status(m: dict) -> str:
+    if m.get("status") in ("ended", "killed"):
+        return m["status"]
+    return "running" if _chat_alive(m["session"]) else "ended"
+
+
+def _chat_rehydrate(cid: str) -> dict | None:
+    """Session aus der Platte in CHATS laden, falls nach Server-Restart nicht mehr im RAM.
+    So überleben laufende + archivierte Sessions den Neustart (JSONL/tmux leben weiter)."""
+    if cid in CHATS:
+        return CHATS[cid]
+    for meta in _scan_all_sessions():
+        if meta.get("id") == cid:
+            base = ROOTS.get(meta["root_key"], Path("/"))
+            sdir = Path(meta["_metafile"]).parent
+            stem = Path(meta["_metafile"]).stem
+            m = {**meta, "cwd": str((base / (meta.get("path") or "")).resolve()),
+                 "session": f"orkc_{cid}", "jsonl": str(sdir / f"{stem}.jsonl"),
+                 "rawlog": str(sdir / f"{stem}.rawlog"), "meta": meta["_metafile"], "_rawpos": 0}
+            CHATS[cid] = m
+            return m
+    return None
+
+
+def _chat_read_turns(m: dict) -> list[dict]:
+    """Liest JSONL-Turns + segmentiert frischen Agent-Output aus dem rawlog (ANSI-bereinigt)."""
+    turns: list[dict] = []
+    jf = Path(m["jsonl"])
+    if jf.is_file():
+        for line in jf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                turns.append(json.loads(line))
+            except ValueError:
+                continue
+    return turns
+
+
+@app.post(f"{ROOT}/api/chat/start")
+async def chat_start(root: str = Form(...), path: str = Form(""), agent_id: str = Form(...),
+                     title: str = Form("")) -> JSONResponse:
+    """Startet eine interaktive Agenten-Session in tmux (orkc_<id>) im Ordner-cwd.
+    pipe-pane schreibt den Output verlustfrei mit; JSONL/meta liegen IM Ordner."""
+    if not _tmux_spawn_enabled():
+        raise HTTPException(403, "tmux-Spawn deaktiviert (ENABLE_TMUX_SPAWN=true in .env)")
+    import shutil as _sh
+    if not _sh.which("tmux"):
+        raise HTTPException(500, "tmux nicht installiert")
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    ag = next((a for a in _agent_registry() if a["id"] == agent_id), None)
+    if not ag:
+        raise HTTPException(400, "Unbekannter Agent")
+    cid = uuid.uuid4().hex[:10]
+    sess = f"orkc_{cid}"
+    sdir = _chat_dir(base)
+    from datetime import datetime
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    stem = f"{stamp}_{agent_id}_{cid}"
+    jsonl = sdir / f"{stem}.jsonl"
+    rawlog = sdir / f"{stem}.rawlog"
+    m = {"id": cid, "agent": agent_id, "root": root, "path": path, "cwd": str(base),
+         "session": sess, "started": time.time(), "ended": None, "status": "running",
+         "title": (title.strip() or f"{ag['label']} · {base.name}"),
+         "jsonl": str(jsonl), "rawlog": str(rawlog), "meta": str(sdir / f"{stem}.meta")}
+    CHATS[cid] = m
+    # Interaktiver Start (NICHT yolo-autonom — User chattet mit). Folder-Kontext vorweg.
+    ctx_fm, ctx_body = _read_orko(base)
+    if ctx_fm or ctx_body:
+        (base / ".orko").mkdir(exist_ok=True)
+    tmpl = ag["cmd_template"]
+    inner = (tmpl.replace("{cwd}", str(base)).replace("{briefing_file}", "/dev/null")
+                 .replace("{briefing_text}", "").replace("{file}", str(base)))
+    proc = await asyncio.create_subprocess_exec(
+        "tmux", "new-session", "-d", "-s", sess, "bash", "-lc", inner, start_new_session=True)
+    await proc.wait()
+    # pipe-pane: Output verlustfrei in den rawlog (append)
+    await (await asyncio.create_subprocess_exec(
+        "tmux", "pipe-pane", "-o", "-t", sess, f"cat >> {rawlog}")).wait()
+    _chat_append(cid, {"role": "event", "kind": "started", "agent": agent_id})
+    _chat_save_meta(m)
+    return JSONResponse({"ok": True, "id": cid, "session": sess, "title": m["title"]})
+
+
+@app.post(f"{ROOT}/api/chat/{{cid}}/send")
+async def chat_send(cid: str, text: str = Form(...)) -> JSONResponse:
+    m = _chat_rehydrate(cid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Session")
+    if not _chat_alive(m["session"]):
+        raise HTTPException(409, "Session beendet")
+    import subprocess
+    subprocess.run(["tmux", "send-keys", "-t", m["session"], "-l", text], capture_output=True)
+    subprocess.run(["tmux", "send-keys", "-t", m["session"], "Enter"], capture_output=True)
+    _chat_append(cid, {"role": "user", "text": text})
+    return JSONResponse({"ok": True})
+
+
+def _chat_get_payload(cid: str) -> dict:
+    m = _chat_rehydrate(cid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Session")
+    # Frischen Agent-Output seit letztem Lesen aus rawlog segmentieren → JSONL
+    raw = Path(m["rawlog"])
+    if raw.is_file():
+        data = raw.read_text(encoding="utf-8", errors="replace")
+        seen = m.get("_rawpos", 0)
+        if len(data) > seen:
+            chunk = _ANSI_RE.sub("", data[seen:]).strip()
+            m["_rawpos"] = len(data)
+            if chunk:
+                _chat_append(cid, {"role": "agent", "text": chunk[:8000]})
+    return {"id": cid, "title": m["title"], "agent": m["agent"],
+            "root": m["root"], "path": m["path"], "status": _chat_status(m),
+            "turns": _chat_read_turns(m)}
+
+
+@app.post(f"{ROOT}/api/chat/{{cid}}/stop")
+async def chat_stop(cid: str) -> JSONResponse:
+    m = _chat_rehydrate(cid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Session")
+    import subprocess
+    subprocess.run(["tmux", "kill-session", "-t", m["session"]], capture_output=True)
+    m["status"] = "ended"; m["ended"] = time.time()
+    _chat_append(cid, {"role": "event", "kind": "ended"})
+    _chat_save_meta(m)
+    return JSONResponse({"ok": True})
+
+
+@app.get(f"{ROOT}/api/chat/sessions")
+async def chat_sessions(root: str = "", path: str = "") -> JSONResponse:
+    """Sessions EINES Ordners (laufend + archiviert) — aus .orko/sessions/*.meta."""
+    if not root:
+        return JSONResponse({"sessions": []})
+    base = _safe(root, path)
+    sdir = base / ".orko" / "sessions"
+    out = []
+    if sdir.is_dir():
+        for mf in sorted(sdir.glob("*.meta"), reverse=True):
+            try:
+                meta = json.loads(mf.read_text(encoding="utf-8", errors="replace"))
+            except ValueError:
+                continue
+            live = CHATS.get(meta.get("id"))
+            meta["status"] = _chat_status(live) if live else (meta.get("status") or "ended")
+            out.append(meta)
+    return JSONResponse({"sessions": out, "enabled": _tmux_spawn_enabled()})
+
+
+@app.post(f"{ROOT}/api/chat/{{cid}}/to-md")
+async def chat_to_md(cid: str, content: str = Form(...), name: str = Form("")) -> JSONResponse:
+    """Select-Text / Verlauf → Markdown-Datei IM Ordner der Session."""
+    m = _chat_rehydrate(cid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Session")
+    base = Path(m["cwd"])
+    safe_name = Path(name or "chat_notiz").name
+    if not safe_name.endswith(".md"):
+        safe_name += ".md"
+    dest = base / safe_name
+    n = 2
+    while dest.exists():
+        dest = base / f"{safe_name[:-3]}_{n}.md"; n += 1
+    dest.write_text(content, encoding="utf-8")
+    return JSONResponse({"ok": True, "file": dest.name})
+
+
+def _scan_all_sessions(limit: int = 500) -> list[dict]:
+    """Scannt alle echten FS-Roots nach .orko/sessions/*.meta (globale Übersicht/Suche-Basis)."""
+    out = []
+    for key, base in ROOTS.items():
+        if key.startswith("prov_"):
+            continue
+        try:
+            broot = base.resolve()
+        except OSError:
+            continue
+        if not broot.is_dir():
+            continue
+        for mf in broot.rglob(".orko/sessions/*.meta"):
+            try:
+                meta = json.loads(mf.read_text(encoding="utf-8", errors="replace"))
+            except (ValueError, OSError):
+                continue
+            meta["root_key"] = key
+            meta["_metafile"] = str(mf)
+            live = CHATS.get(meta.get("id"))
+            meta["status"] = _chat_status(live) if live else (meta.get("status") or "ended")
+            out.append(meta)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+@app.get(f"{ROOT}/api/chat/sessions/all")
+async def chat_sessions_all() -> JSONResponse:
+    """GLOBALE Übersicht aller Sessions (laufend + vergangen, alle Ordner)."""
+    sessions = sorted(_scan_all_sessions(), key=lambda m: m.get("started", 0), reverse=True)
+    return JSONResponse({"sessions": sessions, "enabled": _tmux_spawn_enabled()})
+
+
+@app.get(f"{ROOT}/api/chat/search")
+async def chat_search(q: str, cap: int = 80) -> JSONResponse:
+    """Volltext-grep über alle Chat-Verläufe (JSONL). Simpel, KEIN RAG (Backlog/entkoppelt)."""
+    ql = q.strip().lower()
+    if len(ql) < 2:
+        return JSONResponse({"hits": []})
+    hits = []
+    for meta in _scan_all_sessions():
+        jf = Path(meta["_metafile"]).with_suffix(".jsonl")
+        if not jf.is_file():
+            continue
+        try:
+            for line in jf.read_text(encoding="utf-8", errors="replace").splitlines():
+                obj = json.loads(line)
+                txt = obj.get("text", "")
+                if ql in txt.lower():
+                    idx = txt.lower().find(ql)
+                    snippet = txt[max(0, idx - 40):idx + 80].replace("\n", " ")
+                    hits.append({"id": meta.get("id"), "title": meta.get("title"),
+                                 "root": meta.get("root"), "path": meta.get("path"),
+                                 "role": obj.get("role"), "snippet": snippet, "t": obj.get("t")})
+                    if len(hits) >= cap:
+                        return JSONResponse({"hits": hits, "capped": True})
+        except (ValueError, OSError):
+            continue
+    return JSONResponse({"hits": hits})
+
+
+# Dynamische {cid}-GET-Route NACH den statischen (/sessions, /search) registriert —
+# FastAPI matcht in Reihenfolge, so kollidiert {cid} nicht mehr mit 'sessions'/'search'.
+@app.get(f"{ROOT}/api/chat/{{cid}}")
+async def chat_get(cid: str) -> JSONResponse:
+    return JSONResponse(_chat_get_payload(cid))
+
+
+@app.post(f"{ROOT}/api/chat/{{cid}}/resume")
+async def chat_resume(cid: str) -> JSONResponse:
+    """Beendete Session wieder aufnehmen: tmux neu im selben cwd, rawlog/JSONL fortschreiben.
+    Best-Guess: nutzt --resume falls der Agent es kann (Template-Flag), sonst frischer Start im cwd."""
+    # Aus Platte rehydrieren falls nicht mehr live
+    m = _chat_rehydrate(cid)
+    if not m:
+        for meta in _scan_all_sessions():
+            if meta.get("id") == cid:
+                base = _safe(meta["root"], meta.get("path", ""))
+                sdir = base / ".orko" / "sessions"
+                stem = Path(meta["_metafile"]).stem
+                m = {**meta, "cwd": str(base), "session": f"orkc_{cid}",
+                     "jsonl": str(sdir / f"{stem}.jsonl"), "rawlog": str(sdir / f"{stem}.rawlog"),
+                     "meta": meta["_metafile"]}
+                CHATS[cid] = m
+                break
+    if not m:
+        raise HTTPException(404, "Unbekannte Session")
+    if not _tmux_spawn_enabled():
+        raise HTTPException(403, "tmux-Spawn deaktiviert")
+    if _chat_alive(m["session"]):
+        return JSONResponse({"ok": True, "already": True})
+    ag = next((a for a in _agent_registry() if a["id"] == m["agent"]), None)
+    if not ag:
+        raise HTTPException(400, "Agent nicht mehr verfügbar")
+    base = Path(m["cwd"])
+    tmpl = ag.get("cmd_template_resume") or ag["cmd_template"]
+    inner = (tmpl.replace("{cwd}", str(base)).replace("{briefing_file}", "/dev/null")
+                 .replace("{briefing_text}", "").replace("{file}", str(base)))
+    await (await asyncio.create_subprocess_exec(
+        "tmux", "new-session", "-d", "-s", m["session"], "bash", "-lc", inner,
+        start_new_session=True)).wait()
+    await (await asyncio.create_subprocess_exec(
+        "tmux", "pipe-pane", "-o", "-t", m["session"], f"cat >> {m['rawlog']}")).wait()
+    m["status"] = "running"; m["ended"] = None; m["_rawpos"] = 0
+    _chat_append(cid, {"role": "event", "kind": "resumed"})
+    _chat_save_meta(m)
+    return JSONResponse({"ok": True, "resumed": True})
+
+
 @app.post(f"{ROOT}/api/agent/compose")
 async def agent_compose(root: str = Form(...), path: str = Form(""),
                         kind: str = Form("text"), prompt: str = Form(...),
