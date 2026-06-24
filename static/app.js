@@ -472,11 +472,13 @@ function openLightbox(root, rel, list){
 }
 function lbGo(delta){
   if(!lb.list || lb.list.length<2) return;
-  lb.idx=(lb.idx+delta+lb.list.length)%lb.list.length;
+  if(delta==='rnd'){ let n; do{ n=Math.floor(Math.random()*lb.list.length); }while(n===lb.idx && lb.list.length>1); lb.idx=n; }
+  else lb.idx=(lb.idx+delta+lb.list.length)%lb.list.length;
   const it=lb.list[lb.idx];
   lb.root=it.root; lb.rel=it.rel; lb.url=`${ROOT}/api/fs/raw?root=${it.root}&path=${encodeURIComponent(it.rel)}`;
   lb.scale=1; lb.rot=0; lb.x=0; lb.y=0;
   lbCrossfade(lb.url, it.rel.split('/').pop());
+  if(lb.autoplay) lbTimerRestart();        // Timer-Balken bei jedem Wechsel neu (auch manuell)
 }
 function lbCrossfade(url, name){
   const stage=$('#lb-stage'); if(!stage) return;
@@ -496,13 +498,26 @@ function lbCrossfade(url, name){
   };
   if(img.complete) reveal(); else img.onload=reveal;
 }
+// Diashow-Optionen (persistiert)
+const LB_OPT={ get dur(){return +(localStorage.getItem('lbDur')||5000);}, set dur(v){localStorage.setItem('lbDur',v); lbTimerRestart();},
+  get fx(){return localStorage.getItem('lbFx')||'fade';}, set fx(v){localStorage.setItem('lbFx',v); const s=$('#lb-stage'); if(s) s.dataset.fx=v;},
+  get rnd(){return localStorage.getItem('lbRnd')==='1';}, set rnd(v){localStorage.setItem('lbRnd', v?'1':'0');} };
 function lbPlay(){
   if(lb.autoplay){ lbStop(); return; }
-  lb.autoplay=setInterval(()=>lbGo(1), 5000);
+  lb.autoplay=setInterval(()=>lbGo(LB_OPT.rnd?'rnd':1), LB_OPT.dur);
   const b=$('#lb-play'); if(b){ b.textContent='⏸'; b.title='Diashow pausieren'; }
+  lbTimerRestart();
 }
 function lbStop(){ if(lb.autoplay){ clearInterval(lb.autoplay); lb.autoplay=null; }
-  const b=$('#lb-play'); if(b){ b.textContent='▶'; b.title='Diashow starten'; } }
+  const b=$('#lb-play'); if(b){ b.textContent='▶'; b.title='Diashow starten'; }
+  const t=$('#lb-timer'); if(t) t.classList.remove('run'); }
+// CSS-getriebener Timer-Balken: Klasse neu setzen (Reflow-Trick) → Animation läuft frisch
+function lbTimerRestart(){
+  const t=$('#lb-timer'); if(!t) return;
+  t.classList.remove('run'); void t.offsetWidth;          // Reflow erzwingen
+  t.style.setProperty('--lb-dur', LB_OPT.dur+'ms');
+  if(lb.autoplay) t.classList.add('run');
+}
 async function lbFullscreen(){
   const el=$('#lightbox'); if(!el) return;
   try{ if(!document.fullscreenElement) await el.requestFullscreen(); else await document.exitFullscreen(); }catch(e){}
@@ -518,7 +533,12 @@ function showLightbox(url, name){
       <span class="lb-spacer"></span>
       ${lb.list&&lb.list.length>1?`<button class="lb-btn" onclick="lbGo(-1)" title="Vorheriges (←)">‹</button>
       <button class="lb-btn" onclick="lbGo(1)" title="Nächstes (→)">›</button>
-      <button class="lb-btn" id="lb-play" onclick="lbPlay()" title="Diashow starten (Leertaste)">▶</button>`:''}
+      <button class="lb-btn" id="lb-play" onclick="lbPlay()" title="Diashow starten (Leertaste)">▶</button>
+      <select class="lb-sel" id="lb-dur" title="Bildzeit" onchange="LB_OPT.dur=+this.value; if(lb.autoplay){lbStop();lbPlay();}">
+        <option value="2000">2s</option><option value="3000">3s</option><option value="5000">5s</option><option value="8000">8s</option><option value="12000">12s</option></select>
+      <select class="lb-sel" id="lb-fx" title="Übergang" onchange="LB_OPT.fx=this.value">
+        <option value="fade">Crossfade</option><option value="zoom">Zoom</option><option value="slide">Slide</option><option value="none">Hart</option></select>
+      <button class="lb-btn" id="lb-rnd" onclick="LB_OPT.rnd=!LB_OPT.rnd; this.classList.toggle('on',LB_OPT.rnd)" title="Zufällige Reihenfolge">🔀</button>`:''}
       <button class="lb-btn" onclick="lbZoom(1.25)" title="Zoom +">＋</button>
       <button class="lb-btn" onclick="lbZoom(0.8)" title="Zoom −">－</button>
       <button class="lb-btn" onclick="lbRotate()" title="Drehen">⟳</button>
@@ -530,10 +550,16 @@ function showLightbox(url, name){
       <button class="lb-btn danger" onclick="lbDelete()" title="Löschen">🗑</button>`:''}
       <button class="lb-btn" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
     </div>
+    <div class="lb-timer" id="lb-timer"></div>
     <div class="lb-stage" id="lb-stage"><div class="lb-layer"><img id="lb-img" src="${url}"></div></div>
     <div class="lb-foot">${lb.list&&lb.list.length>1?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · F = Vollbild · Esc = schließen</div>
     <div id="lb-panel"></div>`;
   el.classList.add('open');
+  // Diashow-Optionen aus localStorage in die Controls + Stage spiegeln
+  const stage=$('#lb-stage'); if(stage) stage.dataset.fx=LB_OPT.fx;
+  const dsel=$('#lb-dur'); if(dsel) dsel.value=String(LB_OPT.dur);
+  const fsel=$('#lb-fx'); if(fsel) fsel.value=LB_OPT.fx;
+  const rb=$('#lb-rnd'); if(rb) rb.classList.toggle('on', LB_OPT.rnd);
   wireLightbox();
 }
 function lbApply(){ const i=$('#lb-img'); if(i) i.style.transform=`translate(${lb.x}px,${lb.y}px) scale(${lb.scale}) rotate(${lb.rot}deg)`; }

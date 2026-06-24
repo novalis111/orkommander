@@ -990,3 +990,24 @@ footer span{color:var(--gold)}
 .q-go:hover{box-shadow:0 0 10px #1d6e6e55; background:var(--surface-3)}
 .qrow{display:flex; align-items:center; gap:var(--space-2)}
 .qrow .q-info{flex:1; min-width:0}
+
+/* ── Diashow: dezenter Timer-Balken (CSS-getrieben, läuft synchron zum Autoplay) ── */
+.lb-timer{position:absolute; top:0; left:0; height:2px; width:0; z-index:5; pointer-events:none;
+  background:linear-gradient(90deg, #1d6e6e, var(--cyan)); box-shadow:0 0 8px var(--cyan); opacity:0}
+.lb-timer.run{opacity:.85; animation:lbTimer var(--lb-dur,5000ms) linear forwards}
+@keyframes lbTimer{from{width:0} to{width:100%}}
+/* Übergang einen Tick eleganter: Crossfade + sanftes Zoom + kurzer Blur-In (KISS) */
+.lb-layer.lb-enter{opacity:0; transform:scale(1.05); filter:blur(6px)}
+.lb-layer{transition:opacity .5s ease, transform .5s ease, filter .5s ease}
+
+/* ── Diashow-Optionen-Controls (Zeit/Übergang/Random) ── */
+.lb-sel{background:var(--surface-2); border:1px solid var(--bd); color:var(--cyan); border-radius:var(--radius-sm);
+  padding:4px 6px; font-family:'JetBrains Mono',monospace; font-size:12px; cursor:pointer; -webkit-appearance:none; appearance:none}
+.lb-sel:hover{border-color:var(--cyan)}
+#lb-rnd.on{color:var(--cyan); background:var(--surface-3); box-shadow:0 0 8px #1d6e6e55}
+/* ── Übergangs-Varianten (data-fx auf #lb-stage steuert den lb-enter-Startzustand) ── */
+.lb-stage[data-fx="fade"] .lb-layer.lb-enter{opacity:0; transform:scale(1.05); filter:blur(6px)}
+.lb-stage[data-fx="zoom"] .lb-layer.lb-enter{opacity:0; transform:scale(1.35)}
+.lb-stage[data-fx="slide"] .lb-layer.lb-enter{opacity:0; transform:translateX(8%)}
+.lb-stage[data-fx="none"] .lb-layer{transition:none}
+.lb-stage[data-fx="none"] .lb-layer.lb-enter{opacity:1; transform:none; filter:none}
