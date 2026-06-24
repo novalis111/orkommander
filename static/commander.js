@@ -208,7 +208,8 @@ function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'
 function cmdSortEntries(t){
   const s=cmdSort();
   t.entries.sort((a,b)=>{
-    if(a.dir!==b.dir) return a.dir?-1:1;          // Ordner immer zuerst
+    if(a.up!==b.up) return a.up?-1:1;             // ".." IMMER ganz oben (sortier-unabhängig)
+    if(a.dir!==b.dir) return a.dir?-1:1;          // dann Ordner vor Dateien
     let r;
     if(s.by==='size') r=(a.size||0)-(b.size||0);
     else if(s.by==='mtime') r=(a.mtime||0)-(b.mtime||0);
@@ -295,19 +296,25 @@ function cmdRender(i){
     CMD.panes.forEach(p=>p.tabs.forEach(tb=>{tb.cur=0; tb.sel=new Set();}));
     cmdResort();
   });
-  // Drop in den Pane: OS-Dateien → Upload-Modal; interne Orko-Nutzlast → Move/Copy zwischen Panes
-  box.addEventListener('dragover', (e)=>{
-    const ty=e.dataTransfer.types;
-    if(ty.includes('Files')||ty.includes('application/x-orko')){ e.preventDefault(); box.classList.add('pane-drag');
-      e.dataTransfer.dropEffect=(e.ctrlKey||e.altKey)?'copy':'move'; } });
-  box.addEventListener('dragleave', (e)=>{ if(e.target===box) box.classList.remove('pane-drag'); });
-  box.addEventListener('drop', (e)=>{ box.classList.remove('pane-drag');
-    const orko=e.dataTransfer.getData('application/x-orko');
-    if(orko){ e.preventDefault();                       // interner Pane-zu-Pane-Transfer
-      try{ const p=JSON.parse(orko); cmdDropTransfer(p, i, e.ctrlKey||e.altKey); }catch(_){ }
-      return; }
-    if(!e.dataTransfer.files.length) return; e.preventDefault();
-    CMD.active=i; const t=tab(i); uploadOpen(t.root, t.path, [...e.dataTransfer.files]); });
+  box.dataset.i=i;
+  // Drop-Handler EINMALIG verdrahten (box lebt dauerhaft; cmdRender ersetzt nur innerHTML →
+  // addEventListener würde sich sonst bei jedem Render stapeln und N-fach feuern). Index via box.dataset.i.
+  if(!box.dataset.dragWired){
+    box.dataset.dragWired='1';
+    box.addEventListener('dragover', (e)=>{
+      const ty=e.dataTransfer.types;
+      if(ty.includes('Files')||ty.includes('application/x-orko')){ e.preventDefault(); box.classList.add('pane-drag');
+        e.dataTransfer.dropEffect=(e.ctrlKey||e.altKey)?'copy':'move'; } });
+    box.addEventListener('dragleave', (e)=>{ if(e.target===box) box.classList.remove('pane-drag'); });
+    box.addEventListener('drop', (e)=>{ box.classList.remove('pane-drag');
+      const bi=+box.dataset.i;
+      const orko=e.dataTransfer.getData('application/x-orko');
+      if(orko){ e.preventDefault();                       // interner Pane-zu-Pane-Transfer
+        try{ const p=JSON.parse(orko); cmdDropTransfer(p, bi, e.ctrlKey||e.altKey); }catch(_){ }
+        return; }
+      if(!e.dataTransfer.files.length) return; e.preventDefault();
+      CMD.active=bi; const t=tab(bi); uploadOpen(t.root, t.path, [...e.dataTransfer.files]); });
+  }
   // Quick-Action-Buttons (Norton-Stil über dem Ordner)
   box.querySelectorAll('.qa[data-qa]').forEach(b=>b.onclick=(ev)=>{
     ev.stopPropagation(); CMD.active=i; const qa=b.dataset.qa;
