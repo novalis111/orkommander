@@ -1993,6 +1993,107 @@ async def agent_spawn_cmd(root: str = Form(...), path: str = Form(""), agent_id:
     return JSONResponse({"cmd": cmd, "briefing_path": str(bf), "yolo": bool(yolo)})
 
 
+# ── „Agent hier starten" Stufe 2: Mission Control (tmux-Spawn) — RCE, GEGATET ──
+# NUR aktiv mit ENABLE_TMUX_SPAWN=true (.env) UND Auth (Middleware schützt /api/mission/*).
+MISSIONS: dict[str, dict] = {}
+MISSION_PROMPT = (
+    "\n\n---\nMISSIONS-MODUS: Du arbeitest vollständig autonom. KEINE interaktiven Rückfragen — "
+    "bei Unklarheit triff die beste begründete Annahme und dokumentiere sie. Schreibe deinen GESAMTEN "
+    "Fortschritt + Ergebnis ausschließlich nach ./MISSION_REPORT.md (Frontmatter `status: running` beim "
+    "Start, am Ende `status: done` oder `status: failed`; darunter ein Markdown-Log). Arbeite bis die "
+    "Mission abgeschlossen ist, dann beende dich.\n")
+
+
+def _tmux_spawn_enabled() -> bool:
+    return os.environ.get("ENABLE_TMUX_SPAWN", "").lower() in ("1", "true", "yes")
+
+
+@app.post(f"{ROOT}/api/mission/spawn")
+async def mission_spawn(root: str = Form(...), path: str = Form(""), agent_id: str = Form(...),
+                        briefing: str = Form(""), yolo: int = Form(1)) -> JSONResponse:
+    """Startet einen Agenten in eigener tmux-Session (orkm_<id>), fire-and-forget.
+    GEGATET: ENABLE_TMUX_SPAWN + Auth. Mission läuft autonom, Report via MISSION_REPORT.md."""
+    if not _tmux_spawn_enabled():
+        raise HTTPException(403, "tmux-Spawn deaktiviert (ENABLE_TMUX_SPAWN=true in .env setzen)")
+    import shutil as _sh
+    if not _sh.which("tmux"):
+        raise HTTPException(500, "tmux nicht installiert")
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    ag = next((a for a in _agent_registry() if a["id"] == agent_id), None)
+    if not ag:
+        raise HTTPException(400, "Unbekannter Agent")
+    mid = uuid.uuid4().hex[:10]
+    sess = f"orkm_{mid}"
+    ctx_fm, ctx_body = _read_orko(base)
+    ctx = (f"# Kontext: {ctx_fm.get('purpose','')}\n{ctx_body}\n\n" if (ctx_fm or ctx_body) else "")
+    full = ctx + (briefing or "Arbeite in diesem Ordner.") + MISSION_PROMPT
+    orko_dir = base / ".orko"; orko_dir.mkdir(exist_ok=True)
+    bf = orko_dir / f"mission_{mid}.md"; bf.write_text(full + "\n", encoding="utf-8")
+    # Mission läuft IMMER yolo (autonom = ohne Rückfragen, sonst hängt der Agent)
+    tmpl = ag.get("cmd_template_yolo") or ag["cmd_template"]
+    inner = (tmpl.replace("{cwd}", str(base)).replace("{briefing_file}", str(bf))
+                 .replace("{briefing_text}", full.replace('"', '\\"')).replace("{file}", str(base)))
+    # tmux-Session detached starten — NUR orkm_-Präfix (nie fremde Sessions)
+    proc = await asyncio.create_subprocess_exec(
+        "tmux", "new-session", "-d", "-s", sess, "bash", "-lc", inner,
+        start_new_session=True)
+    await proc.wait()
+    MISSIONS[mid] = {"id": mid, "session": sess, "agent": agent_id, "root": root, "path": path,
+                     "cwd": str(base), "report": str(base / "MISSION_REPORT.md"),
+                     "started": time.time(), "state": "running"}
+    return JSONResponse({"ok": True, "mission_id": mid, "session": sess})
+
+
+def _mission_status(m: dict) -> str:
+    """Live-Status: tmux-Session weg → done/killed; sonst Frontmatter aus MISSION_REPORT.md."""
+    rep = Path(m["report"])
+    if rep.is_file():
+        try:
+            fm, _ = _split_frontmatter(rep.read_text(encoding="utf-8", errors="replace"))
+            st = (fm.get("status") or "").strip().lower()
+            if st in ("done", "failed"):
+                return st
+        except Exception:  # noqa: BLE001
+            pass
+    # Session noch da?
+    import subprocess
+    alive = subprocess.run(["tmux", "has-session", "-t", m["session"]],
+                           capture_output=True).returncode == 0
+    return "running" if alive else "ended"
+
+
+@app.get(f"{ROOT}/api/missions")
+async def missions_list() -> JSONResponse:
+    out = []
+    for m in sorted(MISSIONS.values(), key=lambda x: x["started"], reverse=True):
+        m["state"] = _mission_status(m)
+        out.append({k: m.get(k) for k in ("id", "session", "agent", "root", "path", "started", "state")})
+    return JSONResponse({"missions": out, "enabled": _tmux_spawn_enabled()})
+
+
+@app.get(f"{ROOT}/api/mission/{{mid}}/report")
+async def mission_report(mid: str) -> JSONResponse:
+    m = MISSIONS.get(mid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Mission")
+    rep = Path(m["report"])
+    return JSONResponse({"markdown": rep.read_text(encoding="utf-8", errors="replace") if rep.is_file() else "_(noch kein Report)_",
+                         "state": _mission_status(m)})
+
+
+@app.post(f"{ROOT}/api/mission/{{mid}}/kill")
+async def mission_kill(mid: str) -> JSONResponse:
+    m = MISSIONS.get(mid)
+    if not m:
+        raise HTTPException(404, "Unbekannte Mission")
+    import subprocess
+    subprocess.run(["tmux", "kill-session", "-t", m["session"]], capture_output=True)  # nur orkm_-Session
+    m["state"] = "killed"
+    return JSONResponse({"ok": True})
+
+
 @app.post(f"{ROOT}/api/agent/compose")
 async def agent_compose(root: str = Form(...), path: str = Form(""),
                         kind: str = Form("text"), prompt: str = Form(...),
