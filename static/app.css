@@ -474,12 +474,18 @@ footer span{color:var(--gold)}
 .fkey-hint{flex:1; text-align:right; color:var(--ash); font-size:11px; min-width:180px}
 
 /* ── Kontextmenü ── */
-.cmd-menu{position:fixed; z-index:90; background:var(--surface-2); border:1px solid var(--bd-strong);
-  border-radius:var(--radius-lg); box-shadow:0 16px 50px #000b; padding:var(--space-1); min-width:210px}
-.cmd-mi{padding:var(--space-2) var(--space-4); min-height:var(--tap-sm); display:flex; align-items:center;
-  font-size:13px; color:var(--parch); cursor:pointer; border-radius:var(--radius-sm); white-space:nowrap}
-.cmd-mi:hover{background:var(--grad-magic); color:var(--gold-bright)}
-.cmd-sep{height:1px; background:var(--bd); margin:var(--space-1) var(--space-2)}
+/* ══ Kontextmenü — Clean Matrix: Cyan-Glow-Rand, scharfer Hover-Akzent, klare Staffelung ══ */
+.cmd-menu{position:fixed; z-index:90; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+  border:1px solid var(--bd-active); border-radius:var(--radius-md);
+  box-shadow:0 16px 50px #000c, 0 0 0 1px #5fe3d81f, 0 0 24px #5fe3d815; padding:5px; min-width:218px}
+.cmd-mi{padding:8px 12px; min-height:var(--tap-sm); display:flex; align-items:center; gap:10px;
+  font-size:13px; color:var(--parch); cursor:pointer; border-radius:var(--radius-sm); white-space:nowrap;
+  position:relative; transition:background .12s, color .12s, box-shadow .12s}
+.cmd-mi:hover{background:linear-gradient(90deg,#5fe3d822,#5fe3d80a); color:var(--gold-bright); box-shadow:inset 2px 0 0 var(--cyan)}
+.cmd-mi.has-sub.sub-open{background:linear-gradient(90deg,#5fe3d81a,transparent); box-shadow:inset 2px 0 0 var(--cyan-dim)}
+.cmd-mi:hover .cmd-mi-key{opacity:1; color:var(--cyan)}
+.cmd-mi:hover .cmd-mi-arr{color:var(--gold-bright)}
+.cmd-sep{height:1px; background:linear-gradient(90deg,transparent,var(--bd-active) 30% 70%,transparent); margin:5px 8px}
 
 /* ── Agent-Edit Diff-Vorschau ── */
 .diffbox{max-height:50vh; overflow-y:auto; background:var(--surface-3); border:1px solid var(--bd);
@@ -562,10 +568,10 @@ footer span{color:var(--gold)}
 .tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer; padding-left:14px;
   font-size:12.5px; color:var(--parch); white-space:nowrap; border-radius:var(--radius-sm)}
 .tree-row:hover{background:var(--surface-2)}
-.tree-row.cur{background:linear-gradient(90deg,#5fe3d81a,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
-.tree-row.cur .tree-fi{margin-left:2px}   /* Folder-Icon weg vom Glow-Balken (nicht verstümmeln) */
+/* Aktive Zeile: Glow startet ERST nach dem Icon-Bereich (verschluckt das Icon nicht mehr) */
+.tree-row.cur{background:linear-gradient(90deg,transparent 0 30px,#5fe3d81a 30px,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
 .tree-row.cur .tree-nm{color:var(--cyan); font-weight:600}
-.tree-row.cur .tree-fi{color:var(--cyan)}
+.tree-row.cur .tree-fi{color:var(--gold-bright)}   /* gold bleibt — hebt sich vom cyan Glow ab */
 /* Ordner-Icon führt (Typ sofort erkennbar) */
 .tree-fi{width:18px; height:18px; flex-shrink:0; color:var(--gold); display:flex; align-items:center;
   justify-content:center; margin-right:7px}
@@ -1138,10 +1144,9 @@ footer span{color:var(--gold)}
 .editor-preview::-webkit-scrollbar-thumb:hover, .editor-preview-side::-webkit-scrollbar-thumb:hover, #cv-edit::-webkit-scrollbar-thumb:hover{
   background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
 
-/* ── Kontextmenü-Submenus (W3/W4) ── */
+/* ── Kontextmenü-Submenus ── */
 .cmd-mi.has-sub{position:relative}
-.cmd-mi-arr{position:absolute; right:10px; color:var(--cyan); font-size:11px}
-.cmd-submenu{position:absolute; left:100%; top:-4px; min-width:200px; z-index:60}
+.cmd-submenu{position:absolute; left:100%; top:-5px; min-width:200px; z-index:60}
 .cmd-submenu.flip-left{left:auto; right:100%}
 
 /* ── Tool-Galerie (W5) ── */
@@ -1228,14 +1233,16 @@ footer span{color:var(--gold)}
 .cs-dir{color:var(--ash); font-size:10px}
 .cs-line{color:var(--cyan-dim); font-size:10.5px; font-family:'JetBrains Mono',monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
-/* ── Kontextmenü-Politur: Shortcut-Hints + Konsequenz-Framing für Destruktives ── */
-.cmd-mi{display:flex; align-items:center; gap:10px}
+/* ── Kontextmenü-Item-Bausteine: Label · Shortcut-Hint · Submenu-Pfeil (klar gestaffelt rechts) ── */
 .cmd-mi-lbl{flex:1; white-space:nowrap}
-.cmd-mi-key{color:var(--ash); font-size:10.5px; font-family:'JetBrains Mono',monospace; opacity:.7; flex-shrink:0}
-.cmd-mi:hover .cmd-mi-key{opacity:.9}
+.cmd-mi-key{margin-left:auto; color:var(--ash); font-size:10.5px; font-family:'JetBrains Mono',monospace;
+  opacity:.65; flex-shrink:0; letter-spacing:.02em; transition:.12s}
 .cmd-mi.danger .cmd-mi-lbl{color:var(--ember)}
-.cmd-mi.danger:hover{background:#3a1410; color:var(--ember)}
-.cmd-mi-arr{margin-left:auto; color:var(--cyan); font-size:11px; flex-shrink:0}
+/* Submenu-Pfeil: prominentes Cyan-Dreieck rechts (kein Doppel-Chevron mehr — Label trägt keins) */
+.cmd-mi-arr{margin-left:auto; flex-shrink:0; width:9px; height:9px; position:relative; color:var(--cyan)}
+.cmd-mi-arr::before{content:""; position:absolute; top:0; left:1px;
+  border-left:6px solid currentColor; border-top:4.5px solid transparent; border-bottom:4.5px solid transparent; opacity:.8}
+.cmd-mi:hover .cmd-mi-arr::before, .cmd-mi.sub-open .cmd-mi-arr::before{opacity:1; filter:drop-shadow(0 0 4px #5fe3d8aa)}
 
 /* ── Multi-Rename: KI-Modus-Tabs ── */
 .mr-tabs{display:flex; gap:4px; margin-bottom:12px}

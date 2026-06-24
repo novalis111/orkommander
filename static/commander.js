@@ -898,7 +898,7 @@ function cmdMenu(ev, i, e){
     items.push(['🪄 Bearbeiten (Anweisung)', ()=>cmdToTool('kontext', i, e)]);
     items.push(['🔍 Hochskalieren', ()=>cmdToTool('upscale', i, e)]);
     items.push(['—', null]);
-    items.push(['🎨 KI-Bild ▸', [
+    items.push(['🎨 KI-Bild', [
       ['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)],
       ['🩹 Inpaint (Maske)', ()=>cmdToTool('inpaint', i, e)],
       ['🖼️ Erweitern (Outpaint)', ()=>cmdToTool('outpaint', i, e)],
@@ -906,7 +906,7 @@ function cmdMenu(ev, i, e){
       ['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)],
       ['💎 Foto restaurieren (SUPIR)', ()=>cmdToTool('supir', i, e)],
     ]]);
-    items.push(['🔧 Umwandeln ▸', [
+    items.push(['🔧 Umwandeln', [
       ['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)],
       ['🔤 Text auslesen (OCR)', ()=>cmdToTool('ocr', i, e)],
     ]]);
@@ -972,7 +972,7 @@ function showMenu(x,y,items){
     if(it[0]==='—') return '<div class="cmd-sep"></div>';
     const sub=isSub(it), hint=(!sub && it[2])?`<span class="cmd-mi-key">${esc(it[2])}</span>`:'';
     const danger=(!sub && it[3]==='danger')?' danger':'';
-    const arr=sub?'<span class="cmd-mi-arr">▸</span>':'';
+    const arr=sub?'<span class="cmd-mi-arr"></span>':'';   // Chevron = reines CSS-Dreieck (kein Text)
     return `<div class="cmd-mi${sub?' has-sub':''}${danger}" data-i="${i}"><span class="cmd-mi-lbl">${it[0]}</span>${hint}${arr}</div>`;
   }).join('');
   document.body.appendChild(m);
@@ -983,6 +983,8 @@ function showMenu(x,y,items){
     const it=items[+mi.dataset.i];
     if(isSub(it)){
       mi.onmouseenter=()=>{ m.querySelectorAll('.cmd-submenu').forEach(s=>s.remove());
+        m.querySelectorAll('.cmd-mi.sub-open').forEach(s=>s.classList.remove('sub-open'));
+        mi.classList.add('sub-open');   // Träger bleibt hervorgehoben, solange Submenu offen
         const sub=document.createElement('div'); sub.className='cmd-menu cmd-submenu';
         sub.innerHTML=it[1].map((s,si)=> s[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-si="${si}">${s[0]}</div>`).join('');
         mi.appendChild(sub);
