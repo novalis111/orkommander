@@ -507,16 +507,27 @@ function cmdMultiRename(i){
   if(!items.length && t.cur!=null && t.entries[t.cur] && !t.entries[t.cur].dir) items=[t.entries[t.cur]];
   if(!items.length){ toast('ℹ️','Nichts gewählt', 'Dateien markieren (Strg+Klick / Strg++)', null,null,true); return; }
   if($('#mr-modal')) $('#mr-modal').remove();
+  const hasImg=items.some(e=>e.kind==='image');
   const el=document.createElement('div'); el.id='mr-modal'; el.className='orko-ask';
   el.innerHTML=`<div class="oa-box mr-box">
     <div class="oa-h"><span>✎ Mehrfach umbenennen</span><small>${items.length} Datei(en)</small></div>
-    <div class="mr-form">
+    <div class="mr-tabs">
+      <button class="mr-tab on" data-mode="pattern">⚙ Muster / RegEx</button>
+      <button class="mr-tab" data-mode="ai"${hasImg?'':' disabled title="nur für Bilder"'}>✨ Orko (nach Inhalt)</button>
+    </div>
+    <div class="mr-form" id="mr-pane-pattern">
       <label>Muster <input id="mr-pat" value="[N]" placeholder="[N] [C2] [E]"></label>
       <label>Suchen <input id="mr-find" placeholder="(Text)"></label>
       <label>Ersetzen <input id="mr-repl" placeholder="(durch)"></label>
       <label>Zähler ab <input id="mr-start" type="number" value="1" style="width:64px"></label>
     </div>
-    <div class="mr-legend">[N]=Name · [C]/[C3]=Zähler · [E]=Endung · Suchen/Ersetzen wirkt auf [N]</div>
+    <div class="mr-ai" id="mr-pane-ai" hidden>
+      <label class="mr-ai-l">Orkos Auftrag
+        <input id="mr-instr" placeholder="z.B. 'benenne nach Motiv' · 'Hunde als hund_NN, Rest unverändert' · 'Ort + Datum'"></label>
+      <button class="oa-x" id="mr-ask">✨ Orko schauen lassen</button>
+      <span class="mr-ai-hint">Orko sieht jedes Bild an und schlägt Namen vor — du prüfst unten, bevor umbenannt wird.</span>
+    </div>
+    <div class="mr-legend" id="mr-legend">[N]=Name · [C]/[C3]=Zähler · [E]=Endung · Suchen/Ersetzen wirkt auf [N]</div>
     <div class="mr-preview" id="mr-prev"></div>
     <div class="oa-bar"><button class="oa-x" id="mr-x">Abbrechen</button><button class="oa-send" id="mr-do">▸ Umbenennen</button></div>
   </div>`;
@@ -524,6 +535,24 @@ function cmdMultiRename(i){
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
   overlayEsc(el, ()=>el.remove());
   $('#mr-x').onclick=()=>el.remove();
+  let mode='pattern', aiRows=null;
+  el.querySelectorAll('.mr-tab').forEach(b=>b.onclick=()=>{ if(b.disabled) return;
+    mode=b.dataset.mode; el.querySelectorAll('.mr-tab').forEach(x=>x.classList.toggle('on',x===b));
+    $('#mr-pane-pattern').hidden=mode!=='pattern'; $('#mr-pane-ai').hidden=mode!=='ai';
+    $('#mr-legend').hidden=mode!=='pattern'; renderPrev(); });
+  $('#mr-instr')&&($('#mr-instr').onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') $('#mr-ask').click(); });
+  $('#mr-ask')&&($('#mr-ask').onclick=async()=>{
+    const imgs=items.filter(e=>e.kind==='image');
+    $('#mr-prev').innerHTML='<div class="casting"><div class="ring"></div>Orko schaut sich '+imgs.length+' Bild(er) an…</div>';
+    const fd=new FormData(); fd.append('root',t.root); fd.append('instruction',$('#mr-instr').value);
+    fd.append('paths', JSON.stringify(imgs.map(e=>e.rel)));
+    try{ const r=await fetch(`${ROOT}/api/fs/ai-rename`,{method:'POST',body:fd});
+      if(!r.ok) throw new Error(r.status); const d=await r.json();
+      aiRows=d.suggestions.filter(s=>s.newname).map(s=>({path:s.path, old:s.old, newname:s.newname}));
+      renderPrev();
+      if(!aiRows.length) $('#mr-prev').innerHTML='<div class="mr-empty">Orko hat keine passenden Bilder gefunden.</div>';
+    }catch(e){ $('#mr-prev').innerHTML='<div class="errbox">KI-Benennung fehlgeschlagen</div>'; }
+  });
   const calc=()=>{
     const pat=$('#mr-pat').value, find=$('#mr-find').value, repl=$('#mr-repl').value, start=parseInt($('#mr-start').value)||1;
     return items.map((e,n)=>{
@@ -535,12 +564,15 @@ function cmdMultiRename(i){
       return {path:e.rel, old:e.name, newname:out};
     });
   };
-  const renderPrev=()=>{ const rows=calc();
+  const curRows=()=> mode==='ai' ? (aiRows||[]) : calc();
+  const renderPrev=()=>{ const rows=curRows();
+    if(mode==='ai' && !rows.length){ $('#mr-prev').innerHTML='<div class="mr-empty">Noch keine KI-Vorschläge — Auftrag eingeben + „Orko schauen lassen".</div>'; return; }
     $('#mr-prev').innerHTML=rows.map(r=>`<div class="mr-row"><span class="mr-o">${esc(r.old)}</span><span class="mr-arr">→</span><span class="mr-n">${esc(r.newname)}</span></div>`).join(''); };
   el.querySelectorAll('.mr-form input').forEach(inp=>{ inp.oninput=renderPrev; inp.onkeydown=e=>e.stopPropagation(); });
   renderPrev();
   $('#mr-do').onclick=async()=>{
-    const rows=calc().map(r=>({path:r.path, newname:r.newname}));
+    const rows=curRows().map(r=>({path:r.path, newname:r.newname}));
+    if(!rows.length){ toast('ℹ️','Nichts zu tun', mode==='ai'?'Erst Orko schauen lassen':'', null,null,true); return; }
     const fd=new FormData(); fd.append('root',t.root); fd.append('pairs',JSON.stringify(rows));
     const r=await fetch(`${ROOT}/api/fs/batch-rename`,{method:'POST',body:fd});
     if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){} toast('⚠️','Fehlgeschlagen', ''+m, null,null,true); return; }

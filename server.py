@@ -1990,6 +1990,75 @@ async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSON
     return JSONResponse({"ok": True, "renamed": len(plan)})
 
 
+def _img_data_url(fp: Path, px: int = 384) -> str | None:
+    """Bild → kleines base64-JPEG-Data-URL (token-sparend für Vision). None bei Fehler."""
+    try:
+        from PIL import Image
+        import base64, io
+        with Image.open(fp) as im:
+            im.draft("RGB", (px, px))
+            im = im.convert("RGB")
+            im.thumbnail((px, px), Image.LANCZOS)
+            buf = io.BytesIO(); im.save(buf, "JPEG", quality=80)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@app.post(f"{ROOT}/api/fs/ai-rename")
+async def fs_ai_rename(root: str = Form(...), paths: str = Form(...), instruction: str = Form("")) -> JSONResponse:
+    """KI-Benennungs-VORSCHLAG (schreibt NICHT): Orko schaut jedes Bild an + schlägt einen
+    Dateinamen nach instruction vor. Ergebnis → Frontend-Vorschau, User bestätigt via batch-rename (SANE)."""
+    try:
+        rels = json.loads(paths)
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Ungültige Liste")
+    if not isinstance(rels, list) or not rels:
+        raise HTTPException(400, "Leere Liste")
+    if len(rels) > 60:
+        raise HTTPException(400, "Zu viele Bilder für einen KI-Lauf (max 60)")
+    instr = (instruction or "").strip() or "Vergib einen kurzen, beschreibenden Dateinamen nach Bildinhalt."
+    sys_prompt = ("Du benennst Bilddateien. Antworte mit EINEM kurzen Dateinamen OHNE Endung, "
+                  "nur Kleinbuchstaben/Ziffern/Unterstrich, keine Umlaute, max 50 Zeichen, KEINE Erklärung. "
+                  "Folge der Nutzer-Vorgabe. Wenn das Bild nicht zur Vorgabe passt, antworte exakt mit SKIP.")
+    out = []
+    for rel in rels:
+        fp = _safe(root, rel)
+        if not fp.is_file() or _is_blocked(fp):
+            continue
+        ext = fp.suffix
+        data_url = _img_data_url(fp)
+        if not data_url:
+            continue
+        try:
+            msg = [{"role": "system", "content": sys_prompt},
+                   {"role": "user", "content": [
+                       {"type": "text", "text": f"Vorgabe: {instr}\nAktueller Name: {fp.name}"},
+                       {"type": "image_url", "image_url": {"url": data_url}}]}]
+            raw = orkoprox_chat(msg, max_tokens=40, timeout=60).strip()
+            import re as _re
+            base = _re.sub(r"[^a-z0-9_]+", "_", raw.lower()).strip("_")[:50]
+            if not base or raw.upper().startswith("SKIP"):
+                out.append({"path": rel, "old": fp.name, "newname": None, "skip": True})
+            else:
+                out.append({"path": rel, "old": fp.name, "newname": base + ext})
+        except Exception as e:  # noqa: BLE001
+            out.append({"path": rel, "old": fp.name, "newname": None, "error": str(e)[:80]})
+    # Eindeutigkeit: bei Namens-Kollision _2/_3 anhängen (vor der User-Vorschau)
+    seen: dict[str, int] = {}
+    for it in out:
+        nn = it.get("newname")
+        if not nn:
+            continue
+        if nn in seen:
+            seen[nn] += 1
+            stem, dot, ex = nn.rpartition(".")
+            it["newname"] = f"{stem}_{seen[nn]}{dot}{ex}" if dot else f"{nn}_{seen[nn]}"
+        else:
+            seen[nn] = 1
+    return JSONResponse({"suggestions": out})
+
+
 @app.post(f"{ROOT}/api/fs/mkdir")
 async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
     target = _safe(root, path)

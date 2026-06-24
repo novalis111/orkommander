@@ -1194,3 +1194,17 @@ footer span{color:var(--gold)}
 .cmd-mi.danger .cmd-mi-lbl{color:var(--ember)}
 .cmd-mi.danger:hover{background:#3a1410; color:var(--ember)}
 .cmd-mi-arr{margin-left:auto; color:var(--cyan); font-size:11px; flex-shrink:0}
+
+/* ── Multi-Rename: KI-Modus-Tabs ── */
+.mr-tabs{display:flex; gap:4px; margin-bottom:12px}
+.mr-tab{flex:1; background:#0f262a; border:1px solid var(--bd); color:var(--ash); font:inherit; font-size:12.5px; padding:8px; border-radius:7px; cursor:pointer; transition:.15s}
+.mr-tab:hover:not(:disabled){border-color:var(--cyan); color:var(--parch)}
+.mr-tab.on{border-color:var(--gold); color:var(--gold-bright); background:#13343a}
+.mr-tab:disabled{opacity:.4; cursor:not-allowed}
+.mr-ai{display:flex; flex-direction:column; gap:8px; margin-bottom:8px}
+.mr-ai-l{display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--ash)}
+.mr-ai-l input{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:6px; padding:9px 11px; font:inherit; font-size:13px}
+.mr-ai-l input:focus{outline:none; border-color:var(--cyan)}
+.mr-ai #mr-ask{align-self:flex-start; border-color:var(--gold)!important; color:var(--gold-bright)!important}
+.mr-ai-hint{font-size:10.5px; color:var(--ash); font-style:italic}
+.mr-empty{padding:18px; color:var(--ash); text-align:center; font-style:italic; font-size:12px}
