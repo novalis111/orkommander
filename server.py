@@ -1365,7 +1365,14 @@ ROOTS = {
     "tmp": Path("/tmp"),                            # Scratchpad/Temp (Secret-Block greift via _is_blocked)
 }
 TEXT_EXT = {".txt", ".md", ".json", ".csv", ".log", ".py", ".sh", ".yaml",
-            ".yml", ".html", ".css", ".js", ".ini", ".toml", ".xml"}
+            ".yml", ".html", ".css", ".js", ".ini", ".toml", ".xml",
+            # erweiterter Universal-Viewer (F3): gängige Code-/Config-/Daten-Formate
+            ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".vue", ".svelte",
+            ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".java", ".kt", ".rb", ".php", ".lua", ".pl",
+            ".sql", ".env", ".conf", ".cfg", ".properties", ".gitignore", ".dockerignore",
+            ".dockerfile", ".makefile", ".mk", ".gradle", ".tsv", ".jsonl", ".ndjson",
+            ".tex", ".rst", ".adoc", ".org", ".bat", ".ps1", ".zsh", ".fish",
+            ".tf", ".hcl", ".proto", ".graphql", ".gql", ".diff", ".patch", ".srt", ".vtt"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}
