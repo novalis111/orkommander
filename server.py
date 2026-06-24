@@ -1488,7 +1488,7 @@ async def fs_text(root: str, path: str) -> JSONResponse:
 
 @app.post(f"{ROOT}/api/fs/save")
 async def fs_save(root: str = Form(...), path: str = Form(...),
-                  content: str = Form(...)) -> JSONResponse:
+                  content: str = Form("")) -> JSONResponse:    # leerer Inhalt ist erlaubt
     target = _safe(root, path)
     if target.is_dir():
         raise HTTPException(400, "Ziel ist ein Verzeichnis")

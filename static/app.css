@@ -653,9 +653,14 @@ footer span{color:var(--gold)}
 .cv-pane{flex:1; min-width:0; overflow-y:auto; background:var(--surface-1)}
 .cv-edit-pane .EasyMDEContainer{height:100%; display:flex; flex-direction:column}
 .cv-edit-pane .EasyMDEContainer .CodeMirror{height:100%; flex:1; background:var(--surface-3); color:var(--parch); border:none}
-.cv-edit-pane .editor-toolbar{background:var(--surface-2); border:none; border-bottom:1px solid var(--bd)}
-.cv-edit-pane .editor-toolbar button{color:var(--ash)!important; border:none}
-.cv-edit-pane .editor-toolbar button:hover,.cv-edit-pane .editor-toolbar button.active{background:var(--surface-3); color:var(--cyan)!important}
+.cv-edit-pane .editor-toolbar{background:var(--surface-2); border:none; border-bottom:1px solid var(--bd); opacity:1;
+  display:flex; flex-wrap:wrap; gap:2px; padding:5px var(--space-2)}
+.cv-edit-pane .editor-toolbar button{color:#9fc4c0!important; border:1px solid transparent!important;
+  border-radius:var(--radius-sm); min-width:30px; height:30px; display:inline-flex; align-items:center;
+  justify-content:center; font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:600; transition:.12s}
+.cv-edit-pane .editor-toolbar button:hover,.cv-edit-pane .editor-toolbar button.active{
+  background:var(--surface-3)!important; border-color:var(--bd-active)!important; color:var(--cyan)!important; box-shadow:0 0 8px #1d6e6e44}
+.cv-edit-pane .editor-toolbar i.separator{border-right:1px solid var(--bd); margin:0 4px}
 .cv-prev-pane{border-left:1px solid var(--bd)}
 .cv-prev-pane .cv-md{max-width:none; margin:0; padding:var(--space-5)}
 .cmd-view[data-layout="edit"] .cv-prev-pane{display:none}
@@ -867,7 +872,8 @@ footer span{color:var(--gold)}
 .fi-file{color:var(--ash)}
 .cmd-row:hover .ci svg{filter:drop-shadow(0 0 4px currentColor)}
 /* Kacheln/Galerie: Icon groß zentriert (greift currentColor-Farbe) */
-.cmd-list[data-view="kacheln"] .ci svg,.cmd-list[data-view="galerie"] .ci svg{width:auto; height:auto}
+.cmd-list[data-view="kacheln"] .ci svg{width:52px; height:52px}
+.cmd-list[data-view="galerie"] .ci svg{width:88px; height:88px}
 
 /* ── Orko-fragen: Ordner-Kontext prominent (User-Facing) ── */
 .oa-ctx{font-size:13px; color:var(--parch); background:#0a1a1d; border:1px solid var(--bd);
@@ -900,3 +906,31 @@ footer span{color:var(--gold)}
 .oa-purpose{flex:1; background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm);
   color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:12px; padding:6px var(--space-2); outline:none}
 .oa-purpose:focus{border-color:var(--cyan)}
+
+/* ── EasyMDE-Toolbar OHNE FontAwesome: eigene Unicode-Glyphen (offline/OSS-fest, Matrix) ── */
+.cv-edit-pane .editor-toolbar button.fa,
+.cv-edit-pane .editor-toolbar button{font-style:normal}
+.cv-edit-pane .editor-toolbar button::before{font-family:'JetBrains Mono',monospace!important; font-weight:700}
+.cv-edit-pane .editor-toolbar button.bold::before{content:"B"}
+.cv-edit-pane .editor-toolbar button.italic::before{content:"I"; font-style:italic}
+.cv-edit-pane .editor-toolbar button.heading::before{content:"H"}
+.cv-edit-pane .editor-toolbar button.heading-1::before{content:"H1"; font-size:11px}
+.cv-edit-pane .editor-toolbar button.heading-2::before{content:"H2"; font-size:11px}
+.cv-edit-pane .editor-toolbar button.heading-3::before{content:"H3"; font-size:11px}
+.cv-edit-pane .editor-toolbar button.quote::before{content:"\201D"}
+.cv-edit-pane .editor-toolbar button.unordered-list::before{content:"\2022\2022"}
+.cv-edit-pane .editor-toolbar button.ordered-list::before{content:"1."}
+.cv-edit-pane .editor-toolbar button.link::before{content:"\1F517"}
+.cv-edit-pane .editor-toolbar button.image::before{content:"\1F5BC"}
+.cv-edit-pane .editor-toolbar button.code::before{content:"</>"; font-size:11px}
+.cv-edit-pane .editor-toolbar button.preview::before{content:"\1F441"}
+.cv-edit-pane .editor-toolbar button.side-by-side::before{content:"\25EB"}
+.cv-edit-pane .editor-toolbar button.fullscreen::before{content:"\26F6"}
+/* falls die alte (#cv-edit) Toolbar-Variante genutzt wird, gleich mitstylen */
+.cmd-view .editor-toolbar button::before{font-family:'JetBrains Mono',monospace!important}
+
+/* Ergänzende Toolbar-Glyphen (volle Markdown-Palette) */
+.cv-edit-pane .editor-toolbar button.strikethrough::before{content:"S"; text-decoration:line-through}
+.cv-edit-pane .editor-toolbar button.table::before{content:"\229E"}
+.cv-edit-pane .editor-toolbar button.horizontal-rule::before{content:"\2014"}
+.cv-edit-pane .editor-toolbar button.clean-block::before{content:"\232B"}

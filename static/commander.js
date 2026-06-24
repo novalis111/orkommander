@@ -409,7 +409,9 @@ function cmdViewInitEditor(isMd){
   if(isMd && window.EasyMDE){
     cmdViewMDE=new EasyMDE({element:ta, spellChecker:false, autofocus:true, status:false,
       autoDownloadFontAwesome:false,
-      toolbar:["bold","italic","heading","|","quote","unordered-list","ordered-list","|","link"],
+      toolbar:["heading-1","heading-2","heading-3","|","bold","italic","strikethrough","|",
+               "quote","unordered-list","ordered-list","|","link","image","table","|",
+               "code","horizontal-rule","|","preview","side-by-side"],
       shortcuts:{toggleSideBySide:null,togglePreview:null,toggleFullScreen:null}, minHeight:"100%"});
     const cm=cmdViewMDE.codemirror, prev=$('#cv-prev');
     const sync=()=>{ prev.innerHTML=marked.parse(cmdViewMDE.value()); };
@@ -633,7 +635,13 @@ function cmdClipboard(i, mode){
 async function _fsPost(route, fields){
   const fd=new FormData(); for(const [k,v] of Object.entries(fields)) fd.append(k, v);
   const r=await fetch(`${ROOT}/api/fs/${route}`,{method:'POST',body:fd});
-  if(!r.ok){ let m=r.status; try{ m=(await r.json()).detail||m; }catch(e){} throw new Error(m); }
+  if(!r.ok){ let m='HTTP '+r.status;
+    try{ const d=(await r.json()).detail;
+      if(typeof d==='string') m=d;
+      else if(Array.isArray(d)) m=d.map(x=>x.msg||JSON.stringify(x)).join('; ');
+      else if(d) m=JSON.stringify(d);
+    }catch(e){}
+    throw new Error(m); }
   try{ return await r.json(); }catch(e){ return {}; }
 }
 async function cmdPaste(i){
