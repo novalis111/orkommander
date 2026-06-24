@@ -934,3 +934,13 @@ footer span{color:var(--gold)}
 .cv-edit-pane .editor-toolbar button.table::before{content:"\229E"}
 .cv-edit-pane .editor-toolbar button.horizontal-rule::before{content:"\2014"}
 .cv-edit-pane .editor-toolbar button.clean-block::before{content:"\232B"}
+
+/* ── CodeMirror-Selektion (Strg+A): halbtransparentes Cyan, Text bleibt lesbar ── */
+.cmd-view .CodeMirror-selected,
+.cmd-view .CodeMirror-line::selection,
+.cmd-view .CodeMirror-line > span::selection,
+.cmd-view .CodeMirror-line > span > span::selection{background:#1d6e6e55 !important}
+.cmd-view .CodeMirror-focused .CodeMirror-selected{background:#1d6e6e66 !important}
+/* nativer Fallback (textarea-Modus + Vorschau-Pane) */
+.cmd-view textarea::selection,.cmd-view .cv-prev ::selection{background:#1d6e6e66; color:var(--parch)}
+.cv-prev ::selection{background:#1d6e6e66; color:#fff}
