@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Orko-Web — lokales Quick-Tools-Cockpit auf orko-host.
+"""orkommander — lokales Quick-Tools-Cockpit (self-hosted Dateimanager).
 
 KISS-Plattform, erweiterbar ueber eine Tool-Registry (TOOLS unten): jede
 Faehigkeit ist EIN Eintrag, kein neuer Code. Heute: flux txt2img/img2img,
@@ -369,7 +369,7 @@ TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
 # job = {id, status: queued|running|done|error, tool, result:[urls], error, ts}
 JOBS: dict[str, dict] = {}
 
-app = FastAPI(title="Orko-Web")
+app = FastAPI(title="orkommander")
 
 
 # --- Helpers ---------------------------------------------------------------

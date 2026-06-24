@@ -747,3 +747,38 @@ footer span{color:var(--gold)}
   padding:2px 8px; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--cyan); white-space:nowrap}
 .ch-grid span{font-size:13px; color:var(--parch)}
 .ch-f{margin-top:var(--space-3); text-align:center; font-size:11px; color:var(--ash); cursor:pointer}
+
+/* ── Ordner-Ansichten (data-view auf .cmd-list) ── */
+.cmd-views{display:flex; gap:2px; margin-left:auto}
+.va{width:28px; height:26px; display:flex; align-items:center; justify-content:center; background:transparent;
+  border:1px solid transparent; border-radius:var(--radius-sm); color:var(--ash); cursor:pointer; transition:.15s}
+.va:hover{color:var(--cyan); border-color:var(--bd)}
+.va.on{color:var(--cyan); background:var(--surface-2); border-color:var(--bd-active); box-shadow:0 0 8px #1d6e6e44}
+.va svg{width:16px; height:16px}
+.cmd-views + .cmd-quick{margin-left:var(--space-2)}
+
+/* DETAILS = bestehende Tabelle (Default, kein Override nötig) */
+/* LISTE = kompakt, keine Thumbs/Metadaten, schmale Zeilen */
+.cmd-list[data-view="liste"] .cmd-row{padding:1px var(--space-3); min-height:0}
+.cmd-list[data-view="liste"] .ct,.cmd-list[data-view="liste"] .cdt,.cmd-list[data-view="liste"] .csz{display:none}
+.cmd-list[data-view="liste"] .ci{font-size:13px; width:18px}
+.cmd-list[data-view="liste"] .cn{font-size:12.5px}
+
+/* KACHELN = Grid, mittlere Thumbs + Name drunter */
+.cmd-list[data-view="kacheln"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:var(--space-2); padding:var(--space-2); align-content:start}
+.cmd-list[data-view="kacheln"] .cmd-row{flex-direction:column; height:auto; padding:var(--space-2); text-align:center; gap:6px; border:1px solid var(--bd); border-radius:var(--radius-md)}
+.cmd-list[data-view="kacheln"] .ct{width:100%; height:90px; object-fit:cover; border-radius:var(--radius-sm)}
+.cmd-list[data-view="kacheln"] .ci{font-size:40px; height:90px; display:flex; align-items:center; justify-content:center}
+.cmd-list[data-view="kacheln"] .cn{font-size:11.5px; word-break:break-word; line-height:1.2}
+.cmd-list[data-view="kacheln"] .cdt,.cmd-list[data-view="kacheln"] .csz{display:none}
+.cmd-list[data-view="kacheln"] .cmd-row.cur,.cmd-list[data-view="kacheln"] .cmd-row.mark{border-color:var(--cyan)}
+
+/* GALERIE = großes Grid, 256px-Thumbs dominieren */
+.cmd-list[data-view="galerie"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:var(--space-3); padding:var(--space-3); align-content:start}
+.cmd-list[data-view="galerie"] .cmd-row{flex-direction:column; height:auto; padding:0; gap:0; border:1px solid var(--bd); border-radius:var(--radius-md); overflow:hidden}
+.cmd-list[data-view="galerie"] .ct{width:100%; height:180px; object-fit:cover}
+.cmd-list[data-view="galerie"] .ci{font-size:64px; height:180px; display:flex; align-items:center; justify-content:center}
+.cmd-list[data-view="galerie"] .cn{font-size:12px; padding:6px var(--space-2); width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:var(--surface-1)}
+.cmd-list[data-view="galerie"] .cdt,.cmd-list[data-view="galerie"] .csz{display:none}
+.cmd-list[data-view="galerie"] .cmd-row.cur,.cmd-list[data-view="galerie"] .cmd-row.mark{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e55}
+.cmd-list[data-view="galerie"] .cmd-row::before,.cmd-list[data-view="kacheln"] .cmd-row::before{display:none}

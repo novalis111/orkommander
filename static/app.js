@@ -1,4 +1,4 @@
-// Orko-Web Frontend — app.js
+// orkommander Frontend — app.js
 // Hub-Logik: Tool-Registry rendern, Modals, Datei-Browser, Lightbox-Viewer,
 // iterativer Bild-Workflow, Async-Job-Toasts. Reines Vanilla-JS, kein Build.
 'use strict';

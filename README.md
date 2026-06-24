@@ -1,12 +1,12 @@
-# Orko Commander — lokale Werkbank auf orko-host (SSOT-Oberfläche)
+# orkommander — lokale Werkbank auf orko-host (SSOT-Oberfläche)
 
-**Der Orko Commander ist DIE EINE Oberfläche** (kein Kachel-Hub mehr daneben):
+**Der orkommander ist DIE EINE Oberfläche** (kein Kachel-Hub mehr daneben):
 ein Two-Pane-Dateimanager (Norton-Commander-Stil, Cyber-Grimoire-Look), aus dem
 ALLE Orko-Tools per Rechtsklick-Kontextmenü laufen. Datei finden → Rechtsklick →
 passendes Tool. Bildgenerierung, Bearbeitung, Medien→Text, Datei-Ops — alles lokal,
 kein Auth, nur LAN. Der schnelle Weg zu allem, was Leitivo nicht (gut) macht.
 
-## Orko Commander — Bedienung
+## orkommander — Bedienung
 - **Two-Pane** + Tabs pro Pane + Wurzel-Umschalter (orko / inbox / outbox)
 - **Rechtsklick** auf Datei = passende Tools (Bild→Kontext/Upscale/Inpaint/img2img/rembg/Face,
   Video/Audio→Transkript/Diarize, .md→PDF/Edit, alle→Download/Kopieren/Verschieben/Umbenennen/Löschen)

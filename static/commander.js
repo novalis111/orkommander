@@ -1,4 +1,4 @@
-// Orko Commander — Two-Pane-Dateimanager, EIN Kontext für alle Tools.
+// orkommander — Two-Pane-Dateimanager, EIN Kontext für alle Tools.
 // Tabs pro Pane · Clipboard (Cut/Copy/Paste) · Favoriten · Multi-Select ·
 // Kontextmenü pro Dateityp (Bild/Video/MD/PDF) · In-Place-Edit · F-Tasten.
 // Nutzt bestehende FS-Endpunkte + Tool-Engines aus app.js. Kein Build.
@@ -46,7 +46,13 @@ const ICO={
   chevR: _svg('<path d="M9 5l7 7-7 7"/>'),
   // separater Status-Diamant (kantig, kein runder Punkt)
   diamond: '<svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 2l10 10-10 10L2 12z" fill="currentColor"/></svg>',
+  // Ansicht-Umschalter
+  vDetails: _svg('<path d="M9 5h12M9 12h12M9 19h12M4 5h.01M4 12h.01M4 19h.01"/>'),
+  vList: _svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  vTiles: _svg('<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>'),
+  vGallery: _svg('<rect x="3" y="4" width="18" height="13"/><path d="M3 13l4-4 4 4 3-3 7 7"/><path d="M7 20h10"/>'),
 };
+function cmdView_(t){ return t.view || localStorage.getItem('orkoView') || 'details'; }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
 function cmdSort(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
@@ -226,7 +232,8 @@ function cmdRender(i){
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
     if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
-    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=128" loading="lazy" decoding="async">` : `<span class="ci">${ic}</span>`;
+    const ts = (cmdView_(t)==='galerie')?256:128;   // Galerie = größere Thumbs
+    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : `<span class="ci">${ic}</span>`;
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
     return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
@@ -242,6 +249,9 @@ function cmdRender(i){
     <div class="cmd-head">
       <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
       <span class="cmd-path" title="/${esc(t.path)}">/${esc(t.path)}</span>
+      <span class="cmd-views">
+        ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
+      </span>
       <span class="cmd-quick">
         <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">📝</button>
         <button class="qa" data-qa="mkdir" title="Neuer Ordner">📁＋</button>
@@ -251,12 +261,12 @@ function cmdRender(i){
       </span>
     </div>
     ${t.filter!=null?`<div class="cmd-filter"><span class="cf-i">⌕</span><input class="cf-in" value="${esc(t.filter)}" placeholder="Filtern… (Esc schließt)"><span class="cf-x" title="Filter schließen">×</span></div>`:''}
-    <div class="cmd-cols">
+    ${cmdView_(t)==='details'?`<div class="cmd-cols">
       <span class="ccol" data-sort="name">Name${arrow('name')}</span>
       <span class="ccol r" data-sort="mtime">Geändert${arrow('mtime')}</span>
       <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
-    </div>
-    <div class="cmd-list">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
+    </div>`:''}
+    <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
@@ -272,6 +282,11 @@ function cmdRender(i){
     else if(qa==='paste') cmdPaste(i);
     else if(qa==='link') cmdCopyLink(i);
     else if(qa==='reload') cmdLoad(i);
+  });
+  // Ansicht umschalten (Details/Liste/Kacheln/Galerie), pro Tab + global persistiert
+  box.querySelectorAll('.va[data-view]').forEach(b=>b.onclick=(ev)=>{
+    ev.stopPropagation(); CMD.active=i; tab(i).view=b.dataset.view;
+    localStorage.setItem('orkoView', b.dataset.view); cmdRender(i);
   });
   // Rechtsklick in den LEERRAUM der Liste = Ordner-Aktionen (neue Datei/Ordner/Einfügen)
   const listEl=box.querySelector('.cmd-list');
