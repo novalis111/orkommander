@@ -240,6 +240,9 @@ function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries);
 
 function cmdRender(i){
   const p=CMD.panes[i], t=tab(i); const box=$('#pane-'+p.id); if(!box) return;
+  // Scroll-Position der Liste über den innerHTML-Re-Render hinweg ERHALTEN
+  // (sonst springt die Liste bei jedem Klick/Select nach oben).
+  const prevList=box.querySelector('.cmd-list'); const prevScroll=prevList?prevList.scrollTop:0;
   const rootSel=CMD.roots.map(([k,l])=>`<option value="${k}" ${k===t.root?'selected':''}>${l}</option>`).join('');
   // Tab-Leiste
   const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab ${ti===p.at?'on':''}" data-t="${ti}">${esc(tb.path.split('/').pop()||tb.root)}<i data-ct="${ti}">×</i></span>`).join('')
@@ -291,6 +294,7 @@ function cmdRender(i){
     </div>`:''}
     <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
+  const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
