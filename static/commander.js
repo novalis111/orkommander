@@ -916,11 +916,15 @@ function cmdMenu(ev, i, e){
     items.push(['🖼️ In Bilder umwandeln', ()=>cmdToTool('pdf_to_images', i, e)]);
     items.push(['👁 Ansehen', ()=>window.open(raw,'_blank')]);
   } else if(!e.dir && (e.name.toLowerCase().endsWith('.md') || e.kind==='text')){
-    items.push(['🪄 Umformulieren (Orko)', ()=>agentEdit(i, e, 'rewrite')]);
-    items.push(['🪄 Erweitern (Orko)', ()=>agentEdit(i, e, 'extend')]);
-    items.push(['🪄 Zusammenfassen (Orko)', ()=>agentEdit(i, e, 'summarize')]);
-    if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
-    items.push(['✏️ Editieren', ()=>cmdView(i, e, 'edit')]);
+    if(t.root.startsWith('prov_')){
+      items.push(['👁 Ansehen', ()=>cmdView(i, e)]);   // Provider-Text: read-only
+    } else {
+      items.push(['🪄 Umformulieren (Orko)', ()=>agentEdit(i, e, 'rewrite')]);
+      items.push(['🪄 Erweitern (Orko)', ()=>agentEdit(i, e, 'extend')]);
+      items.push(['🪄 Zusammenfassen (Orko)', ()=>agentEdit(i, e, 'summarize')]);
+      if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
+      items.push(['✏️ Editieren', ()=>cmdView(i, e, 'edit')]);
+    }
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
   const isProv=t.root.startsWith('prov_');
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
