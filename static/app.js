@@ -641,6 +641,7 @@ function wireLightbox(){
   stage.onwheel=e=>{ e.preventDefault(); lbZoom(e.deltaY<0?1.12:0.9); };
   // Pointer Events + setPointerCapture: kein "klebender" Drag mehr, + Touch.
   stage.addEventListener('pointerdown', e=>{
+    if(e.button!==0) return;   // nur Linksklick pannt — Rechtsklick fällt durch zum nativen "Bild kopieren"
     e.preventDefault();
     lb.drag={sx:e.clientX-lb.x, sy:e.clientY-lb.y, id:e.pointerId};
     stage.classList.add('panning');
