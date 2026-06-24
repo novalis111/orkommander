@@ -110,6 +110,32 @@ def orkoprox_chat(messages: list[dict], model: str | None = None,
     return data["choices"][0]["message"]["content"]
 
 
+def orkoprox_transcribe(audio: bytes, filename: str, language: str = "de",
+                        model: str | None = None, timeout: int = 180) -> str:
+    """Whisper-Transkription über denselben OpenAI-kompatiblen Proxy (.env, OSS-sicher).
+    OVH whisper-large-v3-turbo via /v1/audio/transcriptions. Provider-URL aus ORKOPROX_URL."""
+    if not ORKOPROX_URL or not ORKOPROX_KEY:
+        raise RuntimeError("LLM-Endpoint nicht konfiguriert (orko-web/.env fehlt?).")
+    import urllib.request
+    # Multipart/form-data von Hand (keine requests-Dependency nötig)
+    boundary = "----orko" + uuid.uuid4().hex
+    parts = []
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model or 'whisper-1'}\r\n")
+    if language:
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n")
+    pre = ("".join(parts) +
+           f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+           f"Content-Type: application/octet-stream\r\n\r\n").encode()
+    body = pre + audio + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        f"{ORKOPROX_URL}/v1/audio/transcriptions", data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                 "Authorization": f"Bearer {ORKOPROX_KEY}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    return (data.get("text") or "").strip()
+
+
 # ── Agent-Edit-Aktionen (datengetrieben, analog TOOLS) ──
 # Jede Aktion: System-Disziplin + Anweisung + Tier + Output-Ziel.
 AGENT_ACTIONS = {
@@ -2936,6 +2962,52 @@ async def agent_edit(root: str = Form(...), path: str = Form(...),
                          "suffix": act.get("suffix", ".md"),
                          "original": content, "proposal": result,
                          "context_layers": len(ctx["layers"]), "tier_used": tier})
+
+
+@app.post(f"{ROOT}/api/voice/transcribe")
+async def voice_transcribe(
+        audio: UploadFile = File(...),
+        refine: int = Form(1),                 # 1 = von Orko glätten/formulieren · 0 = roh
+        instruction: str = Form(""),           # optionale Anweisung ("als Stichpunkte", "förmlich", …)
+        selection: str = Form(""),             # markierter Text ("was soll damit passieren")
+        root: str = Form(""), path: str = Form(""),   # für Folder-Kontext (optional)
+        language: str = Form("de")) -> JSONResponse:
+    """Voice → Text: Whisper (OVH via Proxy) + optional LLM-Veredelung im Folder-Kontext.
+    Default OVH-Cloud (ORKOPROX_URL); lokale GPU ist eine separate Einstellung (transcribe-Tool)."""
+    blob = await _read_capped(audio)
+    loop = asyncio.get_event_loop()
+    try:
+        raw = await loop.run_in_executor(
+            None, lambda: orkoprox_transcribe(blob, audio.filename or "voice.webm", language))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Transkription fehlgeschlagen: {str(e)[:140]}")
+    if not raw:
+        return JSONResponse({"raw": "", "text": "", "refined": False})
+    if not refine:
+        return JSONResponse({"raw": raw, "text": raw, "refined": False})
+    # Veredelung: Folder-Kontext + optionale Anweisung + ggf. markierter Text als Bezug
+    ctx = resolve_context(root, path) if root else {"system_prompt": "", "layers": []}
+    sys_prompt = ((ctx["system_prompt"] + "\n\n") if ctx.get("system_prompt") else "") + (
+        "Du bist ein Schreib-Assistent. Wandle das diktierte Roh-Transkript in sauberen, "
+        "gut lesbaren Text um: Füllwörter/Versprecher raus, Sätze glätten, Sprache des Diktats "
+        "beibehalten, Markdown wo sinnvoll. Gib NUR den fertigen Text aus — keine Vorrede, "
+        "keine Erklärung, keine Code-Fences.")
+    user = ""
+    if selection.strip():
+        user += f"Bezugstext (markiert):\n{selection.strip()}\n\n"
+    if instruction.strip():
+        user += f"Anweisung: {instruction.strip()}\n\n"
+    user += f"Diktiertes Roh-Transkript:\n{raw}"
+    try:
+        refined = await loop.run_in_executor(
+            None, lambda: orkoprox_chat(
+                [{"role": "system", "content": sys_prompt},
+                 {"role": "user", "content": user}],
+                model="compose", timeout=90, max_tokens=2000))
+        refined = _strip_llm_prose(refined)
+    except Exception:  # noqa: BLE001
+        refined = raw   # LLM-Fehler → wenigstens das Roh-Transkript liefern
+    return JSONResponse({"raw": raw, "text": refined, "refined": True})
 
 
 # ── „Agent hier starten" Stufe 1: Briefing → Copy-Befehl (SICHER, kein RCE) ──

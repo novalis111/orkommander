@@ -1865,8 +1865,10 @@ function uploadOpen(root, path, files){
   drop.ondragover=(e)=>{ e.preventDefault(); drop.classList.add('drag'); };
   drop.ondragleave=()=>drop.classList.remove('drag');
   drop.ondrop=(e)=>{ e.preventDefault(); drop.classList.remove('drag'); uploadAdd([...e.dataTransfer.files]); };
-  // Paste: Bilder/Dateien aus der Zwischenablage einfügen (Strg+V im Modal)
-  el.addEventListener('paste', (e)=>{
+  // Paste: Bilder/Dateien aus der Zwischenablage — am document lauschen (ein div bekommt
+  // sonst NIE ein paste-Event), nur solange das Modal offen ist, Notiz-Feld bleibt Text-Paste.
+  const onPaste=(e)=>{
+    if(!document.body.contains(el)){ document.removeEventListener('paste', onPaste); return; }
     if(e.target===$('#up-note')) return;   // im Notiz-Feld normal Text einfügen
     const items=[...(e.clipboardData?.items||[])];
     const files=[];
@@ -1877,12 +1879,15 @@ function uploadOpen(root, path, files){
       e.preventDefault();
       // Screenshots heißen generisch 'image.png' → eindeutigen Namen mit Zeitstempel geben
       const stamped=files.map(f=>{ if(/^image\.\w+$/i.test(f.name)){
-        const ext=(f.type.split('/')[1]||'png'); const ts=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+        const ext=(f.type.split('/')[1]||'png');
+        const d=new Date(), p=n=>(''+n).padStart(2,'0');
+        const ts=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
         return new File([f], `einfügen_${ts}.${ext}`, {type:f.type}); } return f; });
       uploadAdd(stamped);
-      drop.classList.add('pasted'); setTimeout(()=>drop.classList.remove('pasted'), 500);
+      const dr=$('#up-drop'); if(dr){ dr.classList.add('pasted'); setTimeout(()=>dr.classList.remove('pasted'), 500); }
     }
-  });
+  };
+  document.addEventListener('paste', onPaste);
   $('#up-close').onclick=()=>{ if(UP.running && !confirm('Upload läuft — wirklich schließen?')) return; uploadCancelAll(); el.remove(); };
   $('#up-start').onclick=()=>uploadStart();
   $('#up-pause').onclick=()=>{ UP.paused=!UP.paused; $('#up-pause').textContent=UP.paused?'▶ Weiter':'⏸ Pause'; if(!UP.paused) uploadPump(); };
