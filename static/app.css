@@ -385,7 +385,13 @@ footer span{color:var(--gold)}
 .cmd-act.create:hover{filter:brightness(1.12); color:var(--void)}
 .fkey{min-height:var(--tap); padding:0 var(--space-4); font-size:12px}
 .fkey b{color:var(--gold-bright); font-weight:700}
-.qa{min-width:var(--tap); min-height:var(--tap); padding:0 var(--space-3); font-size:15px; color:var(--cyan)}
+.qa{width:30px; height:28px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+  color:#7fa8a4; background:transparent; border:1px solid transparent; border-radius:var(--radius-sm);
+  cursor:pointer; transition:.15s; flex-shrink:0}
+.qa svg{width:16px; height:16px}
+.qa:hover{color:var(--cyan); border-color:var(--bd-active); background:var(--surface-2); box-shadow:0 0 8px #1d6e6e44}
+.qa:hover svg{filter:drop-shadow(0 0 4px var(--cyan))}
+.qa:active{transform:scale(.92)}
 .mini{min-height:var(--tap); padding:0 var(--space-4); font-size:13px; color:var(--ash)}
 
 /* ── Favoriten-Leiste ── */
@@ -822,18 +828,52 @@ footer span{color:var(--gold)}
 .oa-box{width:min(560px,90vw); background:linear-gradient(160deg,#0d2024,#06100f);
   border:1px solid var(--bd-active); border-radius:var(--radius-lg); box-shadow:0 0 40px #1d6e6e55;
   padding:var(--space-3) var(--space-4); display:flex; flex-direction:column; gap:var(--space-2)}
-.oa-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:15px; display:flex; align-items:center; gap:8px}
-.oa-h small{color:var(--ash); font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:400}
-.oa-orb{width:14px; height:14px; border-radius:50%; background:radial-gradient(circle,#5fe3d8,#1d6e6e);
-  box-shadow:0 0 8px var(--cyan); animation:orkopulse 3.5s ease-in-out infinite}
+.oa-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:16px; display:flex; align-items:center; gap:8px}
+.oa-h small{margin-left:auto; color:var(--ash); font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:400}
+.oa-orb{width:16px; height:16px; border-radius:50%; background:radial-gradient(circle,#5fe3d8,#1d6e6e);
+  box-shadow:0 0 8px var(--cyan); animation:orkopulse 3.5s ease-in-out infinite; flex-shrink:0}
+.oa-hint{font-size:12px; color:#7fa8a4; line-height:1.4}
+.oa-chips{display:flex; flex-wrap:wrap; gap:var(--space-2)}
+.oa-chip{background:var(--surface-2); border:1px solid var(--bd); color:var(--parch); cursor:pointer;
+  border-radius:999px; padding:6px 13px; font-size:12px; font-family:'JetBrains Mono',monospace; transition:.15s}
+.oa-chip:hover{border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 10px #1d6e6e44; transform:translateY(-1px)}
 .oa-in{background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm); color:var(--parch);
   font-family:'JetBrains Mono',monospace; font-size:13px; padding:var(--space-2); outline:none; resize:vertical}
 .oa-in:focus{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
-.oa-out{max-height:50vh; overflow:auto; font-size:13px; color:var(--parch); line-height:1.5}
+.oa-out:empty{display:none}
+.oa-out{max-height:48vh; overflow:auto; font-size:13px; color:var(--parch); line-height:1.55}
 .oa-answer{background:#0a1a1d; border-left:2px solid var(--cyan); border-radius:var(--radius-sm); padding:var(--space-2) var(--space-3)}
-.oa-bar{display:flex; gap:var(--space-2); justify-content:flex-end}
-.oa-send{background:var(--surface-2); border:1px solid var(--bd-active); color:var(--cyan); cursor:pointer;
-  border-radius:var(--radius-sm); padding:6px 16px; font-family:'JetBrains Mono',monospace; font-size:13px}
-.oa-send:hover{box-shadow:0 0 12px #1d6e6e66}
-.oa-x{background:none; border:none; color:var(--ash); cursor:pointer; font-size:12px}
-.oa-x:hover{color:var(--ember)}
+.oa-answer > :first-child{margin-top:0} .oa-answer > :last-child{margin-bottom:0}
+.oa-bar{display:flex; gap:var(--space-2); justify-content:space-between; align-items:center}
+.oa-send{background:linear-gradient(180deg,#13474a,#0d3033); border:1px solid var(--cyan); color:var(--cyan); cursor:pointer;
+  border-radius:var(--radius-sm); padding:8px 18px; font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:500;
+  letter-spacing:.03em; transition:.15s}
+.oa-send:hover{box-shadow:0 0 16px #1d6e6e88; background:linear-gradient(180deg,#185559,#103a3d)}
+.oa-x{background:none; border:1px solid transparent; color:var(--ash); cursor:pointer; font-size:12px;
+  padding:8px 14px; border-radius:var(--radius-sm); font-family:'JetBrains Mono',monospace}
+.oa-x:hover{color:var(--parch); border-color:var(--bd)}
+
+/* ── Datei-Typ-Icons (SVG, SSOT-Token-Farben pro Typ) ── */
+.ci svg{width:18px; height:18px; display:block}
+.fi-dir{color:var(--gold)}
+.fi-up{color:var(--cyan); opacity:.75}
+.fi-image{color:#5fb8e3}
+.fi-video{color:#b07fe0}
+.fi-audio{color:#5fe3a0}
+.fi-pdf{color:var(--ember)}
+.fi-text{color:#9fb4b2}
+.fi-file{color:var(--ash)}
+.cmd-row:hover .ci svg{filter:drop-shadow(0 0 4px currentColor)}
+/* Kacheln/Galerie: Icon groß zentriert (greift currentColor-Farbe) */
+.cmd-list[data-view="kacheln"] .ci svg,.cmd-list[data-view="galerie"] .ci svg{width:auto; height:auto}
+
+/* ── Orko-fragen: Ordner-Kontext prominent (User-Facing) ── */
+.oa-ctx{font-size:13px; color:var(--parch); background:#0a1a1d; border:1px solid var(--bd);
+  border-radius:var(--radius-sm); padding:8px var(--space-3); line-height:1.4}
+.oa-ctx b{color:var(--gold-bright); font-weight:700}
+.oa-ctx .oa-path{color:var(--ash); font-family:'JetBrains Mono',monospace; font-size:10px}
+
+/* ── Avatar-Orb GRÖSSER (war verloren) ── */
+.qb-orko-wrap{width:58px; height:58px}
+.qb-orko{width:58px; height:58px}
+.cmd-quickbar.wide .qb-orko-wrap,.cmd-quickbar.wide .qb-orko{width:54px; height:54px}

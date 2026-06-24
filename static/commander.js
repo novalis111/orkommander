@@ -46,6 +46,12 @@ const ICO={
   chevR: _svg('<path d="M9 5l7 7-7 7"/>'),
   // separater Status-Diamant (kantig, kein runder Punkt)
   diamond: '<svg viewBox="0 0 24 24" width="13" height="13"><path d="M12 2l10 10-10 10L2 12z" fill="currentColor"/></svg>',
+  // Pane-Kopf Quick-Actions (einheitliche Glyphen, kein Emoji-Mix)
+  newmd: _svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13h6M9 17h4"/>'),
+  mkdir: _svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/>'),
+  paste: _svg('<rect x="6" y="4" width="12" height="16" rx="1.5"/><rect x="9" y="2.5" width="6" height="3" rx="1"/>'),
+  link: _svg('<path d="M10 13a4 4 0 0 0 5.5.5l3-3a4 4 0 0 0-5.5-5.5l-1.5 1.5"/><path d="M14 11a4 4 0 0 0-5.5-.5l-3 3a4 4 0 0 0 5.5 5.5l1.5-1.5"/>'),
+  reload: _svg('<path d="M20 11a8 8 0 1 0-.5 4"/><path d="M20 5v6h-6"/>'),
   // Ansicht-Umschalter
   vDetails: _svg('<path d="M9 5h12M9 12h12M9 19h12M4 5h.01M4 12h.01M4 19h.01"/>'),
   vList: _svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
@@ -53,6 +59,23 @@ const ICO={
   vGallery: _svg('<rect x="3" y="4" width="18" height="13"/><path d="M3 13l4-4 4 4 3-3 7 7"/><path d="M7 20h10"/>'),
 };
 function cmdView_(t){ return t.view || localStorage.getItem('orkoView') || 'details'; }
+// Datei-Typ-Icons: monochrome SVG, currentColor → pro Typ via .fi-<kind> eingefärbt (SSOT-Tokens)
+const FICO={
+  up: _svg('<path d="M11 17l-5-5 5-5M6 12h9a4 4 0 0 1 0 8h-1"/>'),
+  dir: _svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  image: _svg('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 16l4.5-4 4 3.5 3.5-3 4 4"/>'),
+  video: _svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>'),
+  audio: _svg('<path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/>'),
+  pdf: _svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8.5 14h1a1.5 1.5 0 0 1 0 3h-1zM14 14v3M13.5 15.5h1"/>'),
+  text: _svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>'),
+  file: _svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
+};
+function fileIcon(e){
+  if(e.up) return `<span class="ci fi-up">${FICO.up}</span>`;
+  if(e.dir) return `<span class="ci fi-dir">${FICO.dir}</span>`;
+  const k=e.kind; const g=FICO[k]||FICO.file;
+  return `<span class="ci fi-${k||'file'}">${g}</span>`;
+}
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
 function cmdSort(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
@@ -232,10 +255,9 @@ function cmdRender(i){
   const rows = t.entries.map((e,idx)=>{
     const hide = fq && !e.up && !(e.name||'').toLowerCase().includes(fq) ? ' style="display:none"' : '';
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
-    if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}><span class="ci">↩</span><span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
-    const ic = e.dir?'📁': e.kind==='image'?'🖼️': e.kind==='video'?'🎬': e.kind==='audio'?'🎵': e.kind==='pdf'?'📕': e.kind==='text'?'📄':'📦';
+    if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${fileIcon(e)}<span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ts = (cmdView_(t)==='galerie')?256:128;   // Galerie = größere Thumbs
-    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : `<span class="ci">${ic}</span>`;
+    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : fileIcon(e);
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
     return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
@@ -255,11 +277,11 @@ function cmdRender(i){
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
       </span>
       <span class="cmd-quick">
-        <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">📝</button>
-        <button class="qa" data-qa="mkdir" title="Neuer Ordner">📁＋</button>
-        ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">📋</button>`:''}
-        <button class="qa" data-qa="link" title="Link zu diesem Ordner kopieren (teilbar im LAN)">🔗</button>
-        <button class="qa" data-qa="reload" title="Neu laden">↻</button>
+        <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">${ICO.newmd}</button>
+        <button class="qa" data-qa="mkdir" title="Neuer Ordner">${ICO.mkdir}</button>
+        ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">${ICO.paste}</button>`:''}
+        <button class="qa" data-qa="link" title="Link zu diesem Ordner kopieren (teilbar im LAN)">${ICO.link}</button>
+        <button class="qa" data-qa="reload" title="Neu laden">${ICO.reload}</button>
       </span>
     </div>
     ${t.filter!=null?`<div class="cmd-filter"><span class="cf-i">⌕</span><input class="cf-in" value="${esc(t.filter)}" placeholder="Filtern… (Esc schließt)"><span class="cf-x" title="Filter schließen">×</span></div>`:''}
@@ -954,32 +976,48 @@ async function openSettings(){
   });
 }
 
-// Orb-Klick: „Orko fragen" — kontextbewusst (aktueller Ordner als Kontext an /api/agent/compose)
+// Orb-Klick: „Orko fragen" — kontextbewusster KI-Assistent (kennt den aktuellen Ordner-Inhalt)
+const ORKO_CHIPS=[
+  ['📁','Was liegt hier?','Beschreibe kurz, was in diesem Ordner ist und wofür er gut sein könnte.'],
+  ['📝','Notizen zusammenfassen','Fasse die Markdown-/Text-Dateien in diesem Ordner in Stichpunkten zusammen.'],
+  ['🧹','Aufräum-Vorschlag','Wie würdest du diesen Ordner sinnvoll strukturieren/aufräumen? Konkrete Vorschläge.'],
+  ['💡','Was kann ich hier tun?','Welche nächsten Schritte oder Aktionen ergeben für diesen Ordner Sinn?'],
+];
 function orkoAsk(){
   if($('#orko-ask')){ $('#orko-ask').remove(); return; }
   const t=tab(CMD.active);
+  // Ordner-Inhalt als Kontext (Dateinamen) — damit Orko WEISS, was hier liegt
+  const files=(t.entries||[]).filter(e=>!e.up).map(e=>(e.dir?'📁 ':'')+e.name).join(', ') || '(leer)';
+  const here = t.path ? t.path.split('/').pop() : (CMD.roots.find(r=>r[0]===t.root)?.[1]||t.root);
+  const nFiles=(t.entries||[]).filter(e=>!e.up).length;
   const el=document.createElement('div'); el.id='orko-ask'; el.className='orko-ask';
   el.innerHTML=`<div class="oa-box">
-    <div class="oa-h"><span class="oa-orb"></span> Orko fragen <small>· ${esc(t.root)}:/${esc(t.path||'')}</small></div>
-    <textarea class="oa-in" rows="2" placeholder="Frag Orko… (z.B. 'Was liegt in diesem Ordner?', 'Fass die Notizen zusammen') — Enter sendet, Shift+Enter = Zeile"></textarea>
+    <div class="oa-h"><span class="oa-orb"></span><span>Orko fragen</span></div>
+    <div class="oa-ctx">📂 Du fragst über den Ordner <b>${esc(here)}</b> <span class="oa-path">(${esc(t.root)}:/${esc(t.path||'')} · ${nFiles} Einträge)</span></div>
+    <div class="oa-hint">Orko kennt den Inhalt dieses Ordners. Klick einen Vorschlag oder tippe eine eigene Frage.</div>
+    <div class="oa-chips">${ORKO_CHIPS.map((c,ix)=>`<button class="oa-chip" data-ix="${ix}">${c[0]} ${esc(c[1])}</button>`).join('')}</div>
+    <textarea class="oa-in" rows="2" placeholder="…oder eigene Frage zu „${esc(here)}" (Enter sendet · Shift+Enter = neue Zeile)"></textarea>
     <div class="oa-out" id="oa-out"></div>
-    <div class="oa-bar"><button class="oa-send" id="oa-send">▸ Fragen</button><button class="oa-x" id="oa-x">schließen</button></div>
+    <div class="oa-bar"><button class="oa-x" id="oa-x">Schließen</button><button class="oa-send" id="oa-send">Orko fragen ▸</button></div>
   </div>`;
   document.body.appendChild(el);
   const inp=el.querySelector('.oa-in'); inp.focus();
   el.querySelector('#oa-x').onclick=()=>el.remove();
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
-  const send=async()=>{
-    const q=inp.value.trim(); if(!q) return;
+  const ask=async(q)=>{
+    if(!q || !q.trim()) return;
     const out=$('#oa-out'); out.innerHTML='<div class="casting"><div class="ring"></div>Orko denkt…</div>';
     try{
-      const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||''); fd.append('kind','text'); fd.append('prompt',q);
+      const fullPrompt=`Kontext — Ordner ${t.root}:/${t.path||''} enthält: ${files}\n\nFrage: ${q}`;
+      const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||''); fd.append('kind','text'); fd.append('prompt',fullPrompt);
       const r=await (await fetch(`${ROOT}/api/agent/compose`,{method:'POST',body:fd})).json();
-      out.innerHTML=`<div class="oa-answer">${typeof marked!=='undefined'?marked.parse(r.text||r.result||''):esc(r.text||r.result||'')}</div>`;
+      const md=r.markdown||r.text||r.result||'(keine Antwort)';
+      out.innerHTML=`<div class="oa-answer">${typeof marked!=='undefined'?marked.parse(md):esc(md)}</div>`;
     }catch(e){ out.innerHTML=`<div class="errbox">Fehler: ${esc(''+e)}</div>`; }
   };
-  el.querySelector('#oa-send').onclick=send;
-  inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); send(); } if(ev.key==='Escape') el.remove(); };
+  el.querySelectorAll('.oa-chip').forEach(b=>b.onclick=()=>{ const c=ORKO_CHIPS[+b.dataset.ix]; inp.value=c[1]; ask(c[2]); });
+  el.querySelector('#oa-send').onclick=()=>ask(inp.value);
+  inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); ask(inp.value); } if(ev.key==='Escape') el.remove(); };
 }
 
 function cmdInit(){
