@@ -216,7 +216,7 @@ function cmdSortEntries(t){
     return s.dir==='desc'?-r:r;
   });
 }
-async function cmdLoad(i){
+async function cmdLoad(i, focusName){
   const t=tab(i);
   try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json();
     t.entries=d.entries||[]; t.parent=d.parent;
@@ -225,8 +225,11 @@ async function cmdLoad(i){
   // ".." als ersten navigierbaren Eintrag (Total-Commander-Stil) — Teil des Index-Raums,
   // damit Cursor/Enter es ansteuern. Virtuell (up:true), nur wenn nicht in der Wurzel.
   if(t.path) t.entries.unshift({name:'..', up:true, dir:true, rel:t.parent||'', kind:'up'});
-  t.sel=new Set(); t.cur=0;
-  cmdRender(i);
+  t.sel=new Set();
+  // Cursor: auf focusName (z.B. der Ordner aus dem man hochkam) sonst auf erstes Element
+  const fi = focusName ? t.entries.findIndex(e=>e.name===focusName) : -1;
+  t.cur = fi>=0 ? fi : 0;
+  cmdRender(i); cmdScrollToCur(i);
   if(i===0) cmdUpdateHash();            // linker Pane = teilbare Adresse
 }
 function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries); }); cmdRender(0); cmdRender(1); }
@@ -335,7 +338,9 @@ function cmdRender(i){
   });
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
-function cmdGo(i,path){ const t=tab(i); t.path=path; cmdLoad(i); }
+function cmdGo(i,path,focusName){ const t=tab(i); t.path=path; cmdLoad(i,focusName); }
+// Hoch ins Eltern-Verzeichnis, Cursor auf den Ordner setzen, aus dem man kam (kein Reset auf 0)
+function cmdGoUp(i){ const t=tab(i); if(!t.path) return; const cameFrom=t.path.split('/').pop(); cmdGo(i, t.parent||'', cameFrom); }
 // Externer Sprung (z.B. aus der Render-Queue): aktiven Pane in root/path öffnen
 function cmdGoTo(root, path){
   const t=tab(CMD.active); t.root=root; t.path=path||''; t.cur=0; t.sel=new Set();
@@ -348,7 +353,7 @@ function cmdImageList(i){
 }
 function cmdOpenEntry(i,e){
   const t=tab(i);
-  if(e.up){ cmdGo(i, t.parent||''); return; }     // ".." = eine Ebene hoch
+  if(e.up){ cmdGoUp(i); return; }     // ".." = eine Ebene hoch, Cursor auf den Herkunfts-Ordner
   if(e.dir){ cmdGo(i, e.rel); return; }
   if(e.kind==='image'){ openLightbox(t.root, e.rel, cmdImageList(i)); }   // Diashow: alle Bilder des Ordners
   else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // eigener Viewer, KEIN Fremd-Modal
@@ -735,7 +740,9 @@ function cmdKeys(ev){
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
-  if(k==='Escape'){ cmdClose(); return; }
+  // Esc im Hauptfenster: NICHT den Commander schließen (er IST die App → sonst schwarzer Screen).
+  // Overlays (Lightbox/Modal/Filter/Hilfe) haben eigene Esc-Handler; hier nur ein offenes Filter-Feld schließen.
+  if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
@@ -744,7 +751,7 @@ function cmdKeys(ev){
   const grid = cmdView_(t)==='kacheln' || cmdView_(t)==='galerie';
   const cols = grid ? cmdCols(i) : 1;   // Spaltenzahl aus gerendertem Grid (Grid-aware Nav)
   // ArrowLeft = Ebene hoch NUR in Liste/Details (im Grid = Spalte links)
-  if((k==='Backspace' || (k==='ArrowLeft' && !grid)) && t.path){ ev.preventDefault(); cmdGo(i, t.parent||''); return; }
+  if((k==='Backspace' || (k==='ArrowLeft' && !grid)) && t.path){ ev.preventDefault(); cmdGoUp(i); return; }
   if(mod && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
   if(mod && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
   if(mod && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
