@@ -1372,3 +1372,12 @@ footer span{color:var(--gold)}
 .vp-spin{width:11px; height:11px; border:2px solid #5fe3d844; border-top-color:var(--cyan); border-radius:50%;
   display:inline-block; animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* Mic-Button in großen Freitext-Feldern (floatend, Ecke unten-rechts) */
+.voice-field{position:relative; display:flex; flex-direction:column}
+.voice-mic{position:absolute; right:8px; bottom:8px; z-index:3; width:30px; height:30px;
+  display:flex; align-items:center; justify-content:center; font-size:15px; line-height:0;
+  background:#0a1a1d; border:1px solid var(--bd-active); border-radius:50%; color:var(--cyan);
+  cursor:pointer; transition:.15s; opacity:.75}
+.voice-mic:hover{opacity:1; border-color:var(--cyan); box-shadow:0 0 12px #5fe3d855; background:#0d2628}
+.voice-mic.rec{color:var(--ember); border-color:var(--ember); opacity:1; animation:voice-pulse 1.2s ease-in-out infinite}

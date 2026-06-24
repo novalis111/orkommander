@@ -727,6 +727,28 @@ async function voiceProcess(){
   }catch(err){ if(st) st.textContent='Fehler: '+err; }
 }
 
+// Generisch: Mic-Button an eine <textarea> heften (große Freitext-Felder). ctxFn()->{root,path}.
+// insert schreibt an die Cursor-Position (oder über Selektion) der Textarea. DRY auf voiceToggle.
+function attachVoiceToField(ta, ctxFn){
+  if(!ta || ta.dataset.voiceWired) return; ta.dataset.voiceWired='1';
+  let wrap=ta.parentElement;
+  if(!wrap.classList.contains('voice-field')){
+    wrap=document.createElement('div'); wrap.className='voice-field';
+    ta.parentNode.insertBefore(wrap, ta); wrap.appendChild(ta);
+  }
+  const btn=document.createElement('button');
+  btn.type='button'; btn.className='voice-mic'; btn.title='Diktieren (Whisper + Orko formuliert)';
+  btn.textContent='🎙'; wrap.appendChild(btn);
+  btn.onclick=(ev)=>{ ev.preventDefault(); voiceToggle(btn, {
+    getCtx:()=>{ const c=(ctxFn&&ctxFn())||{}; const s=ta.selectionStart, e=ta.selectionEnd;
+      return {root:c.root, path:c.path||'', selection:(s!=null&&e!=null&&e>s)?ta.value.slice(s,e):''}; },
+    insert:(txt)=>{ const s=ta.selectionStart??ta.value.length, e=ta.selectionEnd??s;
+      ta.value=ta.value.slice(0,s)+txt+ta.value.slice(e);
+      ta.dispatchEvent(new Event('input',{bubbles:true})); ta.focus();
+      ta.selectionStart=ta.selectionEnd=s+txt.length; }
+  }); };
+}
+
 async function cmdView(i, e, mode){
   const t=tab(i);
   const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
@@ -1945,6 +1967,7 @@ function uploadOpen(root, path, files){
   $('#up-close').onclick=()=>{ if(UP.running && !confirm('Upload läuft — wirklich schließen?')) return; uploadCancelAll(); el.remove(); };
   $('#up-start').onclick=()=>uploadStart();
   $('#up-pause').onclick=()=>{ UP.paused=!UP.paused; $('#up-pause').textContent=UP.paused?'▶ Weiter':'⏸ Pause'; if(!UP.paused) uploadPump(); };
+  attachVoiceToField($('#up-note'), ()=>({root, path}));   // Diktier-Mic im Notiz-Feld
   // Orko-Ordner-Hinweis fürs _orko.md-Angebot
   fetch(`${ROOT}/api/folder/profile?root=${root}&path=${encodeURIComponent(path||'')}`).then(r=>r.json()).then(p=>{
     if(!p.is_orko){ const h=$('#up-orko-hint'); if(h) h.innerHTML=`Dieser Ordner ist kein Orko-Ordner. <a href="#" id="up-mk">✦ Mit Orko eine _orko.md erstellen</a>`;

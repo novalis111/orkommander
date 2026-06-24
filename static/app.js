@@ -63,6 +63,11 @@ function openTool(t, prefill){
   $('#spell').onsubmit = cast;
   $('#scrim').classList.add('open');
   wireDropPaste();
+  // Diktier-Mic in alle großen Freitext-Felder des Tools (Render-Prompts, Korb-Auftrag/Notizen)
+  if(typeof attachVoiceToField==='function'){
+    const ctx=window.cmdOutTarget||{};
+    document.querySelectorAll('#panel-body textarea').forEach(ta=>attachVoiceToField(ta, ()=>ctx));
+  }
 }
 // ---- Inpaint mit Pinsel-Masken-Editor ----
 let inpaintState=null;
