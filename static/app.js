@@ -526,36 +526,49 @@ function showLightbox(url, name){
   let el=$('#lightbox');
   if(!el){ el=document.createElement('div'); el.id='lightbox'; el.className='lightbox'; document.body.appendChild(el); }
   const canEdit = !!lb.rel; // nur Dateien (mit rel) koennen iteriert/geloescht werden
+  const multi = lb.list && lb.list.length>1;
   el.innerHTML=`
     <div class="lb-bar">
       <span class="lb-name">${esc(name)}</span>
-      ${lb.list&&lb.list.length>1?`<span class="lb-page" id="lb-page">${lb.idx+1} / ${lb.list.length}</span>`:''}
+      ${multi?`<span class="lb-page" id="lb-page">${lb.idx+1} / ${lb.list.length}</span>`:''}
       <span class="lb-spacer"></span>
-      ${lb.list&&lb.list.length>1?`<button class="lb-btn" onclick="lbGo(-1)" title="Vorheriges (←)">‹</button>
-      <button class="lb-btn" onclick="lbGo(1)" title="Nächstes (→)">›</button>
-      <button class="lb-btn" id="lb-play" onclick="lbPlay()" title="Diashow starten (Leertaste)">▶</button>
-      <select class="lb-sel" id="lb-dur" title="Bildzeit" onchange="LB_OPT.dur=+this.value; if(lb.autoplay){lbStop();lbPlay();}">
-        <option value="2000">2s</option><option value="3000">3s</option><option value="5000">5s</option><option value="8000">8s</option><option value="12000">12s</option></select>
-      <select class="lb-sel" id="lb-fx" title="Übergang" onchange="LB_OPT.fx=this.value">
-        <option value="fade">Crossfade</option><option value="zoom">Zoom</option><option value="slide">Slide</option><option value="none">Hart</option></select>
-      <button class="lb-btn" id="lb-rnd" onclick="LB_OPT.rnd=!LB_OPT.rnd; this.classList.toggle('on',LB_OPT.rnd)" title="Zufällige Reihenfolge">🔀</button>`:''}
-      <button class="lb-btn" onclick="lbZoom(1.25)" title="Zoom +">＋</button>
-      <button class="lb-btn" onclick="lbZoom(0.8)" title="Zoom −">－</button>
-      <button class="lb-btn" onclick="lbRotate()" title="Drehen">⟳</button>
-      <button class="lb-btn" onclick="lbReset()" title="Zurücksetzen">⟲</button>
+      <button class="lb-btn" id="lb-tools-btn" onclick="lbTogglePanel()" title="Werkzeuge">🛠</button>
       <button class="lb-btn" onclick="lbFullscreen()" title="Vollbild (F)">⛶</button>
       <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download title="Herunterladen">⬇</a>
-      ${canEdit?`<button class="lb-btn" onclick="lbCropStart()" title="Zuschneiden">✂</button>
-      <button class="lb-btn" onclick="lbSaveRotated()" title="Gedreht speichern" id="lb-saverot" style="display:none">💾 drehen</button>
-      <button class="lb-btn" onclick="lbIterate()" title="Mit KI verändern">🪄</button>
-      <button class="lb-btn" onclick="lbUpscale()" title="Hochskalieren">🔍</button>
-      <button class="lb-btn danger" onclick="lbDelete()" title="Löschen">🗑</button>`:''}
-      <button class="lb-btn" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
+      <button class="lb-btn lb-close" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
     </div>
     <div class="lb-timer" id="lb-timer"></div>
+    ${multi?`<button class="lb-nav lb-nav-prev" onclick="lbGo(-1)" title="Vorheriges (←)">‹</button>
+      <button class="lb-nav lb-nav-next" onclick="lbGo(1)" title="Nächstes (→)">›</button>`:''}
     <div class="lb-stage" id="lb-stage"><div class="lb-layer"><img id="lb-img" src="${url}"></div></div>
-    <div class="lb-foot">${lb.list&&lb.list.length>1?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · F = Vollbild · Esc = schließen</div>
-    <div id="lb-panel"></div>`;
+    <div class="lb-foot">${multi?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · Rechtsklick = kopieren · 🛠 = Werkzeuge</div>
+    <div id="lb-panel" class="lb-panel">
+      <div class="lb-pg"><div class="lb-pg-h">Ansicht</div>
+        <button class="lb-pi" onclick="lbZoom(1.25)">＋ Vergrößern</button>
+        <button class="lb-pi" onclick="lbZoom(0.8)">－ Verkleinern</button>
+        <button class="lb-pi" onclick="lbRotate()">⟳ Drehen</button>
+        <button class="lb-pi" onclick="lbReset()">⟲ Zurücksetzen</button>
+      </div>
+      ${canEdit?`<div class="lb-pg"><div class="lb-pg-h">Bearbeiten</div>
+        <button class="lb-pi" onclick="lbCropStart()">✂ Zuschneiden</button>
+        <button class="lb-pi" id="lb-saverot" onclick="lbSaveRotated()" style="display:none">💾 Gedreht speichern</button>
+      </div>
+      <div class="lb-pg"><div class="lb-pg-h">KI-Werkzeuge</div>
+        <button class="lb-pi" onclick="lbIterate()">🪄 Mit KI verändern</button>
+        <button class="lb-pi" onclick="lbUpscale()">🔍 Hochskalieren</button>
+      </div>`:''}
+      ${multi?`<div class="lb-pg"><div class="lb-pg-h">Diashow</div>
+        <button class="lb-pi" id="lb-play" onclick="lbPlay()">▶ Starten / Pause</button>
+        <label class="lb-pl">Bildzeit
+          <select class="lb-sel" id="lb-dur" onchange="LB_OPT.dur=+this.value; if(lb.autoplay){lbStop();lbPlay();}">
+            <option value="2000">2s</option><option value="3000">3s</option><option value="5000">5s</option><option value="8000">8s</option><option value="12000">12s</option></select></label>
+        <label class="lb-pl">Übergang
+          <select class="lb-sel" id="lb-fx" onchange="LB_OPT.fx=this.value">
+            <option value="fade">Crossfade</option><option value="zoom">Zoom</option><option value="slide">Slide</option><option value="none">Hart</option></select></label>
+        <button class="lb-pi" id="lb-rnd" onclick="LB_OPT.rnd=!LB_OPT.rnd; this.classList.toggle('on',LB_OPT.rnd)">🔀 Zufällige Reihenfolge</button>
+      </div>`:''}
+      ${canEdit?`<div class="lb-pg lb-pg-danger"><button class="lb-pi danger" onclick="lbDelete()">🗑 Löschen</button></div>`:''}
+    </div>`;
   el.classList.add('open');
   // Diashow-Optionen aus localStorage in die Controls + Stage spiegeln
   const stage=$('#lb-stage'); if(stage) stage.dataset.fx=LB_OPT.fx;
@@ -636,6 +649,8 @@ async function lbSaveBlob(blob, suffix){
   }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
 }
 function lbReset(){ lb.scale=1; lb.rot=0; lb.x=0; lb.y=0; lbApply(); }
+function lbTogglePanel(){ const p=$('#lb-panel'); const b=$('#lb-tools-btn');
+  if(p){ const open=p.classList.toggle('open'); if(b) b.classList.toggle('on', open); } }
 function wireLightbox(){
   const stage=$('#lb-stage');
   stage.onwheel=e=>{ e.preventDefault(); lbZoom(e.deltaY<0?1.12:0.9); };

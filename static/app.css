@@ -574,8 +574,8 @@ footer span{color:var(--gold)}
 .sb-add{margin-left:auto; width:22px; height:22px; border:1px solid var(--bd); background:var(--surface-2);
   color:var(--cyan); border-radius:var(--radius-sm); cursor:pointer; font-size:14px; line-height:1}
 .sb-add:hover{border-color:var(--bd-active); color:var(--gold-bright)}
-.sb-row{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3);
-  min-height:32px; cursor:pointer; font-size:12px; color:var(--parch); position:relative}
+.sb-row{display:flex; align-items:center; gap:var(--space-2); padding:0 var(--space-3);
+  height:34px; box-sizing:border-box; cursor:pointer; font-size:12px; color:var(--parch); position:relative}
 .sb-row:hover{background:var(--surface-2)}
 .sb-row.on{background:var(--surface-2); box-shadow:inset 3px 0 0 var(--cyan)}
 .sb-ic{width:18px; text-align:center; flex-shrink:0; color:var(--cyan-dim)}
@@ -585,8 +585,8 @@ footer span{color:var(--gold)}
 .sb-act{display:none; gap:2px; margin-left:auto; flex-shrink:0}
 .sb-row:hover .sb-act{display:inline-flex}
 .sb-row:hover .sb-path{display:none}
-.sb-act i{font-style:normal; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center;
-  border-radius:var(--radius-sm); color:var(--ash); font-size:13px}
+.sb-act i{font-style:normal; width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:var(--radius-sm); color:var(--ash); font-size:12px}
 .sb-act i:hover{background:var(--surface-3); color:var(--cyan)}
 .sb-act i[data-favdel]:hover{color:var(--ember)}
 .sb-hint{padding:var(--space-1) var(--space-3); font-size:9.5px; color:var(--ash); font-style:italic}
@@ -1044,3 +1044,33 @@ footer span{color:var(--gold)}
 .oa-answer::-webkit-scrollbar-thumb:hover, .cmd-tree::-webkit-scrollbar-thumb:hover{
   background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
 .cmd-list::-webkit-scrollbar-corner, .mc-screen::-webkit-scrollbar-corner{ background:#06100f }
+
+/* ── Lightbox-Redesign W1/W2: schlanke Leiste + Werkzeug-Panel + Rand-Nav ── */
+.lb-bar{flex-wrap:nowrap}                                  /* nur noch 4 Buttons → kein Umbruch */
+.lb-btn.lb-close{margin-left:6px; border-color:#1d6e6e88}
+.lb-btn.lb-close:hover{border-color:var(--ember); color:var(--ember)}
+.lb-tools-btn.on, #lb-tools-btn.on{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 10px #1d6e6e88}
+/* Galerie-Nav-Pfeile direkt am Bildrand (dezent, halbtransparent) */
+.lb-nav{position:absolute; top:50%; transform:translateY(-50%); z-index:6;
+  width:48px; height:72px; border:none; border-radius:8px; cursor:pointer;
+  background:#0a1014aa; color:var(--cyan); font-size:30px; line-height:1; opacity:.35; transition:.2s}
+.lb-nav:hover{opacity:1; background:#0f262aee; color:var(--gold-bright); box-shadow:0 0 16px #1d6e6e88}
+.lb-nav-prev{left:14px} .lb-nav-next{right:14px}
+/* Werkzeug-Panel: Slide-in von rechts, gruppiert */
+.lb-panel{position:absolute; top:58px; right:-320px; width:288px; max-height:calc(100% - 110px); overflow:auto; z-index:8;
+  background:linear-gradient(160deg,#0d2024f5,#06100ff5); border:1px solid #1d6e6e66; border-radius:12px;
+  padding:14px; box-shadow:0 0 40px #000a; transition:right .22s ease; backdrop-filter:blur(4px)}
+.lb-panel.open{right:14px}
+.lb-pg{margin-bottom:14px}
+.lb-pg-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+  margin-bottom:7px; padding-bottom:4px; border-bottom:1px solid #1d6e6e33}
+.lb-pi{display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:#0f262a;
+  border:1px solid #1d6e6e44; border-radius:6px; color:var(--parch); font:inherit; font-size:13px;
+  padding:9px 12px; margin-bottom:6px; cursor:pointer; transition:.15s}
+.lb-pi:hover{border-color:var(--gold); color:var(--gold-bright); background:#13343a}
+.lb-pi.on{border-color:var(--cyan); color:var(--cyan)}
+.lb-pi.danger{color:var(--ember); border-color:#7a2a1a}
+.lb-pi.danger:hover{border-color:var(--ember); background:#3a1410; color:var(--ember)}
+.lb-pg-danger{margin-top:6px; padding-top:12px; border-top:1px solid #7a2a1a44}
+.lb-pl{display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--ash); font-size:12px; margin-bottom:6px}
+.lb-pl .lb-sel{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:5px; padding:5px 8px; font:inherit; font-size:12px}
