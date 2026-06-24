@@ -699,23 +699,28 @@ function cmdKeys(ev){
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
   if(mod && (k==='f'||k==='F')){ ev.preventDefault(); cmdFilterOpen(i); return; }
-  if((k==='Backspace'||k==='ArrowLeft') && t.path){ ev.preventDefault(); cmdGo(i, t.parent||''); return; }
+  const grid = cmdView_(t)==='kacheln' || cmdView_(t)==='galerie';
+  const cols = grid ? cmdCols(i) : 1;   // Spaltenzahl aus gerendertem Grid (Grid-aware Nav)
+  // ArrowLeft = Ebene hoch NUR in Liste/Details (im Grid = Spalte links)
+  if((k==='Backspace' || (k==='ArrowLeft' && !grid)) && t.path){ ev.preventDefault(); cmdGo(i, t.parent||''); return; }
   if(mod && (k==='c'||k==='C')){ ev.preventDefault(); cmdClipboard(i,'copy'); return; }
   if(mod && (k==='x'||k==='X')){ ev.preventDefault(); cmdClipboard(i,'cut'); return; }
   if(mod && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
   if(k==='Enter' && e){ ev.preventDefault(); cmdOpenEntry(i, e); return; }
   if(k===' ' && e && !e.up){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
     t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); return; }
-  // Cursor-Bewegung: Pfeile / Home / End / PageUp/Down
+  // Cursor-Bewegung: Pfeile (Grid-aware) / Home / End / PageUp/Down
   const moveTo=(idx)=>{ t.cur=Math.max(0,Math.min(t.entries.length-1,idx)); const ce=t.entries[t.cur];
     if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel=(ce&&ce.up)?new Set():new Set([t.cur]);
     cmdRender(i); cmdScrollToCur(i); };
-  if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-1:t.cur)+1); return; }
-  if(k==='ArrowUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?1:t.cur)-1); return; }
+  if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-cols:t.cur)+cols); return; }
+  if(k==='ArrowUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?cols:t.cur)-cols); return; }
+  if(k==='ArrowRight' && grid && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-1:t.cur)+1); return; }
+  if(k==='ArrowLeft' && grid && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?1:t.cur)-1); return; }
   if(k==='Home' && t.entries.length){ ev.preventDefault(); moveTo(t.entries.findIndex(x=>!x.up)); return; }
   if(k==='End' && t.entries.length){ ev.preventDefault(); moveTo(t.entries.length-1); return; }
-  if(k==='PageDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)+12); return; }
-  if(k==='PageUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)-12); return; }
+  if(k==='PageDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)+cols*4); return; }
+  if(k==='PageUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur||0)-cols*4); return; }
   if((k==='t'||k==='T') && !mod){ ev.preventDefault(); treeToggle(); return; }
   if(k==='F3'){ ev.preventDefault(); if(e) cmdOpenEntry(i,e); return; }
   if(k==='F4'){ ev.preventDefault(); if(e && !e.dir) cmdView(i, e, 'edit'); return; }
@@ -734,6 +739,16 @@ function cmdKeys(ev){
 }
 function cmdScrollToCur(i){ const box=$('#pane-'+CMD.panes[i].id); if(!box) return;
   const r=box.querySelector(`.cmd-row[data-idx="${tab(i).cur}"]`); if(r) r.scrollIntoView({block:'nearest'}); }
+// Spaltenzahl im Grid (Kacheln/Galerie) aus dem gerenderten Layout: erste Reihe zählen
+// (sichtbare Kacheln mit gleichem offsetTop wie die erste). Robust ggü. responsivem Umbruch.
+function cmdCols(i){
+  const box=$('#pane-'+CMD.panes[i].id); if(!box) return 1;
+  const rows=[...box.querySelectorAll('.cmd-row')].filter(r=>r.offsetParent!==null && r.style.display!=='none');
+  if(rows.length<2) return 1;
+  const top0=rows[0].offsetTop; let n=0;
+  for(const r of rows){ if(r.offsetTop===top0) n++; else break; }
+  return Math.max(1, n);
+}
 
 // F2: Inline-Rename direkt in der Zeile (Asana-Style statt prompt)
 function cmdRenameInline(i, idx){
