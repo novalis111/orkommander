@@ -450,13 +450,48 @@ async function fsUpload(e){
 }
 function fmtSize(b){ return b>1e6?(b/1e6).toFixed(1)+' MB':b>1e3?(b/1e3).toFixed(0)+' KB':b+' B'; }
 
-// ---- Lightbox / Bild-Viewer mit Zoom/Pan/Rotate + iterativen Aktionen ----
-let lb={root:'',rel:'',url:'',scale:1,rot:0,x:0,y:0,drag:null};
-function openLightboxUrl(url){ lb={root:'',rel:'',url,scale:1,rot:0,x:0,y:0,drag:null}; showLightbox(url, url.split('/').pop().split('?')[0]); }
-function openLightbox(root, rel){
+// ---- Lightbox / Bild-Viewer mit Zoom/Pan/Rotate + Diashow + iterativen Aktionen ----
+let lb={root:'',rel:'',url:'',scale:1,rot:0,x:0,y:0,drag:null,list:[],idx:0,autoplay:null};
+function openLightboxUrl(url){ lb={root:'',rel:'',url,scale:1,rot:0,x:0,y:0,drag:null,list:[],idx:0,autoplay:null}; showLightbox(url, url.split('/').pop().split('?')[0]); }
+// list = optionale Bildliste [{root,rel}] desselben Ordners → ermöglicht prev/next/Diashow
+function openLightbox(root, rel, list){
   const url=`${ROOT}/api/fs/raw?root=${root}&path=${encodeURIComponent(rel)}`;
-  lb={root,rel,url,scale:1,rot:0,x:0,y:0,drag:null};
+  const imgs=(list&&list.length)?list:[{root,rel}];
+  const idx=Math.max(0, imgs.findIndex(x=>x.root===root && x.rel===rel));
+  lb={root,rel,url,scale:1,rot:0,x:0,y:0,drag:null,list:imgs,idx,autoplay:null};
   showLightbox(url, rel.split('/').pop());
+}
+function lbGo(delta){
+  if(!lb.list || lb.list.length<2) return;
+  lb.idx=(lb.idx+delta+lb.list.length)%lb.list.length;
+  const it=lb.list[lb.idx];
+  lb.root=it.root; lb.rel=it.rel; lb.url=`${ROOT}/api/fs/raw?root=${it.root}&path=${encodeURIComponent(it.rel)}`;
+  lb.scale=1; lb.rot=0; lb.x=0; lb.y=0;
+  lbCrossfade(lb.url, it.rel.split('/').pop());
+}
+function lbCrossfade(url, name){
+  const stage=$('#lb-stage'); const cur=$('#lb-img'); if(!stage||!cur) return;
+  const next=document.createElement('img'); next.id='lb-img'; next.className='lb-layer'; next.style.opacity='0';
+  next.src=url;
+  const swap=()=>{ next.style.opacity='1'; cur.style.opacity='0'; cur.id='lb-img-old';
+    setTimeout(()=>{ cur.remove(); }, 650); lbApply();
+    const nm=$('.lb-name'); if(nm) nm.textContent=name;
+    const pg=$('#lb-page'); if(pg) pg.textContent=`${lb.idx+1} / ${lb.list.length}`;
+    if(lb.list[lb.idx+1]){ const pre=new Image(); pre.src=`${ROOT}/api/fs/raw?root=${lb.list[lb.idx+1].root}&path=${encodeURIComponent(lb.list[lb.idx+1].rel)}`; }
+  };
+  cur.classList.add('lb-layer'); stage.appendChild(next);
+  if(next.complete) requestAnimationFrame(swap); else next.onload=()=>requestAnimationFrame(swap);
+}
+function lbPlay(){
+  if(lb.autoplay){ lbStop(); return; }
+  lb.autoplay=setInterval(()=>lbGo(1), 5000);
+  const b=$('#lb-play'); if(b){ b.textContent='⏸'; b.title='Diashow pausieren'; }
+}
+function lbStop(){ if(lb.autoplay){ clearInterval(lb.autoplay); lb.autoplay=null; }
+  const b=$('#lb-play'); if(b){ b.textContent='▶'; b.title='Diashow starten'; } }
+async function lbFullscreen(){
+  const el=$('#lightbox'); if(!el) return;
+  try{ if(!document.fullscreenElement) await el.requestFullscreen(); else await document.exitFullscreen(); }catch(e){}
 }
 function showLightbox(url, name){
   let el=$('#lightbox');
@@ -465,18 +500,24 @@ function showLightbox(url, name){
   el.innerHTML=`
     <div class="lb-bar">
       <span class="lb-name">${esc(name)}</span>
-      <button class="lb-btn" onclick="lbZoom(1.25)">＋</button>
-      <button class="lb-btn" onclick="lbZoom(0.8)">－</button>
-      <button class="lb-btn" onclick="lbRotate()">⟳</button>
-      <button class="lb-btn" onclick="lbReset()">⟲ Reset</button>
-      <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download>⬇</a>
-      ${canEdit?`<button class="lb-btn" onclick="lbIterate()">🪄 Verändern</button>
-      <button class="lb-btn" onclick="lbUpscale()">🔍 Upscale</button>
-      <button class="lb-btn danger" onclick="lbDelete()">🗑</button>`:''}
-      <button class="lb-btn" onclick="closeLightbox()">✕</button>
+      ${lb.list&&lb.list.length>1?`<span class="lb-page" id="lb-page">${lb.idx+1} / ${lb.list.length}</span>`:''}
+      <span class="lb-spacer"></span>
+      ${lb.list&&lb.list.length>1?`<button class="lb-btn" onclick="lbGo(-1)" title="Vorheriges (←)">‹</button>
+      <button class="lb-btn" onclick="lbGo(1)" title="Nächstes (→)">›</button>
+      <button class="lb-btn" id="lb-play" onclick="lbPlay()" title="Diashow starten (Leertaste)">▶</button>`:''}
+      <button class="lb-btn" onclick="lbZoom(1.25)" title="Zoom +">＋</button>
+      <button class="lb-btn" onclick="lbZoom(0.8)" title="Zoom −">－</button>
+      <button class="lb-btn" onclick="lbRotate()" title="Drehen">⟳</button>
+      <button class="lb-btn" onclick="lbReset()" title="Zurücksetzen">⟲</button>
+      <button class="lb-btn" onclick="lbFullscreen()" title="Vollbild (F)">⛶</button>
+      <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download title="Herunterladen">⬇</a>
+      ${canEdit?`<button class="lb-btn" onclick="lbIterate()" title="Mit KI verändern">🪄</button>
+      <button class="lb-btn" onclick="lbUpscale()" title="Hochskalieren">🔍</button>
+      <button class="lb-btn danger" onclick="lbDelete()" title="Löschen">🗑</button>`:''}
+      <button class="lb-btn" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
     </div>
-    <div class="lb-stage" id="lb-stage"><img id="lb-img" src="${url}"></div>
-    <div class="lb-foot">Mausrad = Zoom · Ziehen = verschieben · Esc = schließen</div>
+    <div class="lb-stage" id="lb-stage"><img id="lb-img" class="lb-layer" src="${url}"></div>
+    <div class="lb-foot">${lb.list&&lb.list.length>1?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · F = Vollbild · Esc = schließen</div>
     <div id="lb-panel"></div>`;
   el.classList.add('open');
   wireLightbox();
@@ -510,7 +551,8 @@ function wireLightbox(){
   // Doppelklick = Zoom-Reset (Convenience)
   stage.addEventListener('dblclick', ()=>lbReset());
 }
-function closeLightbox(){ const el=$('#lightbox'); if(el) el.classList.remove('open'); }
+function closeLightbox(){ lbStop(); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  const el=$('#lightbox'); if(el) el.classList.remove('open'); }
 async function lbDelete(){
   if(!lb.rel || !confirm('Bild löschen?\n'+lb.rel)) return;
   const fd=new FormData(); fd.append('root',lb.root); fd.append('path',lb.rel);
@@ -641,8 +683,19 @@ $('#close').onclick=closeModal;
 $('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
 // Escape: NUR wenn Lightbox/Modal offen → schließen + Event STOPPEN (sonst läuft cmdKeys nach
 // und schließt den ganzen Commander). stopImmediatePropagation = Event-Ownership.
-document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
-  if($('#lightbox')&&$('#lightbox').classList.contains('open')){ e.stopImmediatePropagation(); closeLightbox(); }
+document.addEventListener('keydown',e=>{
+  const lbOpen=$('#lightbox')&&$('#lightbox').classList.contains('open');
+  // Lightbox-Navigation: Pfeile blättern, Leertaste = Diashow, F = Vollbild
+  if(lbOpen && (e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key===' '||e.key==='f'||e.key==='F')){
+    e.stopImmediatePropagation(); e.preventDefault();
+    if(e.key==='ArrowRight') lbGo(1);
+    else if(e.key==='ArrowLeft') lbGo(-1);
+    else if(e.key===' ') lbPlay();
+    else lbFullscreen();
+    return;
+  }
+  if(e.key!=='Escape') return;
+  if(lbOpen){ e.stopImmediatePropagation(); closeLightbox(); }
   else if($('#scrim')&&$('#scrim').classList.contains('open')){ e.stopImmediatePropagation(); closeModal(); }
 }, true);   // capture-phase: läuft VOR cmdKeys, kann es bei Modal-offen stoppen
 

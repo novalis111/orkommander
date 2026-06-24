@@ -877,3 +877,24 @@ footer span{color:var(--gold)}
 .qb-orko-wrap{width:58px; height:58px}
 .qb-orko{width:58px; height:58px}
 .cmd-quickbar.wide .qb-orko-wrap,.cmd-quickbar.wide .qb-orko{width:54px; height:54px}
+
+/* ── Orko-Ordner-Profil (Fakten + kontextabhängige Aktionen) ── */
+.oa-facts{font-size:13px; color:var(--parch); background:#0a1a1d; border:1px solid var(--bd);
+  border-radius:var(--radius-sm); padding:10px var(--space-3); line-height:1.4}
+.oa-facts b{color:var(--gold-bright)}
+.oa-orko-badge{font-size:12px; color:var(--cyan); font-family:'JetBrains Mono',monospace;
+  background:#0d2628; border:1px solid var(--bd-active); border-radius:var(--radius-sm); padding:7px var(--space-3)}
+.oa-make{align-self:flex-start; background:linear-gradient(180deg,#13474a,#0d3033); border:1px solid var(--cyan);
+  color:var(--cyan); cursor:pointer; border-radius:var(--radius-sm); padding:9px 18px;
+  font-family:'JetBrains Mono',monospace; font-size:13px; transition:.15s}
+.oa-make:hover{box-shadow:0 0 16px #1d6e6e88}
+.oa-h small{margin-left:auto}
+
+/* ── Projektdatei-Beratung (_orko.md erstellen) ── */
+.oa-subs{font-size:11px; color:var(--ash); font-family:'JetBrains Mono',monospace}
+.oa-make-ta{min-height:200px; font-size:12.5px; line-height:1.5}
+.oa-row{display:flex; align-items:center; gap:var(--space-2); font-size:12px; color:var(--ash)}
+.oa-row span{flex-shrink:0}
+.oa-purpose{flex:1; background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm);
+  color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:12px; padding:6px var(--space-2); outline:none}
+.oa-purpose:focus{border-color:var(--cyan)}

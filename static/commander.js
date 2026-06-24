@@ -976,48 +976,87 @@ async function openSettings(){
   });
 }
 
-// Orb-Klick: „Orko fragen" — kontextbewusster KI-Assistent (kennt den aktuellen Ordner-Inhalt)
-const ORKO_CHIPS=[
-  ['📁','Was liegt hier?','Beschreibe kurz, was in diesem Ordner ist und wofür er gut sein könnte.'],
-  ['📝','Notizen zusammenfassen','Fasse die Markdown-/Text-Dateien in diesem Ordner in Stichpunkten zusammen.'],
-  ['🧹','Aufräum-Vorschlag','Wie würdest du diesen Ordner sinnvoll strukturieren/aufräumen? Konkrete Vorschläge.'],
-  ['💡','Was kann ich hier tun?','Welche nächsten Schritte oder Aktionen ergeben für diesen Ordner Sinn?'],
-];
-function orkoAsk(){
+// „Orko hier" — Ordner-Profil: FAKTEN ohne LLM + kontextabhängige Aktionen (Orko-Ordner via _orko.md)
+async function orkoAsk(){
   if($('#orko-ask')){ $('#orko-ask').remove(); return; }
   const t=tab(CMD.active);
-  // Ordner-Inhalt als Kontext (Dateinamen) — damit Orko WEISS, was hier liegt
-  const files=(t.entries||[]).filter(e=>!e.up).map(e=>(e.dir?'📁 ':'')+e.name).join(', ') || '(leer)';
   const here = t.path ? t.path.split('/').pop() : (CMD.roots.find(r=>r[0]===t.root)?.[1]||t.root);
-  const nFiles=(t.entries||[]).filter(e=>!e.up).length;
   const el=document.createElement('div'); el.id='orko-ask'; el.className='orko-ask';
   el.innerHTML=`<div class="oa-box">
-    <div class="oa-h"><span class="oa-orb"></span><span>Orko fragen</span></div>
-    <div class="oa-ctx">📂 Du fragst über den Ordner <b>${esc(here)}</b> <span class="oa-path">(${esc(t.root)}:/${esc(t.path||'')} · ${nFiles} Einträge)</span></div>
-    <div class="oa-hint">Orko kennt den Inhalt dieses Ordners. Klick einen Vorschlag oder tippe eine eigene Frage.</div>
-    <div class="oa-chips">${ORKO_CHIPS.map((c,ix)=>`<button class="oa-chip" data-ix="${ix}">${c[0]} ${esc(c[1])}</button>`).join('')}</div>
-    <textarea class="oa-in" rows="2" placeholder="…oder eigene Frage zu „${esc(here)}" (Enter sendet · Shift+Enter = neue Zeile)"></textarea>
-    <div class="oa-out" id="oa-out"></div>
-    <div class="oa-bar"><button class="oa-x" id="oa-x">Schließen</button><button class="oa-send" id="oa-send">Orko fragen ▸</button></div>
+    <div class="oa-h"><span class="oa-orb"></span><span>Orko · ${esc(here)}</span><small>${esc(t.root)}:/${esc(t.path||'')}</small></div>
+    <div id="oa-body"><div class="casting"><div class="ring"></div>lädt…</div></div>
   </div>`;
   document.body.appendChild(el);
-  const inp=el.querySelector('.oa-in'); inp.focus();
-  el.querySelector('#oa-x').onclick=()=>el.remove();
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  let prof; try{ prof=await (await fetch(`${ROOT}/api/folder/profile?root=${t.root}&path=${encodeURIComponent(t.path||'')}`)).json(); }
+  catch(e){ $('#oa-body').innerHTML='<div class="errbox">Profil nicht ladbar</div>'; return; }
+  // FAKTEN (deterministisch, kein LLM)
+  const c=prof.counts||{}; const fact=[];
+  const lbl={dir:'Ordner',image:'Bilder',video:'Videos',audio:'Audio',pdf:'PDFs',text:'Dokumente',other:'Dateien'};
+  for(const k of ['dir','image','video','audio','pdf','text','other']) if(c[k]) fact.push(`${c[k]} ${lbl[k]}`);
+  const factLine = fact.length?fact.join(' · '):'leer';
+  const size = prof.total_bytes?` · ${typeof fmtSize!=='undefined'?fmtSize(prof.total_bytes):prof.total_bytes+' B'}`:'';
+  // AKTIONEN je nach Orko-Status
+  const actsHtml = prof.is_orko
+    ? `<div class="oa-orko-badge">✦ Orko-Ordner${prof.purpose?` — ${esc(prof.purpose)}`:''}</div>
+       <div class="oa-chips">${(prof.actions.length?prof.actions:[{id:'qa',label:'Fragen beantworten'}]).map(a=>`<button class="oa-chip" data-act="${a.id}">${esc(a.label)}</button>`).join('')}</div>`
+    : `<div class="oa-hint">Dieser Ordner ist (noch) kein <b>Orko-Ordner</b>. Erstelle eine <code>_orko.md</code>-Projektdatei — Orko schaut sich die Struktur (inkl. Unterordner) an und schlägt vor, <b>was dieser Ordner soll</b>. Du verfeinerst, dann weiß Orko hier Bescheid.</div>
+       ${(prof.subdirs&&prof.subdirs.length)?`<div class="oa-subs">📁 Unterordner: ${prof.subdirs.map(s=>esc(s.name)+(s.is_orko?' ✦':'')).join(' · ')}</div>`:''}
+       <button class="oa-make" id="oa-make">✦ Projektdatei mit Orko erstellen</button>`;
+  $('#oa-body').innerHTML=`
+    <div class="oa-facts">📂 <b>${factLine}</b>${size}${prof.newest?` · neueste: ${esc(prof.newest)}`:''}</div>
+    ${actsHtml}
+    <textarea class="oa-in" rows="2" placeholder="${prof.is_orko?'Eigene Frage zu diesem Ordner…':'Eigene Frage (Orko rät ohne _orko.md ggf.)…'} (Enter sendet)"></textarea>
+    <div class="oa-out" id="oa-out"></div>
+    <div class="oa-bar"><button class="oa-x" id="oa-x">Schließen</button><button class="oa-send" id="oa-send">Orko fragen ▸</button></div>`;
+  const inp=$('#oa-body .oa-in'); inp.focus();
+  $('#oa-x').onclick=()=>el.remove();
   const ask=async(q)=>{
     if(!q || !q.trim()) return;
     const out=$('#oa-out'); out.innerHTML='<div class="casting"><div class="ring"></div>Orko denkt…</div>';
     try{
-      const fullPrompt=`Kontext — Ordner ${t.root}:/${t.path||''} enthält: ${files}\n\nFrage: ${q}`;
-      const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||''); fd.append('kind','text'); fd.append('prompt',fullPrompt);
+      const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||''); fd.append('kind','text'); fd.append('prompt',q);
       const r=await (await fetch(`${ROOT}/api/agent/compose`,{method:'POST',body:fd})).json();
       const md=r.markdown||r.text||r.result||'(keine Antwort)';
       out.innerHTML=`<div class="oa-answer">${typeof marked!=='undefined'?marked.parse(md):esc(md)}</div>`;
     }catch(e){ out.innerHTML=`<div class="errbox">Fehler: ${esc(''+e)}</div>`; }
   };
-  el.querySelectorAll('.oa-chip').forEach(b=>b.onclick=()=>{ const c=ORKO_CHIPS[+b.dataset.ix]; inp.value=c[1]; ask(c[2]); });
-  el.querySelector('#oa-send').onclick=()=>ask(inp.value);
+  el.querySelectorAll('.oa-chip[data-act]').forEach(b=>b.onclick=()=>{
+    const map={summarize:'Fasse die Inhalte dieses Ordners zusammen.',qa:'Beantworte: ',organize:'Gib einen konkreten Aufräum-/Struktur-Vorschlag für diesen Ordner.',draft:'Schreibe einen passenden neuen Entwurf für diesen Ordner.',review:'Prüfe die Inhalte und gib Feedback.'};
+    const base=map[b.dataset.act]||''; if(b.dataset.act==='qa'){ inp.focus(); inp.value=''; } else ask(base);
+  });
+  const mk=$('#oa-make'); if(mk) mk.onclick=()=>orkoMakeFlow(t, el);
+  $('#oa-send').onclick=()=>ask(inp.value);
   inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); ask(inp.value); } if(ev.key==='Escape') el.remove(); };
+}
+
+// Projektdatei-Beratung: Orko schlägt aus Ordner-Struktur (inkl. Unterordner) einen _orko.md-Entwurf vor
+async function orkoMakeFlow(t, parentEl){
+  const body=$('#oa-body');
+  body.innerHTML=`<div class="oa-hint">Orko analysiert die Struktur (inkl. Unterordner)…</div>
+    <div class="casting"><div class="ring"></div>Vorschlag wird erstellt…</div>`;
+  let suggestion='';
+  try{
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||'');
+    const r=await (await fetch(`${ROOT}/api/folder/suggest-orko`,{method:'POST',body:fd})).json();
+    suggestion=r.suggestion||'';
+  }catch(e){ suggestion='## Zweck\n\n(Beschreibe, wofür dieser Ordner da ist.)\n'; }
+  body.innerHTML=`
+    <div class="oa-hint">Orkos Vorschlag für die <code>_orko.md</code> — <b>prüfe + verfeinere</b>, dann speichern. Das ist danach Orkos Wissen über diesen Ordner.</div>
+    <textarea class="oa-in oa-make-ta" rows="12">${esc(suggestion)}</textarea>
+    <label class="oa-row"><span>Zweck (1 Satz):</span><input class="oa-purpose" placeholder="Wofür ist dieser Ordner da?"></label>
+    <div class="oa-bar"><button class="oa-x" id="oa-cancel">Abbrechen</button><button class="oa-send" id="oa-save">✦ _orko.md speichern</button></div>`;
+  body.querySelector('#oa-cancel').onclick=()=>parentEl.remove();
+  body.querySelector('#oa-save').onclick=async()=>{
+    const text=body.querySelector('.oa-make-ta').value;
+    const purpose=body.querySelector('.oa-purpose').value;
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||'');
+    fd.append('purpose',purpose); fd.append('actions','qa,summarize,organize'); fd.append('body',text);
+    try{ await fetch(`${ROOT}/api/folder/make-orko`,{method:'POST',body:fd});
+      toast('✦','Orko-Ordner erstellt','_orko.md angelegt — Orko kennt diesen Ordner jetzt',null,null,false);
+      parentEl.remove(); cmdLoad(CMD.active); }
+    catch(e){ toast('⚠️','Fehler',''+e,null,null,true); }
+  };
 }
 
 function cmdInit(){

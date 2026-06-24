@@ -1573,6 +1573,124 @@ async def fs_newfile(root: str = Form(...), dir: str = Form(""),
                          "rel": str(dst.relative_to(ROOTS[root].resolve()))})
 
 
+# Schema: erlaubte Orko-Ordner-Aktionen (Frontmatter `actions:`). Editierbar, aber validiert.
+ORKO_FOLDER_ACTIONS = {
+    "summarize": "Inhalte zusammenfassen",
+    "qa": "Fragen zum Ordner beantworten",
+    "organize": "Aufräum-/Struktur-Vorschlag",
+    "draft": "Neuen Entwurf passend zum Ordner schreiben",
+    "review": "Inhalte prüfen/Feedback geben",
+}
+
+
+@app.get(f"{ROOT}/api/folder/profile")
+async def folder_profile(root: str, path: str = "") -> JSONResponse:
+    """Deterministisches Ordner-Profil (KEIN LLM): Fakten (gezählt) + Orko-Status.
+    Ein Ordner mit _orko.md ist ein 'Orko-Ordner' → Frontmatter `actions:` schaltet
+    kontext-spezifische Aktionen frei (schema-validiert). Sonst nur Fakten + Angebot,
+    ihn zum Orko-Ordner zu machen."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    # Fakten zählen (Logik, nicht LLM)
+    counts: dict[str, int] = {}
+    total_bytes = 0
+    newest = None
+    for p in base.iterdir():
+        if p.name.startswith(".") or _is_blocked(p):
+            continue
+        if p.is_dir():
+            counts["dir"] = counts.get("dir", 0) + 1
+            continue
+        ext = p.suffix.lower()
+        kind = ("image" if ext in IMAGE_EXT else "video" if ext in VIDEO_EXT
+                else "audio" if ext in {".mp3", ".wav", ".m4a", ".flac", ".ogg"}
+                else "pdf" if ext == ".pdf" else "text" if ext in TEXT_EXT else "other")
+        counts[kind] = counts.get(kind, 0) + 1
+        try:
+            st = p.stat(); total_bytes += st.st_size
+            if newest is None or st.st_mtime > newest[1]:
+                newest = (p.name, st.st_mtime)
+        except OSError:
+            pass
+    # Unterordner-Struktur (1 Ebene, mit grobem Inhalt) — damit Orko die Struktur kennt
+    subdirs = []
+    for p in sorted(base.iterdir()):
+        if p.is_dir() and not p.name.startswith(".") and not _is_blocked(p):
+            try:
+                kids = [k.name for k in list(p.iterdir())[:8] if not k.name.startswith(".")]
+            except OSError:
+                kids = []
+            subdirs.append({"name": p.name, "sample": kids,
+                            "is_orko": (p / CONTEXT_FILE).is_file()})
+    # Orko-Status
+    fm, body = _read_orko(base)
+    is_orko = bool(fm) or bool(body)
+    raw_actions = fm.get("actions") or []
+    if isinstance(raw_actions, str):
+        raw_actions = [a.strip() for a in raw_actions.split(",") if a.strip()]
+    actions = [{"id": a, "label": ORKO_FOLDER_ACTIONS[a]} for a in raw_actions if a in ORKO_FOLDER_ACTIONS]
+    return JSONResponse({
+        "root": root, "path": path,
+        "counts": counts, "total_bytes": total_bytes,
+        "newest": newest[0] if newest else None,
+        "is_orko": is_orko,
+        "purpose": (fm.get("purpose") or "").strip() if isinstance(fm.get("purpose"), str) else "",
+        "actions": actions,
+        "subdirs": subdirs,
+        "available_actions": [{"id": k, "label": v} for k, v in ORKO_FOLDER_ACTIONS.items()],
+    })
+
+
+@app.post(f"{ROOT}/api/folder/make-orko")
+async def folder_make_orko(root: str = Form(...), path: str = Form(""),
+                           purpose: str = Form(""), actions: str = Form("qa,summarize"),
+                           body: str = Form(""), overwrite: int = Form(0)) -> JSONResponse:
+    """Macht einen Ordner zum 'Orko-Ordner': legt _orko.md mit validiertem Frontmatter an.
+    Optionaler `body` = der mit Orko erarbeitete Kontext-Text (was soll dieser Ordner?)."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    f = base / CONTEXT_FILE
+    if f.exists() and not overwrite:
+        raise HTTPException(409, "_orko.md existiert bereits")
+    acts = [a.strip() for a in actions.split(",") if a.strip() in ORKO_FOLDER_ACTIONS] or ["qa"]
+    safe_purpose = (purpose or "Kurz beschreiben, wofür dieser Ordner da ist.").replace("\n", " ")[:300]
+    fm = f"---\nmode: own\nactions: [{', '.join(acts)}]\npurpose: {safe_purpose}\n---\n\n"
+    text = body.strip() or "<!-- Kontext für Orko: was hier liegt, Konventionen, Ziele. -->"
+    f.write_text(fm + text + "\n", encoding="utf-8")
+    return JSONResponse({"ok": True, "created": CONTEXT_FILE})
+
+
+@app.post(f"{ROOT}/api/folder/suggest-orko")
+async def folder_suggest_orko(root: str = Form(...), path: str = Form("")) -> JSONResponse:
+    """Orko schlägt aus der Ordner-STRUKTUR (inkl. Unterordner) einen _orko.md-Entwurf vor.
+    Echter struktureller Input → LLM ist hier sinnvoll (nicht raten über Einzelnamen)."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(404, "Kein Ordner")
+    files = [p.name for p in sorted(base.iterdir()) if p.is_file() and not p.name.startswith(".")][:30]
+    subs = []
+    for p in sorted(base.iterdir()):
+        if p.is_dir() and not p.name.startswith(".") and not _is_blocked(p):
+            try:
+                kids = [k.name for k in list(p.iterdir())[:6] if not k.name.startswith(".")]
+            except OSError:
+                kids = []
+            subs.append(f"  - {p.name}/ : {', '.join(kids) or '(leer)'}")
+    struct = f"Ordner: {path or '/'}\nDateien: {', '.join(files) or '(keine)'}\nUnterordner:\n" + ("\n".join(subs) or "  (keine)")
+    prompt = (
+        "Du hilfst, eine _orko.md-Projektdatei für einen Ordner zu entwerfen. Analysiere die STRUKTUR "
+        "(inkl. Unterordner) und schreibe einen kurzen Markdown-Vorschlag: (1) **Zweck** des Ordners "
+        "in 1 Satz, (2) **Was die Unterordner enthalten/wofür sie sind** (pro Unterordner 1 Zeile), "
+        "(3) **Konventionen/nächste Schritte** falls erkennbar. Sei konkret, kein Geschwafel, keine Vorrede.\n\n"
+        f"STRUKTUR:\n{struct}"
+    )
+    out = await asyncio.get_event_loop().run_in_executor(
+        None, lambda: orkoprox_chat([{"role": "user", "content": prompt}], model="chat", timeout=60))
+    return JSONResponse({"suggestion": _strip_llm_prose(out)})
+
+
 @app.get(f"{ROOT}/api/context/resolve")
 async def context_resolve(root: str = "orko", path: str = "") -> JSONResponse:
     """Wirksamer Ordner-Kontext (Transparenz-Pane): layers ohne body, defaults, mode.
