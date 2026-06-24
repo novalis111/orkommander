@@ -350,7 +350,7 @@ function toast(icon,title,sub,img,onclick,isErr){
 }
 
 // ---- Datei-Browser ----
-let fsState={root:'inbox',path:''};
+let fsState={root:'nextcloud',path:'inbox'};
 function openBrowser(){
   $('#panel').classList.add('wide');
   $('#panel-body').innerHTML=`
@@ -365,8 +365,8 @@ function openBrowser(){
     <div class="crumb" id="crumb"></div>
     <div class="fslist" id="fslist"></div>
     <div class="fsview" id="fsview"></div>`;
-  $('#r-inbox').onclick=()=>{fsState={root:'inbox',path:''};fsLoad();};
-  $('#r-outbox').onclick=()=>{fsState={root:'outbox',path:''};fsLoad();};
+  $('#r-inbox').onclick=()=>{fsState={root:'nextcloud',path:'inbox'};fsLoad();};
+  $('#r-outbox').onclick=()=>{fsState={root:'nextcloud',path:'outbox'};fsLoad();};
   $('#fsup').onchange=fsUpload;
   $('#scrim').classList.add('open');
   fsLoad();
@@ -542,7 +542,7 @@ async function openImageAction(toolId, titleHint){
 function renderQuickLinks(){
   const links=[
     {t:'🗂️ Commander', fn:()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } }},
-    {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'outbox',path:'flux_renders'};openBrowser();}},
+    {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'nextcloud',path:'outbox/flux_renders'};openBrowser();}},
     {t:'⚙ Queue', fn:()=>openQueue()},
     {t:'🧺 Neuer Korb', fn:()=>{const b=TOOLS.find(t=>t.id==='orko_basket'); if(b)openTool(b);}},
   ];
@@ -562,7 +562,7 @@ async function loadBaskets(){
       <div class="bk-n">${b.files} Datei(en)</div>
     </div>`).join('');
   document.querySelectorAll('#baskets .basket').forEach(el=>
-    el.onclick=()=>{ fsState={root:'inbox',path:el.dataset.rel}; openBrowser(); });
+    el.onclick=()=>{ fsState={root:'nextcloud',path:'inbox/'+el.dataset.rel}; openBrowser(); });
 }
 
 // ---- Dropzone: Klick + Drag&Drop + Clipboard-Paste ----

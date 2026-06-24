@@ -379,10 +379,10 @@ def _result_url(path: Path) -> str:
     Render-Bilder liegen in flux_renders (= outbox/flux_renders) und werden
     ueber den Datei-Browser-Endpunkt ausgeliefert, damit ein Topf reicht.
     """
-    outbox = (HOME / "nextcloud/outbox").resolve()
-    rel = path.resolve().relative_to(outbox)
+    nc = (HOME / "nextcloud").resolve()
+    rel = path.resolve().relative_to(nc)               # rel ab nextcloud-Root (outbox/... darunter)
     from urllib.parse import quote
-    return f"{ROOT}/api/fs/raw?root=outbox&path={quote(str(rel))}"
+    return f"{ROOT}/api/fs/raw?root=nextcloud&path={quote(str(rel))}"
 
 
 async def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 1800) -> None:
@@ -1118,8 +1118,7 @@ async def files(path: str) -> FileResponse:
 ROOTS = {
     "orko_data": ORKO_DATA,                         # DEFAULT-Heimat (konfigurierbar, s.o.)
     "orko": HOME / "daten/Projekte/orko",          # lokales Orko-Repo (Markdown/Bilder/PDF/…)
-    "inbox": HOME / "nextcloud/inbox",
-    "outbox": HOME / "nextcloud/outbox",
+    "nextcloud": HOME / "nextcloud",               # EIN gemounteter Nextcloud-Ordner (inbox/outbox darunter)
 }
 TEXT_EXT = {".txt", ".md", ".json", ".csv", ".log", ".py", ".sh", ".yaml",
             ".yml", ".html", ".css", ".js", ".ini", ".toml", ".xml"}
@@ -1323,7 +1322,7 @@ def _kind(p: Path) -> str:
 
 
 @app.get(f"{ROOT}/api/fs/list")
-async def fs_list(root: str = "inbox", path: str = "") -> JSONResponse:
+async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
     target = _safe(root, path)
     # Robust: fehlt der Ordner (z.B. von Nextcloud-Sync entfernt), wieder anlegen
     # und leer zeigen — NIE 404, damit der Browser nicht ins Leere laeuft.
