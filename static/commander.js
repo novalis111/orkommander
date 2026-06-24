@@ -488,8 +488,56 @@ function cmdFavAdd(root, path){
   f.push({root, path, label:_favLabel(root, path)}); setFavs(f);
   toast('★','Favorit gemerkt', path||root, null,null,false); return true;
 }
-function cmdBookmarkAdd(i){   // Strg+D / Bar — Wrapper
+function cmdBookmarkAdd(i){   // direktes Merken (Bar-Button / programmatisch)
   const t=tab(i); if(cmdFavAdd(t.root, t.path) && TREE.open) renderTree();
+}
+// Favoriten-Quickselect-Popup (Strg+D): anspringen · aktuellen merken · neuen Ordner anlegen+merken.
+// Tastatur: ↑↓ wählen, Enter ausführen, Tippen filtert, Esc schließt.
+function cmdFavMenu(i){
+  document.querySelector('#fav-menu')?.remove();
+  const t=tab(i); const fl=favs();
+  const here=(t.path.split('/').pop()||t.root);
+  const m=document.createElement('div'); m.id='fav-menu'; m.className='cmd-pal-ov';
+  const favRows=fl.map((f,idx)=>`<div class="fm-row" data-go="${idx}"><span class="fm-ic">★</span><span class="fm-nm">${esc(f.label)}</span><span class="fm-sub">${esc(f.root)}${f.path?'/'+esc(f.path):''}</span></div>`).join('')
+    || '<div class="fm-empty">— noch keine Favoriten —</div>';
+  m.innerHTML=`<div class="cp-box fm-box">
+    <div class="fm-head"><input id="fm-q" placeholder="Favorit suchen / springen…" autocomplete="off"></div>
+    <div class="fm-list" id="fm-list">${favRows}</div>
+    <div class="fm-actions">
+      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(here)}" als Favorit merken</span></div>
+      <div class="fm-row fm-act" data-act="newfolder"><span class="fm-ic">📁</span><span class="fm-nm">Neuen Ordner anlegen + merken…</span></div>
+    </div></div>`;
+  document.body.appendChild(m);
+  overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  const q=$('#fm-q'); q.focus();
+  const rows=()=>[...m.querySelectorAll('.fm-row:not([hidden])')];
+  let cur=0; const mark=()=>rows().forEach((r,n)=>r.classList.toggle('on', n===cur));
+  mark();
+  const run=(r)=>{
+    if(!r) return;
+    if(r.dataset.go!=null){ const f=fl[+r.dataset.go]; m.remove(); sideGo(f.root, f.path); }
+    else if(r.dataset.act==='add'){ m.remove(); cmdBookmarkAdd(i); }
+    else if(r.dataset.act==='newfolder'){ m.remove(); cmdNewFolderFav(i); }
+  };
+  q.oninput=()=>{ const v=q.value.toLowerCase();
+    m.querySelectorAll('.fm-list .fm-row').forEach(r=>{ r.hidden = v && !r.textContent.toLowerCase().includes(v); });
+    cur=0; mark(); };
+  q.onkeydown=(ev)=>{
+    const rs=rows();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); run(rs[cur]); }
+  };
+  m.querySelectorAll('.fm-row').forEach(r=>r.onclick=()=>run(r));
+}
+async function cmdNewFolderFav(i){
+  const t=tab(i); const n=prompt('Name des neuen Ordners (wird angelegt + als Favorit gemerkt):'); if(!n) return;
+  const rel=(t.path?t.path+'/':'')+n;
+  try{ await _fsPost('mkdir', {root:t.root, path:rel}); }
+  catch(err){ return toast('⚠️','Ordner fehlgeschlagen', ''+err, null,null,true); }
+  cmdFavAdd(t.root, rel); cmdLoad(i); if(TREE.open) renderTree();
+  toast('📁','Angelegt + gemerkt', n, null,null,false);
 }
 // Undo letzte Datei-Operation (Strg+Z) — Delete aus Trash, Move/Rename zurück
 async function cmdUndo(){
@@ -1291,7 +1339,7 @@ function cmdKeys(ev){
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
   if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
   if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
-  if(mod && (k==='d'||k==='D')){ ev.preventDefault(); cmdBookmarkAdd(i); return; }     // Lesezeichen merken
+  if(mod && (k==='d'||k==='D')){ ev.preventDefault(); cmdFavMenu(i); return; }     // Favoriten-Quickselect-Popup
   if(mod && (k==='+'||k==='=')){ ev.preventDefault(); cmdSelectPattern(i, true); return; }   // Muster markieren
   if(mod && k==='-'){ ev.preventDefault(); cmdSelectPattern(i, false); return; }              // Muster demarkieren
   // Esc im Hauptfenster: NICHT den Commander schließen (er IST die App → sonst schwarzer Screen).
@@ -1463,7 +1511,7 @@ function cmdPalette(){
     {label:'Neue Markdown-Datei', hint:'', run:()=>cmdNewFile(i)},
     {label:'Dateien hochladen', hint:'', run:()=>uploadOpen(t.root,t.path)},
     {label:'Gehe zu Pfad…', hint:'Strg+G', run:()=>cmdGotoPath(i)},
-    {label:'Lesezeichen setzen', hint:'Strg+D', run:()=>cmdBookmarkAdd(i)},
+    {label:'Favoriten / Lesezeichen…', hint:'Strg+D', run:()=>cmdFavMenu(i)},
     {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
     {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
     {label:'Suchen (rekursiv, Inhalt)…', hint:'Strg+Shift+F', run:()=>cmdSearch(i)},
@@ -1664,9 +1712,11 @@ async function renderTree(){
     : `<div class="sb-empty">Ordner hierher ziehen<br><span class="sb-empty-sub">oder ＋ für den aktuellen</span></div>`;
   // SEKTION 3: Baum (für aktive Wurzel)
   TREE.root = at.root;
-  // Exklusiv-Akkordeon: genau EINE Sektion offen (Default: Baum, das Arbeitstier).
-  const openSec = localStorage.getItem('sbOpen') || 'tree';
-  const sec=(k)=>k===openSec?'':' col';
+  // Multi-Open-Akkordeon: jede Sektion unabhängig auf/zu, persistiert pro User.
+  // Default (erster Start): nur Baum offen.
+  let sbState; try{ sbState=JSON.parse(localStorage.getItem('sbOpen2')); }catch(e){}
+  if(!sbState || typeof sbState!=='object') sbState={mnt:false, fav:false, tree:true};
+  const sec=(k)=>sbState[k]?'':' col';
   el.innerHTML=`
     <div class="sb-sec${sec('mnt')}" data-sec="mnt">
       <div class="sb-h" data-sectoggle="mnt"><span class="sb-chev"></span><span class="sb-ti">Mountpoints</span>
@@ -1680,13 +1730,13 @@ async function renderTree(){
       <div class="sb-h" data-sectoggle="tree"><span class="sb-chev"></span><span class="sb-ti">Baum</span>
         <span class="sb-h-tag">${esc(TREE.root)}</span></div>
       <div class="sb-body"><div class="tree-body" id="tree-body"></div></div></div>`;
-  // Exklusiv-Toggle: Klick öffnet diese Sektion + schließt die anderen (Header-Klick, NICHT ＋)
+  // Multi-Open-Toggle: jede Sektion unabhängig auf/zu, Zustand persistiert (Header-Klick, NICHT ＋)
   el.querySelectorAll('.sb-h[data-sectoggle]').forEach(h=>h.onclick=(ev)=>{
     if(ev.target.closest('.sb-add')) return;
     const k=h.dataset.sectoggle, sc=h.closest('.sb-sec');
-    const willOpen=sc.classList.contains('col');     // war zu → jetzt öffnen
-    el.querySelectorAll('.sb-sec').forEach(s=>s.classList.toggle('col', s!==sc || !willOpen));
-    localStorage.setItem('sbOpen', willOpen?k:'');   // leer = alle zu (Baum-Klick auf offenen schließt)
+    const open=sc.classList.toggle('col');           // toggle gibt true zurück wenn JETZT col(=zu)
+    sbState[k]=!open;
+    localStorage.setItem('sbOpen2', JSON.stringify(sbState));
   });
   // Mountpoint-Klick = aktiver Pane dorthin
   el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=async(ev)=>{

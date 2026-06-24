@@ -1388,3 +1388,22 @@ footer span{color:var(--gold)}
   cursor:pointer; transition:.15s; opacity:.75}
 .voice-mic:hover{opacity:1; border-color:var(--cyan); box-shadow:0 0 12px #5fe3d855; background:#0d2628}
 .voice-mic.rec{color:var(--ember); border-color:var(--ember); opacity:1; animation:voice-pulse 1.2s ease-in-out infinite}
+
+/* ══ Favoriten-Quickselect-Popup (Strg+D) — Matrix ══ */
+.fm-box{width:min(440px,92vw); max-height:70vh; display:flex; flex-direction:column; overflow:hidden}
+.fm-head{padding:4px 4px 8px}
+.fm-head input{width:100%; box-sizing:border-box; background:#06100f; border:1px solid var(--bd);
+  border-radius:var(--radius-sm); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px;
+  padding:10px 12px; outline:none}
+.fm-head input:focus{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e44}
+.fm-list{flex:1; overflow-y:auto; min-height:0}
+.fm-actions{border-top:1px solid var(--bd); margin-top:4px; padding-top:4px}
+.fm-row{display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:var(--radius-sm);
+  cursor:pointer; transition:.1s}
+.fm-row[hidden]{display:none}
+.fm-row.on, .fm-row:hover{background:linear-gradient(90deg,#5fe3d822,#5fe3d80a); box-shadow:inset 2px 0 0 var(--cyan)}
+.fm-ic{flex-shrink:0; width:18px; text-align:center; color:var(--gold)}
+.fm-row.fm-act .fm-ic{color:var(--cyan)}
+.fm-nm{flex:1; font-size:13px; color:var(--parch); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.fm-sub{flex-shrink:0; font-size:10px; color:var(--ash); font-family:'JetBrains Mono',monospace; opacity:.7; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fm-empty{padding:18px; text-align:center; color:var(--ash); font-size:12px}
