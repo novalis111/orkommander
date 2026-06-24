@@ -1147,3 +1147,16 @@ footer span{color:var(--gold)}
   border-radius:5px; cursor:pointer; font-size:11px; line-height:1; transition:.12s}
 .cmd-hist .hb:hover:not(:disabled){border-color:var(--gold); color:var(--gold-bright)}
 .cmd-hist .hb:disabled{opacity:.3; cursor:default}
+
+/* ── Multi-Rename-Tool ── */
+.mr-box{width:min(640px,94vw)}
+.mr-form{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px}
+.mr-form label{display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--ash)}
+.mr-form input{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:5px; padding:7px 9px; font:inherit; font-size:13px}
+.mr-form input:focus{outline:none; border-color:var(--cyan)}
+.mr-legend{font-size:10.5px; color:var(--ash); font-style:italic; margin-bottom:10px}
+.mr-preview{max-height:42vh; overflow:auto; border:1px solid var(--bd); border-radius:6px; background:#06100f}
+.mr-row{display:flex; align-items:center; gap:8px; padding:5px 10px; border-bottom:1px solid var(--bd); font-family:'JetBrains Mono',monospace; font-size:12px}
+.mr-o{flex:1; color:var(--ash); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mr-arr{color:var(--cyan); flex-shrink:0}
+.mr-n{flex:1; color:var(--gold-bright); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}

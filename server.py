@@ -1804,6 +1804,46 @@ async def fs_rename(root: str = Form(...), path: str = Form(...),
     return JSONResponse({"ok": True, "name": dst.name})
 
 
+@app.post(f"{ROOT}/api/fs/batch-rename")
+async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSONResponse:
+    """Multi-Rename: pairs = JSON [{path, newname}, ...]. Kollisions-sicher + zyklus-fest
+    (zwei Phasen über Temp-Namen, damit a→b & b→a nicht überschreiben)."""
+    try:
+        items = json.loads(pairs)
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Ungültige Liste")
+    if not isinstance(items, list) or not items:
+        raise HTTPException(400, "Leere Liste")
+    if len(items) > 1000:
+        raise HTTPException(400, "Zu viele Dateien (max 1000)")
+    base = ROOTS[root].resolve()
+    plan = []  # (src_path, final_path)
+    finals = set()
+    for it in items:
+        src = _safe(root, it["path"])
+        if not src.exists():
+            raise HTTPException(404, f"nicht gefunden: {it['path']}")
+        safe_name = Path(it["newname"]).name
+        if not safe_name:
+            raise HTTPException(400, "Leerer Name")
+        dst = src.parent / safe_name
+        if str(dst) in finals:
+            raise HTTPException(409, f"Doppelter Zielname: {safe_name}")
+        finals.add(str(dst))
+        # Kollision mit EXISTIERENDER Datei, die NICHT selbst umbenannt wird → Block
+        if dst.exists() and dst != src and str(dst) not in {str(_safe(root, x["path"])) for x in items}:
+            raise HTTPException(409, f"'{safe_name}' existiert bereits")
+        plan.append((src, dst))
+    # Phase 1: alle auf eindeutige Temp-Namen (zyklus-fest), Phase 2: Temp → final
+    tmps = []
+    for idx, (src, dst) in enumerate(plan):
+        tmp = src.parent / f".orkoren_{idx}_{src.name}"
+        src.rename(tmp); tmps.append((tmp, dst))
+    for tmp, dst in tmps:
+        tmp.rename(dst)
+    return JSONResponse({"ok": True, "renamed": len(plan)})
+
+
 @app.post(f"{ROOT}/api/fs/mkdir")
 async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
     target = _safe(root, path)

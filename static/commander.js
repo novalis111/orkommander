@@ -478,6 +478,54 @@ function cmdBookmarkAdd(i){
   if(TREE.open) renderTree();
   toast('★','Lesezeichen gesetzt', t.path||t.root, null,null,false);
 }
+// Multi-Rename-Tool (Total-Commander-Stil): Muster [N]=Name [C]/[C3]=Zähler [E]=Endung + Suchen/Ersetzen, Live-Vorschau
+function cmdMultiRename(i){
+  const t=tab(i);
+  let items=[...t.sel].map(ix=>t.entries[ix]).filter(e=>e&&!e.up&&!e.dir);
+  if(!items.length && t.cur!=null && t.entries[t.cur] && !t.entries[t.cur].dir) items=[t.entries[t.cur]];
+  if(!items.length){ toast('ℹ️','Nichts gewählt', 'Dateien markieren (Strg+Klick / Strg++)', null,null,true); return; }
+  if($('#mr-modal')) $('#mr-modal').remove();
+  const el=document.createElement('div'); el.id='mr-modal'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box mr-box">
+    <div class="oa-h"><span>✎ Mehrfach umbenennen</span><small>${items.length} Datei(en)</small></div>
+    <div class="mr-form">
+      <label>Muster <input id="mr-pat" value="[N]" placeholder="[N] [C2] [E]"></label>
+      <label>Suchen <input id="mr-find" placeholder="(Text)"></label>
+      <label>Ersetzen <input id="mr-repl" placeholder="(durch)"></label>
+      <label>Zähler ab <input id="mr-start" type="number" value="1" style="width:64px"></label>
+    </div>
+    <div class="mr-legend">[N]=Name · [C]/[C3]=Zähler · [E]=Endung · Suchen/Ersetzen wirkt auf [N]</div>
+    <div class="mr-preview" id="mr-prev"></div>
+    <div class="oa-bar"><button class="oa-x" id="mr-x">Abbrechen</button><button class="oa-send" id="mr-do">▸ Umbenennen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove());
+  $('#mr-x').onclick=()=>el.remove();
+  const calc=()=>{
+    const pat=$('#mr-pat').value, find=$('#mr-find').value, repl=$('#mr-repl').value, start=parseInt($('#mr-start').value)||1;
+    return items.map((e,n)=>{
+      const dot=e.name.lastIndexOf('.'); const base=dot>0?e.name.slice(0,dot):e.name; const ext=dot>0?e.name.slice(dot+1):'';
+      let nm = find ? base.split(find).join(repl) : base;
+      let out = pat.replace(/\[N\]/g, nm).replace(/\[E\]/g, ext)
+        .replace(/\[C(\d*)\]/g, (_,d)=>String(start+n).padStart(d?+d:0,'0'));
+      if(/\[E\]/.test(pat)===false && ext) out += '.'+ext;   // Endung erhalten, wenn nicht explizit gesetzt
+      return {path:e.rel, old:e.name, newname:out};
+    });
+  };
+  const renderPrev=()=>{ const rows=calc();
+    $('#mr-prev').innerHTML=rows.map(r=>`<div class="mr-row"><span class="mr-o">${esc(r.old)}</span><span class="mr-arr">→</span><span class="mr-n">${esc(r.newname)}</span></div>`).join(''); };
+  el.querySelectorAll('.mr-form input').forEach(inp=>{ inp.oninput=renderPrev; inp.onkeydown=e=>e.stopPropagation(); });
+  renderPrev();
+  $('#mr-do').onclick=async()=>{
+    const rows=calc().map(r=>({path:r.path, newname:r.newname}));
+    const fd=new FormData(); fd.append('root',t.root); fd.append('pairs',JSON.stringify(rows));
+    const r=await fetch(`${ROOT}/api/fs/batch-rename`,{method:'POST',body:fd});
+    if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){} toast('⚠️','Fehlgeschlagen', ''+m, null,null,true); return; }
+    const d=await r.json(); el.remove(); cmdLoad(i);
+    toast('✎','Umbenannt', d.renamed+' Datei(en)', null,null,false);
+  };
+}
 // Strg++ / Strg+- — Selektion per Glob-Muster (*.png …)
 function cmdSelectPattern(i, add){
   const t=tab(i);
@@ -783,6 +831,7 @@ function cmdMenu(ev, i, e){
   items.push(['✂ Ausschneiden (Strg+X)', ()=>cmdClipboard(i,'cut')]);
   items.push([`➡ Direkt nach ${other.root}`, ()=>cmdTransferSel(i, true)]);
   items.push(['✎ Umbenennen', ()=>cmdRename(i, e)]);
+  if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i)]);
   items.push(['🗑 Löschen', ()=>cmdDeleteSel(i)]);
   showMenu(ev.clientX, ev.clientY, items);
 }
@@ -961,6 +1010,7 @@ function cmdKeys(ev){
   if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
   if(k==='G' && !mod){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie (Shift+G; g bleibt Type-ahead frei)
+  if(k==='F2' && ev.shiftKey){ ev.preventDefault(); cmdMultiRename(i); return; }   // Shift+F2 = Multi-Rename
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
