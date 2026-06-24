@@ -797,6 +797,8 @@ async function cmdView(i, e, mode){
       <button class="cv-fab-b" data-comp="rewrite">✦ Umformulieren</button>
       <button class="cv-fab-b" data-comp="extend">✦ Erweitern</button>
       <button class="cv-fab-b" data-comp="shorten">✦ Kürzen</button>
+      <span class="cv-fab-sep"></span>
+      <button class="cv-fab-b cv-fab-mic" data-act="voice-sel" title="Diktieren: was soll mit der Auswahl passieren?">🎙</button>
       <input class="cv-fab-in" id="cv-fab-in" placeholder="⌨ frag Orko…">
     </div>
     <div class="cv-pop" id="cv-pop" hidden></div>`;
@@ -826,6 +828,12 @@ function cmdViewInitEditor(isMd){
     cm.on('change', ()=>{ cvDirty=true; $('#cv-dirty').classList.add('on'); cvSchedule(sync); });
     cm.setOption('extraKeys',{'Cmd-S':cvSave,'Ctrl-S':cvSave});
     cm.on('cursorActivity', cvCompanionMaybe);
+    // Zuverlässig verstecken: Editor verliert Fokus (außer Klick in die Bar selbst)
+    cm.on('blur', ()=>setTimeout(()=>{
+      const a=document.activeElement;
+      if(a && a.closest && a.closest('#cv-fab')) return;   // Fokus ging in die Bar → bleiben
+      if(!mdeCM()?.somethingSelected()) cvCompanionHide();
+    }, 120));
     cm.on('scroll', cvScrollSync);
     sync();
   } else { cmdViewMDE=null; ta.focus();
@@ -871,6 +879,14 @@ function cmdViewWire(){
   });
   // Companion: Quick-Buttons + freies Feld
   ov.querySelectorAll('.cv-fab-b[data-comp]').forEach(b=>b.onclick=()=>cvCompanion(b.dataset.comp));
+  // Mic in der Companion-Bar: diktiere, was mit der Auswahl passieren soll → ersetzt die Selektion
+  const fmic=ov.querySelector('.cv-fab-mic'); if(fmic) fmic.onclick=(ev)=>{ ev.preventDefault();
+    const cm=mdeCM(), c=$('#cmd-view')._ctx, tt=tab(c.i);
+    voiceToggle(fmic, {
+      getCtx:()=>({root:tt.root, path:(c.e?c.e.rel:tt.path), selection: cm?cm.getSelection():''}),
+      insert:(txt)=>{ if(cm){ cm.replaceSelection(txt); cm.focus(); cvDirty=true; $('#cv-dirty')?.classList.add('on');
+        cvSchedule(()=>{ const p=$('#cv-prev'); if(p&&window.marked) p.innerHTML=marked.parse(cmdViewMDE.value()); }); cvCompanionHide(); } }
+    }); };
   const fin=$('#cv-fab-in'); if(fin) fin.onkeydown=ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); const v=ev.target.value.trim(); if(v){ cvCompanion('prompt', v); ev.target.value=''; } } };
   // Inline-Gen Prompt-Feld (Toolbar-Pfad)
   const pin=$('#cv-prompt-in'); if(pin) pin.onkeydown=ev=>{
@@ -904,12 +920,20 @@ function cmdViewClose(){ const ov=$('#cmd-view'); if(ov) ov.remove(); cmdViewMDE
 window.addEventListener('beforeunload', (ev)=>{ if(cvDirty){ ev.preventDefault(); ev.returnValue=''; } });
 
 // ── W2: Orko-Companion (Selektion → Floating-Toolbar → agent/edit → Diff → replaceSelection) ──
+function cvCompanionHide(){ const f=$('#cv-fab'); if(f) f.hidden=true; const p=$('#cv-pop'); if(p) p.hidden=true; }
 function cvCompanionMaybe(){
-  const cm=mdeCM(), fab=$('#cv-fab'); if(!cm||!fab) return;
-  if(!cm.somethingSelected()){ fab.hidden=true; $('#cv-pop').hidden=true; return; }
-  const ovr=$('#cmd-view').getBoundingClientRect();
-  const c=cm.cursorCoords(true,'page');
-  fab.style.left=Math.max(8,(c.left-ovr.left))+'px'; fab.style.top=(c.bottom-ovr.top+6)+'px'; fab.hidden=false;
+  const cm=mdeCM(), fab=$('#cv-fab'), ov=$('#cmd-view'); if(!cm||!fab||!ov) return;
+  // Nur zeigen bei echter, nicht-leerer Selektion — sonst zuverlässig weg.
+  if(!cm.somethingSelected() || !cm.getSelection().trim()){ cvCompanionHide(); return; }
+  const ovr=ov.getBoundingClientRect();
+  // Über dem Selektions-ANFANG schweben (stabiler als Cursor-Ende), randsicher geclampt.
+  const a=cm.cursorCoords(cm.getCursor('from'),'page');
+  fab.hidden=false;   // erst zeigen, dann messen (für offsetWidth)
+  const fw=fab.offsetWidth||320, fh=fab.offsetHeight||40;
+  let left=a.left-ovr.left, top=a.top-ovr.top-fh-8;     // bevorzugt OBERHALB der Selektion
+  if(top<6) top=(a.bottom-ovr.top+8);                    // kein Platz oben → darunter
+  left=Math.max(8, Math.min(left, ovr.width-fw-8));
+  fab.style.left=left+'px'; fab.style.top=top+'px';
 }
 async function cvCompanion(action, hint){
   const cm=mdeCM(), sel=cm.getSelection(), c=$('#cmd-view')._ctx, t=tab(c.i);

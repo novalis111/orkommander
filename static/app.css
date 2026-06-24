@@ -714,13 +714,20 @@ footer span{color:var(--gold)}
   padding:var(--space-2) var(--space-3); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px}
 .cv-prompt-k{color:var(--gold); font-size:12px; white-space:nowrap}
 /* Companion Floating-Toolbar */
-.cv-fab{position:absolute; z-index:10; display:flex; gap:4px; align-items:center; background:var(--surface-3);
-  border:1px solid var(--cyan); border-radius:var(--radius-md); padding:4px; box-shadow:0 6px 24px #000b}
-.cv-fab-b{background:var(--surface-2); border:1px solid var(--bd); color:var(--cyan); border-radius:var(--radius-sm);
-  padding:5px 9px; font-size:12px; cursor:pointer; font-family:'JetBrains Mono',monospace; white-space:nowrap}
-.cv-fab-b:hover{border-color:var(--bd-active); color:var(--gold-bright)}
-.cv-fab-in{background:var(--surface-3); border:1px solid var(--bd); color:var(--parch); border-radius:var(--radius-sm);
-  padding:5px 9px; font-size:12px; width:150px; font-family:'JetBrains Mono',monospace}
+/* ══ Companion-Floating-Bar (Selektion → Orko) — Matrix, sanftes Erscheinen ══ */
+.cv-fab{position:absolute; z-index:20; display:flex; gap:3px; align-items:center;
+  background:linear-gradient(180deg,#0c1a1f,#0a141a); border:1px solid var(--cyan); border-radius:var(--radius-md);
+  padding:4px; box-shadow:0 10px 30px #000c, 0 0 0 1px #5fe3d81f, 0 0 22px #5fe3d822;
+  animation:fab-in .14s ease-out}
+@keyframes fab-in{from{opacity:0; transform:translateY(4px) scale(.97)}to{opacity:1; transform:none}}
+.cv-fab[hidden]{display:none}
+.cv-fab-b{background:transparent; border:1px solid transparent; color:var(--cyan); border-radius:var(--radius-sm);
+  padding:6px 10px; font-size:12px; cursor:pointer; font-family:'JetBrains Mono',monospace; white-space:nowrap; transition:.12s}
+.cv-fab-b:hover{background:linear-gradient(90deg,#5fe3d822,#5fe3d80a); color:var(--gold-bright); box-shadow:inset 2px 0 0 var(--cyan)}
+.cv-fab-sep{width:1px; align-self:stretch; margin:3px 2px; background:var(--bd-active); opacity:.5}
+.cv-fab-in{background:#06100f; border:1px solid var(--bd); color:var(--parch); border-radius:var(--radius-sm);
+  padding:6px 10px; font-size:12px; width:150px; font-family:'JetBrains Mono',monospace; outline:none; transition:width .15s, border-color .12s}
+.cv-fab-in:focus{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
 .cv-pop{position:absolute; z-index:11; background:var(--surface-2); border:1px solid var(--bd-active);
   border-radius:var(--radius-md); padding:var(--space-3); max-width:440px; box-shadow:0 10px 36px #000c}
 @media(max-width:720px){
