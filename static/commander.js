@@ -1692,10 +1692,10 @@ async function treeRenderLevel(container, path, depth){
     const isCur = tab(CMD.active).root===TREE.root && tab(CMD.active).path===d.rel;
     const exp=TREE.expanded.has(TREE.root+':'+d.rel);
     row.className='tree-row'+(isCur?' cur':'')+(d.has_sub?'':' leaf')+(exp?' open':'');
-    // Disclosure-Dreieck (echte Klickfläche, CSS-rotiert) · Ordner-Icon · Name
-    row.innerHTML=`<button class="tree-tw" ${d.has_sub?'':'tabindex="-1"'} aria-label="auf-/zuklappen"></button>`
-      +`<span class="tree-fi">${exp?TREE_ICO.open:TREE_ICO.closed}</span>`
-      +`<span class="tree-nm">${esc(d.name)}</span>`;
+    // Ordner-Icon führt · Name · Chevron rechts (prominente, separate Klapp-Geste)
+    row.innerHTML=`<span class="tree-fi">${exp?TREE_ICO.open:TREE_ICO.closed}</span>`
+      +`<span class="tree-nm">${esc(d.name)}</span>`
+      +(d.has_sub?`<button class="tree-tw" aria-label="auf-/zuklappen"></button>`:'');
     container.appendChild(row);
     const kids=document.createElement('div'); kids.className='tree-kids'; container.appendChild(kids);
     const toggle=async()=>{
@@ -1707,7 +1707,8 @@ async function treeRenderLevel(container, path, depth){
         row.querySelector('.tree-fi').innerHTML=TREE_ICO.open; await treeRenderLevel(kids, d.rel, depth+1); }
       _treeSaveExpanded();   // State merken (überlebt Reload)
     };
-    row.querySelector('.tree-tw').onclick=(ev)=>{ ev.stopPropagation(); toggle(); };
+    const tw=row.querySelector('.tree-tw');     // null bei Blatt-Ordnern (kein Chevron)
+    if(tw) tw.onclick=(ev)=>{ ev.stopPropagation(); toggle(); };
     // Klick auf Name/Icon: navigieren + (falls Unterordner) gleich aufklappen — ein Klick, beides
     const go=()=>{ sideGo(TREE.root, d.rel); if(d.has_sub && !TREE.expanded.has(TREE.root+':'+d.rel)) toggle(); };
     row.querySelector('.tree-nm').onclick=go;

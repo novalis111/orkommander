@@ -558,28 +558,29 @@ footer span{color:var(--gold)}
 .tree-head{padding:var(--space-2) var(--space-3); font-size:11px; color:var(--gold); letter-spacing:.04em;
   border-bottom:1px solid var(--bd); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tree-body{flex:1; overflow-y:auto; padding:var(--space-1) 0}
-/* ── Ordnerbaum — klare Disclosure-Dreiecke + Ordner-Icons (Total-Commander-Klasse) ── */
-.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer;
+/* ── Ordnerbaum — Icon führt, Name, Chevron prominent rechts (erwartete UX) ── */
+.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer; padding-left:8px;
   font-size:12.5px; color:var(--parch); white-space:nowrap; border-radius:var(--radius-sm)}
 .tree-row:hover{background:var(--surface-2)}
 .tree-row.cur{background:linear-gradient(90deg,#5fe3d81a,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
 .tree-row.cur .tree-nm{color:var(--cyan); font-weight:600}
 .tree-row.cur .tree-fi{color:var(--cyan)}
-/* Disclosure-Dreieck: echte Klickfläche (18px), CSS-Glyph, rotiert beim Öffnen */
-.tree-tw{width:18px; height:32px; flex-shrink:0; padding:0; margin:0; border:0; background:transparent;
-  cursor:pointer; position:relative; display:flex; align-items:center; justify-content:center}
-.tree-tw::before{content:""; border-left:5px solid var(--cyan-dim); border-top:4px solid transparent;
-  border-bottom:4px solid transparent; transition:transform .18s ease, border-color .15s; transform-origin:30% 50%}
-.tree-row.leaf .tree-tw::before{display:none}               /* kein Unterordner = kein Dreieck */
-.tree-row.open > .tree-tw::before{transform:rotate(90deg)}  /* offen = zeigt nach unten */
-.tree-tw:hover::before{border-left-color:var(--cyan)}
-/* Ordner-Icon: klares Folder-Glyph, currentColor */
+/* Ordner-Icon führt (Typ sofort erkennbar) */
 .tree-fi{width:18px; height:18px; flex-shrink:0; color:var(--gold); display:flex; align-items:center;
-  justify-content:center; margin-right:6px}
-.tree-fi svg{width:15px; height:15px}
+  justify-content:center; margin-right:7px}
+.tree-fi svg{width:16px; height:16px}
 .tree-row:hover .tree-fi{color:var(--gold-bright)}
 .tree-nm{flex:1; overflow:hidden; text-overflow:ellipsis; padding-right:var(--space-2)}
 .tree-row:hover .tree-nm{color:var(--gold-bright)}
+/* Chevron RECHTS am Zeilenende — prominente, separate Klapp-Geste (Matrix-Cyan) */
+.tree-tw{margin-left:auto; flex-shrink:0; width:28px; height:32px; padding:0; border:0; background:transparent;
+  cursor:pointer; position:relative; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-sm)}
+.tree-tw::before{content:""; border-left:6px solid var(--cyan); border-top:5px solid transparent;
+  border-bottom:5px solid transparent; opacity:.8;
+  transition:transform .2s ease, opacity .15s; transform-origin:35% 50%}
+.tree-row.open > .tree-tw::before{transform:rotate(90deg)}   /* zu = ▸ rechts · offen = ▾ unten */
+.tree-tw:hover{background:#5fe3d81a}
+.tree-tw:hover::before{opacity:1; filter:drop-shadow(0 0 4px #5fe3d8aa)}
 @media(max-width:720px){ .cmd-tree.open{width:160px} }
 
 /* ── SIDEBAR (Mountpoints + Favoriten + Baum), navigiert aktiven Pane ── */
