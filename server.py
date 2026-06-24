@@ -1840,17 +1840,72 @@ async def agent_apply(root: str = Form(...), path: str = Form(...),
     return JSONResponse({"ok": True, "written": str(dst.relative_to(ROOTS[root].resolve()))})
 
 
+def _uniq_target(folder: Path, name: str) -> Path:
+    """Kollisionsfreier Zielpfad: name.ext, name_1.ext, name_2.ext …"""
+    safe = Path(name).name or "datei"
+    dst = folder / safe
+    if not dst.exists():
+        return dst
+    stem, suf = (safe.rsplit(".", 1) + [""])[:2] if "." in safe else (safe, "")
+    i = 1
+    while True:
+        cand = folder / (f"{stem}_{i}.{suf}" if suf else f"{stem}_{i}")
+        if not cand.exists():
+            return cand
+        i += 1
+
+
 @app.post(f"{ROOT}/api/fs/upload")
 async def fs_upload(root: str = Form(...), path: str = Form(""),
                     files: list[UploadFile] = File(default=[])) -> JSONResponse:
+    """Multi-File (Altpfad/Kompatibilität). Streamt jede Datei chunk-weise auf Platte."""
+    import shutil as _sh
     target = _safe(root, path)
     target.mkdir(parents=True, exist_ok=True)
     n = 0
     for up in files or []:
         if up and up.filename:
-            (target / Path(up.filename).name).write_bytes(await up.read())
+            dst = _uniq_target(target, up.filename)
+            with dst.open("wb") as out:
+                await asyncio.get_event_loop().run_in_executor(None, _sh.copyfileobj, up.file, out)
             n += 1
     return JSONResponse({"uploaded": n})
+
+
+@app.post(f"{ROOT}/api/fs/upload-one")
+async def fs_upload_one(root: str = Form(...), path: str = Form(""),
+                        file: UploadFile = File(...)) -> JSONResponse:
+    """EINE Datei, gestreamt (chunk-weise, KEIN RAM-Limit → GB-Dateien ok).
+    Ein Request pro Datei = Pro-Datei-Fortschritt + Retry + Abbrechen im Client."""
+    import shutil as _sh
+    target = _safe(root, path)
+    target.mkdir(parents=True, exist_ok=True)
+    if not file or not file.filename:
+        raise HTTPException(400, "Keine Datei")
+    dst = _uniq_target(target, file.filename)
+    try:
+        with dst.open("wb") as out:
+            await asyncio.get_event_loop().run_in_executor(None, _sh.copyfileobj, file.file, out, 1024 * 1024)
+    except Exception as e:  # noqa: BLE001
+        if dst.exists():
+            try:
+                dst.unlink()                # halbe Datei aufräumen → sauberer Retry
+            except OSError:
+                pass
+        raise HTTPException(500, f"Upload fehlgeschlagen: {e}")
+    return JSONResponse({"ok": True, "name": dst.name,
+                         "rel": str(dst.relative_to(_safe(root, "")))})
+
+
+@app.post(f"{ROOT}/api/fs/upload-note")
+async def fs_upload_note(root: str = Form(...), path: str = Form(""),
+                         note: str = Form(...)) -> JSONResponse:
+    """Optionale Begleit-Notiz zu einem Upload → _upload_note.md im Zielordner."""
+    target = _safe(root, path)
+    target.mkdir(parents=True, exist_ok=True)
+    if note.strip():
+        (target / "_upload_note.md").write_text(note.strip() + "\n", encoding="utf-8")
+    return JSONResponse({"ok": True})
 
 
 @app.get(ROOT, response_class=HTMLResponse)

@@ -52,6 +52,7 @@ const ICO={
   paste: _svg('<rect x="6" y="4" width="12" height="16" rx="1.5"/><rect x="9" y="2.5" width="6" height="3" rx="1"/>'),
   link: _svg('<path d="M10 13a4 4 0 0 0 5.5.5l3-3a4 4 0 0 0-5.5-5.5l-1.5 1.5"/><path d="M14 11a4 4 0 0 0-5.5-.5l-3 3a4 4 0 0 0 5.5 5.5l1.5-1.5"/>'),
   reload: _svg('<path d="M20 11a8 8 0 1 0-.5 4"/><path d="M20 5v6h-6"/>'),
+  upload: _svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'),
   // Ansicht-Umschalter
   vDetails: _svg('<path d="M9 5h12M9 12h12M9 19h12M4 5h.01M4 12h.01M4 19h.01"/>'),
   vList: _svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
@@ -277,6 +278,7 @@ function cmdRender(i){
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
       </span>
       <span class="cmd-quick">
+        <button class="qa" data-qa="upload" title="Dateien hochladen (Bulk, große Dateien ok)">${ICO.upload}</button>
         <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">${ICO.newmd}</button>
         <button class="qa" data-qa="mkdir" title="Neuer Ordner">${ICO.mkdir}</button>
         ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">${ICO.paste}</button>`:''}
@@ -298,10 +300,16 @@ function cmdRender(i){
     CMD.panes.forEach(p=>p.tabs.forEach(tb=>{tb.cur=0; tb.sel=new Set();}));
     cmdResort();
   });
+  // Drop ÜBERALL in den Pane → Upload-Modal mit Zielordner + Dateien
+  box.addEventListener('dragover', (e)=>{ if(e.dataTransfer.types.includes('Files')){ e.preventDefault(); box.classList.add('pane-drag'); } });
+  box.addEventListener('dragleave', (e)=>{ if(e.target===box) box.classList.remove('pane-drag'); });
+  box.addEventListener('drop', (e)=>{ if(!e.dataTransfer.files.length) return; e.preventDefault(); box.classList.remove('pane-drag');
+    CMD.active=i; const t=tab(i); uploadOpen(t.root, t.path, [...e.dataTransfer.files]); });
   // Quick-Action-Buttons (Norton-Stil über dem Ordner)
   box.querySelectorAll('.qa[data-qa]').forEach(b=>b.onclick=(ev)=>{
     ev.stopPropagation(); CMD.active=i; const qa=b.dataset.qa;
-    if(qa==='newmd') cmdNewFile(i);
+    if(qa==='upload'){ const t=tab(i); uploadOpen(t.root, t.path); }
+    else if(qa==='newmd') cmdNewFile(i);
     else if(qa==='mkdir') cmdMkdir(i);
     else if(qa==='paste') cmdPaste(i);
     else if(qa==='link') cmdCopyLink(i);
@@ -1066,6 +1074,112 @@ async function orkoMakeFlow(t, parentEl){
     catch(e){ toast('⚠️','Fehler',''+e,null,null,true); }
   };
 }
+
+// ════════ BULK-UPLOAD: Queue (Concurrency 3) + Retry + Streaming + Abbrechen ════════
+const UP={ items:[], running:0, MAX:3, target:null, paused:false };
+function fmtB(n){ return typeof fmtSize!=='undefined'?fmtSize(n):(n>1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(0)+' KB'); }
+
+// Öffnet das Upload-Modal für den Zielordner (root,path) + optionale vorausgewählte Dateien
+function uploadOpen(root, path, files){
+  UP.target={root, path: path||''};
+  if($('#up-modal')) $('#up-modal').remove();
+  const el=document.createElement('div'); el.id='up-modal'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box up-box">
+    <div class="oa-h"><span class="oa-orb"></span><span>Upload</span><small>→ ${esc(root)}:/${esc(path||'')}</small></div>
+    <div class="up-drop" id="up-drop"><div class="up-drop-i">⬆</div>Dateien hierher ziehen<br><small>oder klicken zum Auswählen · viele + große Dateien ok</small>
+      <input type="file" id="up-file" multiple hidden></div>
+    <div class="up-list" id="up-list"></div>
+    <details class="up-note-wrap"><summary>📝 Notiz / Kontext (optional)</summary>
+      <textarea class="oa-in up-note" id="up-note" rows="2" placeholder="Begleit-Notiz zu diesem Upload (landet als _upload_note.md)…"></textarea>
+      <div class="up-orko-hint" id="up-orko-hint"></div>
+    </details>
+    <div class="oa-bar">
+      <button class="oa-x" id="up-close">Schließen</button>
+      <span class="up-sum" id="up-sum"></span>
+      <button class="oa-x" id="up-pause" style="display:none">⏸ Pause</button>
+      <button class="oa-send" id="up-start">▸ Hochladen</button>
+    </div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el && !UP.running) el.remove(); };
+  const drop=$('#up-drop'), inp=$('#up-file');
+  drop.onclick=()=>inp.click();
+  inp.onchange=()=>{ uploadAdd([...inp.files]); inp.value=''; };
+  drop.ondragover=(e)=>{ e.preventDefault(); drop.classList.add('drag'); };
+  drop.ondragleave=()=>drop.classList.remove('drag');
+  drop.ondrop=(e)=>{ e.preventDefault(); drop.classList.remove('drag'); uploadAdd([...e.dataTransfer.files]); };
+  $('#up-close').onclick=()=>{ if(UP.running && !confirm('Upload läuft — wirklich schließen?')) return; uploadCancelAll(); el.remove(); };
+  $('#up-start').onclick=()=>uploadStart();
+  $('#up-pause').onclick=()=>{ UP.paused=!UP.paused; $('#up-pause').textContent=UP.paused?'▶ Weiter':'⏸ Pause'; if(!UP.paused) uploadPump(); };
+  // Orko-Ordner-Hinweis fürs _orko.md-Angebot
+  fetch(`${ROOT}/api/folder/profile?root=${root}&path=${encodeURIComponent(path||'')}`).then(r=>r.json()).then(p=>{
+    if(!p.is_orko){ const h=$('#up-orko-hint'); if(h) h.innerHTML=`Dieser Ordner ist kein Orko-Ordner. <a href="#" id="up-mk">✦ Mit Orko eine _orko.md erstellen</a>`;
+      const mk=$('#up-mk'); if(mk) mk.onclick=(e)=>{ e.preventDefault(); el.remove(); orkoAsk(); }; }
+  }).catch(()=>{});
+  if(files && files.length) uploadAdd(files);
+  uploadRenderSummary();
+}
+function uploadAdd(files){
+  for(const f of files){ UP.items.push({file:f, name:f.name, size:f.size, state:'queued', pct:0, tries:0, xhr:null}); }
+  uploadRenderList(); uploadRenderSummary();
+}
+function uploadRenderList(){
+  const box=$('#up-list'); if(!box) return;
+  box.innerHTML = UP.items.map((it,ix)=>`
+    <div class="up-item up-${it.state}" data-ix="${ix}">
+      <span class="up-ic">${it.state==='done'?'✓':it.state==='error'?'✕':it.state==='uploading'?'⟳':'•'}</span>
+      <span class="up-nm" title="${esc(it.name)}">${esc(it.name)}</span>
+      <span class="up-sz">${fmtB(it.size)}</span>
+      <span class="up-bar"><span class="up-fill" style="width:${it.pct}%"></span></span>
+      <button class="up-rm" data-rm="${ix}" title="${it.state==='uploading'?'Abbrechen':'Entfernen'}">×</button>
+    </div>`).join('') || '<div class="up-empty">Noch keine Dateien gewählt.</div>';
+  box.querySelectorAll('.up-rm').forEach(b=>b.onclick=()=>{ const ix=+b.dataset.rm; const it=UP.items[ix];
+    if(it.xhr){ it.xhr.abort(); } it.state='canceled'; UP.items.splice(ix,1); uploadRenderList(); uploadRenderSummary(); });
+}
+function uploadRenderSummary(){
+  const done=UP.items.filter(i=>i.state==='done').length, err=UP.items.filter(i=>i.state==='error').length;
+  const tot=UP.items.length; const s=$('#up-sum'); if(s) s.textContent=tot?`${done}/${tot} fertig${err?` · ${err} fehlgeschlagen`:''}`:'';
+  const pause=$('#up-pause'); if(pause) pause.style.display=UP.running?'inline-block':'none';
+}
+function uploadStart(){
+  // optionale Notiz speichern
+  const note=$('#up-note'); if(note && note.value.trim()){
+    const fd=new FormData(); fd.append('root',UP.target.root); fd.append('path',UP.target.path); fd.append('note',note.value);
+    fetch(`${ROOT}/api/fs/upload-note`,{method:'POST',body:fd}).catch(()=>{});
+  }
+  UP.paused=false; uploadPump();
+}
+function uploadPump(){
+  if(UP.paused) return;
+  const next=UP.items.filter(i=>i.state==='queued');
+  while(UP.running<UP.MAX && next.length){ uploadOne(next.shift()); }
+  uploadRenderSummary();
+  // fertig?
+  if(UP.running===0 && !UP.items.some(i=>i.state==='queued')){
+    const ok=UP.items.filter(i=>i.state==='done').length;
+    if(ok){ toast('⬆','Upload fertig', `${ok} Datei(en) → ${UP.target.root}:/${UP.target.path}`, null,null,false);
+      cmdLoad(CMD.active); cmdLoad(1-CMD.active); }
+  }
+}
+function uploadOne(it){
+  it.state='uploading'; it.tries++; UP.running++; uploadRenderList();
+  const fd=new FormData(); fd.append('root',UP.target.root); fd.append('path',UP.target.path); fd.append('file',it.file);
+  const xhr=new XMLHttpRequest(); it.xhr=xhr;
+  xhr.open('POST',`${ROOT}/api/fs/upload-one`);
+  xhr.upload.onprogress=(e)=>{ if(e.lengthComputable){ it.pct=Math.round(e.loaded/e.total*100); const el=$(`.up-item[data-ix="${UP.items.indexOf(it)}"] .up-fill`); if(el) el.style.width=it.pct+'%'; } };
+  xhr.onload=()=>{ UP.running--; it.xhr=null;
+    if(xhr.status>=200 && xhr.status<300){ it.state='done'; it.pct=100; }
+    else uploadFail(it, 'HTTP '+xhr.status);
+    uploadRenderList(); uploadPump(); };
+  xhr.onerror=()=>{ UP.running--; it.xhr=null; uploadFail(it,'Netzwerkfehler'); uploadRenderList(); uploadPump(); };
+  xhr.onabort=()=>{ UP.running--; it.xhr=null; };  // manueller Abbruch: kein Retry
+  xhr.send(fd);
+}
+function uploadFail(it, msg){
+  if(it.tries<3){ it.state='queued'; it.pct=0; }   // Auto-Retry bis 3×
+  else { it.state='error'; it.err=msg; }
+}
+function uploadCancelAll(){ UP.items.forEach(i=>{ if(i.xhr) i.xhr.abort(); }); UP.items=[]; UP.running=0; }
 
 function cmdInit(){
   TREE.open = localStorage.getItem('orkoTree')==='1';
