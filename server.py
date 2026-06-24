@@ -21,8 +21,11 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
+import hashlib
+import hmac
+import secrets as _secrets
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 # --- Pfade -----------------------------------------------------------------
@@ -371,6 +374,86 @@ JOBS: dict[str, dict] = {}
 
 app = FastAPI(title="orkommander")
 MAX_INMEM_UPLOAD = 64 * 1024 * 1024   # 64 MB Limit für RAM-Read-Uploads (Bild/Maske/Korb) → OOM-Schutz
+
+# ──────────── Passwort-Auth (1-10 User via .env, KISS) ────────────
+# .env: ORKO_USERS=name:pbkdf2hash,name2:hash2  (Hash erzeugen: python server.py --add-user <name>)
+# Leeres ORKO_USERS = Auth AUS (Heimnetz-Default bleibt möglich). Cookie signiert (HMAC).
+_AUTH_SECRET = os.environ.get("ORKO_SECRET") or _secrets.token_hex(32)   # Restart = alle ausgeloggt (ok für 1-10 User)
+COOKIE = "orko_session"
+_PBKDF_ITER = 240_000
+
+
+def _hash_pw(pw: str, salt: str | None = None) -> str:
+    salt = salt or _secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), _PBKDF_ITER)
+    return f"pbkdf2${salt}${dk.hex()}"
+
+
+def _verify_pw(pw: str, stored: str) -> bool:
+    try:
+        _, salt, h = stored.split("$", 2)
+        dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), _PBKDF_ITER)
+        return hmac.compare_digest(dk.hex(), h)
+    except (ValueError, AttributeError):
+        return False
+
+
+def _users() -> dict[str, str]:
+    raw = os.environ.get("ORKO_USERS", "").strip()
+    out: dict[str, str] = {}
+    if raw:
+        for pair in raw.split(","):
+            if ":" in pair:
+                name, h = pair.split(":", 1)
+                out[name.strip()] = h.strip()
+    return out
+
+
+def _auth_on() -> bool:
+    return bool(_users())
+
+
+def _sign(name: str) -> str:
+    sig = hmac.new(_AUTH_SECRET.encode(), name.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{name}.{sig}"
+
+
+def _verify_cookie(val: str | None) -> str | None:
+    if not val or "." not in val:
+        return None
+    name, sig = val.rsplit(".", 1)
+    if name in _users() and hmac.compare_digest(_sign(name).rsplit(".", 1)[1], sig):
+        return name
+    return None
+
+
+@app.middleware("http")
+async def _auth_gate(request: Request, call_next):
+    if not _auth_on():
+        return await call_next(request)
+    p = request.url.path
+    allow = (f"{ROOT}/static/" in p or p == f"{ROOT}/login" or p == f"{ROOT}/api/login"
+             or p == f"{ROOT}/api/health" or p.endswith("/favicon.ico"))
+    if not allow and not _verify_cookie(request.cookies.get(COOKIE)):
+        if p.startswith(f"{ROOT}/api") or p.startswith(f"{ROOT}/ws"):
+            return JSONResponse({"detail": "auth"}, status_code=401)
+        return RedirectResponse(f"{ROOT}/login")
+    return await call_next(request)
+
+
+@app.post(f"{ROOT}/api/login")
+async def login(name: str = Form(...), password: str = Form(...)) -> JSONResponse:
+    stored = _users().get(name)
+    if not stored or not _verify_pw(password, stored):
+        raise HTTPException(401, "Falscher Name oder Passwort")
+    r = JSONResponse({"ok": True, "name": name})
+    r.set_cookie(COOKIE, _sign(name), httponly=True, samesite="lax", max_age=86400 * 14, path=ROOT)
+    return r
+
+
+@app.post(f"{ROOT}/api/logout")
+async def logout() -> JSONResponse:
+    r = JSONResponse({"ok": True}); r.delete_cookie(COOKIE, path=ROOT); return r
 
 
 async def _read_capped(upload, limit: int = MAX_INMEM_UPLOAD) -> bytes:
@@ -2070,10 +2153,58 @@ async def hub() -> HTMLResponse:
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 
+@app.get(f"{ROOT}/login", response_class=HTMLResponse)
+async def login_page() -> HTMLResponse:
+    av = f"{ROOT}/static/img/orko_avatar.png"
+    return HTMLResponse(f"""<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>orkommander · Login</title>
+<style>
+body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 35%,#0d2024,#040a0b);font-family:'JetBrains Mono',monospace;color:#cfe8e4}}
+.box{{background:linear-gradient(160deg,#0d2024,#06100f);border:1px solid #1d6e6e88;border-radius:14px;
+  padding:38px 40px;width:min(340px,90vw);box-shadow:0 0 50px #1d6e6e44;text-align:center}}
+.orb{{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;
+  background:url('{av}') center/cover, radial-gradient(circle,#5fe3d8,#1d6e6e);
+  box-shadow:0 0 18px #1d6e6e88;animation:p 3.5s ease-in-out infinite}}
+@keyframes p{{0%,100%{{box-shadow:0 0 14px #1d6e6e66}}50%{{box-shadow:0 0 26px #5fe3d8aa}}}}
+h1{{font-family:Cinzel,serif;color:#5fe3d8;font-size:20px;margin:0 0 22px;letter-spacing:.08em}}
+input{{width:100%;box-sizing:border-box;background:#06100f;border:1px solid #1d6e6e55;border-radius:6px;
+  color:#cfe8e4;font:inherit;font-size:14px;padding:11px 13px;margin-bottom:12px;outline:none}}
+input:focus{{border-color:#5fe3d8;box-shadow:0 0 10px #1d6e6e55}}
+button{{width:100%;background:linear-gradient(180deg,#13474a,#0d3033);border:1px solid #5fe3d8;color:#5fe3d8;
+  font:inherit;font-size:14px;font-weight:600;padding:12px;border-radius:6px;cursor:pointer;letter-spacing:.04em}}
+button:hover{{box-shadow:0 0 16px #1d6e6e88}}
+.err{{color:#e0734a;font-size:12px;min-height:16px;margin-top:10px}}
+</style></head><body>
+<form class="box" id="f">
+  <div class="orb"></div><h1>orkommander</h1>
+  <input id="n" placeholder="Name" autocomplete="username" autofocus>
+  <input id="p" type="password" placeholder="Passwort" autocomplete="current-password">
+  <button type="submit">▸ Anmelden</button>
+  <div class="err" id="e"></div>
+</form>
+<script>
+const R="{ROOT}";
+document.getElementById('f').onsubmit=async(ev)=>{{ev.preventDefault();
+  const fd=new FormData(); fd.append('name',n.value); fd.append('password',p.value);
+  const r=await fetch(R+'/api/login',{{method:'POST',body:fd}});
+  if(r.ok){{ location.href=R+'/'; }} else {{ e.textContent='Falscher Name oder Passwort'; p.value=''; p.focus(); }}
+}};
+</script></body></html>""", headers={"Cache-Control": "no-store"})
+
+
 # statische Assets (Hero-Image, css/js) unter ROOT/static
 app.mount(f"{ROOT}/static", StaticFiles(directory=str(STATIC)), name="static")
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) >= 3 and sys.argv[1] == "--add-user":
+        # Hash für .env erzeugen: python server.py --add-user <name>  (fragt Passwort ab)
+        import getpass
+        name = sys.argv[2]
+        pw = getpass.getpass(f"Passwort für '{name}': ")
+        print(f"\nIn .env eintragen (an ORKO_USERS anhängen, kommagetrennt):\n  {name}:{_hash_pw(pw)}")
+        sys.exit(0)
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("ORKO_WEB_PORT", "7860")))
