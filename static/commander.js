@@ -359,7 +359,7 @@ function cvSchedule(fn){ if(_cvRt) return; _cvRt=requestAnimationFrame(()=>{ _cv
 function mdeCM(){ return cmdViewMDE?cmdViewMDE.codemirror:null; }
 function cvVal(){ return cmdViewMDE?cmdViewMDE.value():($('#cv-edit')?$('#cv-edit').value:''); }
 
-async function cmdView(i, e){
+async function cmdView(i, e, mode){
   const t=tab(i);
   const raw=`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`;
   let ov=$('#cmd-view'); if(ov) cmdViewClose();
@@ -375,7 +375,8 @@ async function cmdView(i, e){
   try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json().then(d=>d.text||d.content||''); }
   catch(err){ content='(konnte Datei nicht laden: '+err+')'; }
   const isMd=e.name.toLowerCase().endsWith('.md');
-  ov.dataset.layout = (isMd && innerWidth>720) ? 'split' : 'edit';
+  // mode==='edit' (F4/Kontextmenü "Editieren") erzwingt reinen Edit; sonst Auto-Split bei breiter MD
+  ov.dataset.layout = mode==='edit' ? 'edit' : ((isMd && innerWidth>720) ? 'split' : 'edit');
   ov.innerHTML=`
     <div class="cv-bar">
       <span class="cv-title">${isMd?'📝':'📄'} ${esc(e.name)}</span>

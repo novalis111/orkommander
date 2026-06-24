@@ -370,6 +370,15 @@ TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
 JOBS: dict[str, dict] = {}
 
 app = FastAPI(title="orkommander")
+MAX_INMEM_UPLOAD = 64 * 1024 * 1024   # 64 MB Limit für RAM-Read-Uploads (Bild/Maske/Korb) → OOM-Schutz
+
+
+async def _read_capped(upload, limit: int = MAX_INMEM_UPLOAD) -> bytes:
+    """Liest einen Upload in den Speicher, aber gedeckelt (verhindert OOM durch Riesen-Datei)."""
+    data = await upload.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Datei zu groß (max {limit // (1024*1024)} MB für diesen Upload)")
+    return data
 
 
 # OSError (Datei-IO: Permission, Disk voll, kaputter Pfad) → saubere 500 statt
@@ -998,13 +1007,13 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     upload_path = None
     if image is not None and image.filename:
         upload_path = UPLOAD_DIR / f"{job_id}_{Path(image.filename).name}"
-        upload_path.write_bytes(await image.read())
+        upload_path.write_bytes(await _read_capped(image))
     # Maske (Inpaint-Pinsel) -> direkt in ComfyUI-input, Servername in params
     mask_server = None
     if mask is not None and mask.filename:
         comfy_in = HOME / "ComfyUI/input"; comfy_in.mkdir(exist_ok=True)
         mask_server = f"mask_{job_id}.png"
-        (comfy_in / mask_server).write_bytes(await mask.read())
+        (comfy_in / mask_server).write_bytes(await _read_capped(mask))
     _tool = TOOLS_BY_ID.get(tool, {})
     JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
                     "icon": _tool.get("icon", "✨"),
@@ -1073,7 +1082,7 @@ async def basket(title: str = Form(""), notes: str = Form(""),
             continue
         # Pfad-Sicherheit: nur Basename, keine Traversal
         name = Path(up.filename).name
-        (pkg / name).write_bytes(await up.read())
+        (pkg / name).write_bytes(await _read_capped(up))
         saved_files.append(name)
 
     # Manifest fuer Orko — selbsterklaerendes Auftrags-Dokument
