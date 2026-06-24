@@ -559,10 +559,11 @@ footer span{color:var(--gold)}
   border-bottom:1px solid var(--bd); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tree-body{flex:1; overflow-y:auto; padding:var(--space-1) 0}
 /* ── Ordnerbaum — Icon führt, Name, Chevron prominent rechts (erwartete UX) ── */
-.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer; padding-left:8px;
+.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer; padding-left:14px;
   font-size:12.5px; color:var(--parch); white-space:nowrap; border-radius:var(--radius-sm)}
 .tree-row:hover{background:var(--surface-2)}
 .tree-row.cur{background:linear-gradient(90deg,#5fe3d81a,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
+.tree-row.cur .tree-fi{margin-left:2px}   /* Folder-Icon weg vom Glow-Balken (nicht verstümmeln) */
 .tree-row.cur .tree-nm{color:var(--cyan); font-weight:600}
 .tree-row.cur .tree-fi{color:var(--cyan)}
 /* Ordner-Icon führt (Typ sofort erkennbar) */
@@ -573,7 +574,7 @@ footer span{color:var(--gold)}
 .tree-nm{flex:1; overflow:hidden; text-overflow:ellipsis; padding-right:var(--space-2)}
 .tree-row:hover .tree-nm{color:var(--gold-bright)}
 /* Chevron RECHTS am Zeilenende — prominente, separate Klapp-Geste (Matrix-Cyan) */
-.tree-tw{margin-left:auto; flex-shrink:0; width:28px; height:32px; padding:0; border:0; background:transparent;
+.tree-tw{margin-left:auto; margin-right:6px; flex-shrink:0; width:26px; height:26px; padding:0; border:0; background:transparent;
   cursor:pointer; position:relative; display:flex; align-items:center; justify-content:center; border-radius:var(--radius-sm)}
 .tree-tw::before{content:""; border-left:6px solid var(--cyan); border-top:5px solid transparent;
   border-bottom:5px solid transparent; opacity:.8;
