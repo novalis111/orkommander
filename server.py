@@ -2352,6 +2352,16 @@ async def fs_thumb(root: str, path: str, request: Request, s: int = 128) -> Resp
 
 @app.get(f"{ROOT}/api/fs/text")
 async def fs_text(root: str, path: str) -> JSONResponse:
+    # Virtual Provider? → Text vom Adapter (read-only Projektion)
+    if root.startswith("prov_") and root in PROVIDERS:
+        prov = PROVIDERS[root]
+        if not hasattr(prov, "read"):
+            raise HTTPException(404, "Nicht lesbar")
+        try:
+            data, _mime = await prov.read(path)
+        except (FileNotFoundError, PermissionError):
+            raise HTTPException(404, "Nicht gefunden / kein Zugriff")
+        return JSONResponse({"text": data.decode("utf-8", "replace"), "readonly": True})
     target = _safe(root, path)
     if not target.is_file():
         raise HTTPException(404, "Keine Datei")

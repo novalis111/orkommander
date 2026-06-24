@@ -665,22 +665,26 @@ async function cmdView(i, e, mode){
   try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json().then(d=>d.text||d.content||''); }
   catch(err){ content='(konnte Datei nicht laden: '+err+')'; }
   const isMd=e.name.toLowerCase().endsWith('.md');
+  const isProv=t.root.startsWith('prov_');   // Provider-Dateien sind read-only Projektionen
   // mode==='edit' (F4/Kontextmenü "Editieren") erzwingt reinen Edit; sonst Auto-Split bei breiter MD
-  ov.dataset.layout = mode==='edit' ? 'edit' : ((isMd && innerWidth>720) ? 'split' : 'edit');
+  // Provider: IMMER reine Vorschau (kein Editor, kein Speichern)
+  ov.dataset.layout = isProv ? 'view' : (mode==='edit' ? 'edit' : ((isMd && innerWidth>720) ? 'split' : 'edit'));
+  ov.dataset.readonly = isProv ? '1' : '';
   ov.innerHTML=`
     <div class="cv-bar">
-      <span class="cv-title">${isMd?'📝':'📄'} ${esc(e.name)}</span>
+      <span class="cv-title">${isProv?'🔗':(isMd?'📝':'📄')} ${esc(e.name)}${isProv?' <small class="cv-ro">· Nur-Lesen (externe Quelle)</small>':''}</span>
       <span class="cv-dirty" id="cv-dirty" title="ungespeichert"></span>
-      ${isMd?`<span class="cv-mode">
+      ${(isMd&&!isProv)?`<span class="cv-mode">
         <button class="cv-seg" data-layout="split">⫼ Geteilt</button>
         <button class="cv-seg" data-layout="edit">✏ Edit</button>
         <button class="cv-seg" data-layout="view">👁 Vorschau</button></span>`:''}
       <span class="cv-sp"></span>
-      ${isMd?`<button class="cv-btn" data-act="img" title="Bild generieren + einfügen">🖼 Bild</button>
+      ${(isMd&&!isProv)?`<button class="cv-btn" data-act="img" title="Bild generieren + einfügen">🖼 Bild</button>
       <button class="cv-btn" data-act="table" title="Tabelle einfügen">▦ Tabelle</button>
       <button class="cv-btn" data-act="text" title="Text generieren">✍ Text</button>
       <button class="cv-btn" data-act="pdf" title="als PDF">📕 PDF</button>`:''}
-      <button class="cv-btn cv-save" data-act="save">💾 Speichern</button>
+      ${isProv?`<button class="cv-btn" data-act="ext" title="herunterladen">⬇ Download</button>`
+              :`<button class="cv-btn cv-save" data-act="save">💾 Speichern</button>`}
       <button class="cv-btn cv-x" data-act="close">✕</button>
     </div>
     <div class="cv-prompt" id="cv-prompt" hidden><input id="cv-prompt-in" placeholder="Prompt… (Enter)"><span class="cv-prompt-k" id="cv-prompt-k"></span></div>
@@ -701,8 +705,14 @@ async function cmdView(i, e, mode){
   cmdViewInitEditor(isMd);
 }
 function cmdViewInitEditor(isMd){
-  const ta=$('#cv-edit'); if(!ta) return;
-  ta.value = $('#cmd-view')._ctx.content;
+  const ov=$('#cmd-view'); const ta=$('#cv-edit'); if(!ta||!ov) return;
+  ta.value = ov._ctx.content;
+  // Provider/read-only: KEIN Editor — nur gerendertes Markdown in der Vorschau
+  if(ov.dataset.readonly){
+    const prev=$('#cv-prev');
+    if(prev) prev.innerHTML = (window.marked? marked.parse(ov._ctx.content||'') : esc(ov._ctx.content||''));
+    cmdViewMDE=null; return;
+  }
   if(isMd && window.EasyMDE){
     cmdViewMDE=new EasyMDE({element:ta, spellChecker:false, autofocus:true, status:false,
       autoDownloadFontAwesome:false,
@@ -743,7 +753,7 @@ function cmdViewWire(){
   ov.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
     const c=ov._ctx, act=b.dataset.act;
     if(act==='close') return cmdViewGuardClose();
-    if(act==='ext') return window.open(c.raw,'_blank');
+    if(act==='ext') return window.open(c.raw + (ov.dataset.readonly?'&download=1':''),'_blank');
     if(act==='pdf') return cmdToTool('md2pdf', c.i, c.e);
     if(act==='save') return cvSave();
     if(act==='img') return cvPromptOpen('img');
@@ -1031,6 +1041,13 @@ async function cmdDropTransfer(payload, i, copy){
   const dst=tab(i); const rels=(payload.rels||[]).filter(Boolean);
   if(!rels.length) return;
   if(payload.fromPane===i && payload.root===dst.root){ return; }   // Drop auf sich selbst = no-op
+  // Provider-Ziel: kein FS-Move möglich (externe Quelle). Ehrlicher Hinweis statt 400.
+  if(dst.root.startsWith('prov_')){
+    return toast('🔗','Upload in externe Quelle','Datei-Upload zu diesem Dienst ist mit dem aktuellen Zugang nicht aktiv (Scope/Endpunkt fehlt).',null,null,true);
+  }
+  if(payload.root.startsWith('prov_')){
+    return toast('🔗','Aus externer Quelle','Einträge externer Dienste lassen sich nicht ins Dateisystem verschieben/kopieren.',null,null,true);
+  }
   toast('⏳', copy?'Kopiere…':'Verschiebe…', rels.length+' Element(e)', null,null,true);
   try{
     for(const rel of rels)

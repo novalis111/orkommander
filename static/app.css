@@ -1250,3 +1250,11 @@ footer span{color:var(--gold)}
 /* Provider-Sektion im Mount-Manager */
 .mnt-off{flex-shrink:0; color:var(--ash); font-style:italic; font-size:11px}
 .mnt-off code, .mnt-empty code{color:var(--cyan); font-style:normal}
+
+/* Provider-Datei Nur-Lesen-Hinweis im Viewer */
+.cv-ro{color:var(--ash); font-style:italic; font-weight:400; font-size:11px; margin-left:6px}
+
+/* read-only Provider-Ansicht: Editor-Companion + Prompt-Leiste verbergen */
+.cmd-view[data-readonly="1"] .cv-fab,
+.cmd-view[data-readonly="1"] .cv-prompt{ display:none !important; }
+.cmd-view[data-readonly="1"] .cv-prev-pane{ width:100%; }
