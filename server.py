@@ -241,10 +241,23 @@ TOOLS = [
         "engine": "outpaint",
     },
     {
+        "id": "reactor",
+        "icon": "🎭",
+        "title": "Gesichter tauschen",
+        "subtitle": "ReActor · Gesichter aus Foto A in Foto B (mehrere möglich)",
+        "kind": "render", "engine": "reactor",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Ziel-Bild (Szene, in die getauscht wird)"},
+            {"name": "mask", "type": "file", "label": "Quell-Bild (Gesicht/Gesichter)"},
+            {"name": "faces_target", "type": "text", "label": "Ziel-Gesichter (Index, z.B. 0 oder 0,1,2)", "default": "0"},
+            {"name": "faces_source", "type": "text", "label": "Quell-Gesichter (Index)", "default": "0"},
+        ],
+    },
+    {
         "id": "face_swap",
         "icon": "🧑",
         "title": "Gesicht einsetzen",
-        "subtitle": "Identität wahren · PuLID-Flux",
+        "subtitle": "Neue Szene generieren · PuLID-Flux (1 Gesicht)",
         "kind": "render",
         "fields": [
             {"name": "image", "type": "file", "label": "Referenz-Gesicht"},
@@ -921,10 +934,32 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
     if upload is None:
         raise RuntimeError(f"{engine} braucht ein Eingabebild.")
     prompt = (params.get("prompt") or "").strip()
-    if not prompt and engine != "supir":   # SUPIR braucht keinen Pflicht-Prompt (Default-a_prompt greift)
+    if not prompt and engine not in ("supir", "reactor"):   # SUPIR/ReActor brauchen keinen Pflicht-Prompt
         raise RuntimeError("Bitte einen Prompt angeben.")
     img = _copy_to_comfy_input(upload, job["id"])
     seed = uuid.uuid4().int % (2**32)
+
+    if engine == "reactor":
+        # ReActor Multi-Face-Swap: Gesichter aus Quell-Bild (mask_server) in Ziel-Szene (img) tauschen.
+        # input_faces_index/source_faces_index = "0,1,2" für mehrere Personen. GFPGAN-Restore.
+        src_name = params.get("_mask_server")   # Quell-Gesichter (zweites Upload, wie inpaint-Maske)
+        if not src_name:
+            raise RuntimeError("ReActor braucht ein Quell-Bild mit dem/den Gesicht(ern).")
+        idx_in = str(params.get("faces_target", "0")).strip() or "0"
+        idx_src = str(params.get("faces_source", "0")).strip() or "0"
+        wf = {
+            "30": {"class_type": "LoadImage", "inputs": {"image": img}},        # Ziel-Szene
+            "31": {"class_type": "LoadImage", "inputs": {"image": src_name}},   # Quell-Gesichter
+            "32": {"class_type": "ReActorFaceSwap",
+                   "inputs": {"enabled": True, "input_image": ["30", 0], "source_image": ["31", 0],
+                              "swap_model": "inswapper_128.onnx", "facedetection": "retinaface_resnet50",
+                              "face_restore_model": "GFPGANv1.4.pth", "face_restore_visibility": 1.0,
+                              "codeformer_weight": 0.5, "detect_gender_input": "no", "detect_gender_source": "no",
+                              "input_faces_index": idx_in, "source_faces_index": idx_src,
+                              "console_log_level": 1}},
+            "18": {"class_type": "SaveImage", "inputs": {"images": ["32", 0], "filename_prefix": "faceswap"}},
+        }
+        return await _comfy_run_wait(wf, job["id"], "reactor")
 
     if engine == "supir":
         # SUPIR_Upscale (ComfyUI-SUPIR): All-in-One-Node, liefert direkt IMAGE → eigener Tail.
@@ -1087,7 +1122,7 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
             paths = await _job_cli(job, params, upload)
         elif engine == "rembg":
             paths = await _job_rembg(job, params, upload)
-        elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint", "kontext"):
+        elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint", "kontext", "reactor"):
             # Modell-Check (ready-gating greift im Frontend, hier doppelt sicher)
             if not _tool_ready(job["tool"]):
                 raise RuntimeError("Modell laedt noch — Funktion gleich verfuegbar.")
@@ -1202,6 +1237,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  strength: float = Form(0.55), model: str = Form(""),
                  quality: str = Form("Standard"), aspect: str = Form("Quadrat 1:1"),
                  seed: str = Form(""),
+                 faces_target: str = Form("0"), faces_source: str = Form("0"),
+                 scale_by: float = Form(1.0), cn_strength: float = Form(0.7), cn_end: float = Form(0.8),
                  out_root: str = Form(""), out_path: str = Form(""),
                  image: UploadFile | None = File(None),
                  mask: UploadFile | None = File(None)) -> JSONResponse:
@@ -1240,6 +1277,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
               "quality": quality, "aspect": aspect, "_mask_server": mask_server,
+              "faces_target": faces_target, "faces_source": faces_source,
+              "scale_by": scale_by, "cn_strength": cn_strength, "cn_end": cn_end,
               "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None}
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
