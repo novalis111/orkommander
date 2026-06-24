@@ -1912,7 +1912,22 @@ function missionTerminal(mid, sess){
   inp.focus();
 }
 
-function cmdInit(){
+// Dynamische Roots (Provider + Mounts) zu den 4 festen dazuladen — generalistisch:
+// SaaS-Provider (🔗) + Cloud/USB/SMB-Mounts erscheinen so im Root-Dropdown, Tree, Palette.
+async function cmdLoadRoots(){
+  try{
+    const rs=await (await fetch(`${ROOT}/api/fs/roots`)).json();
+    const list=Array.isArray(rs)?rs:(rs.roots||[]);
+    for(const r of list){
+      if(CMD.roots.some(x=>x[0]===r.key)) continue;          // feste nicht doppeln
+      if(r.key.startsWith('prov_')||r.key.startsWith('mnt_')){
+        CMD.roots.push([r.key, r.label || r.key]);            // Label kommt schon mit Icon
+      }
+    }
+  }catch(e){ /* Roots-Endpoint optional — App läuft mit den festen weiter */ }
+}
+async function cmdInit(){
   TREE.open = localStorage.getItem('orkoTree')==='1';
+  await cmdLoadRoots();                                       // erst dynamische Roots, dann rendern
   cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();
 }

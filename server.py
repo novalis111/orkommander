@@ -1863,6 +1863,14 @@ async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
 async def fs_tree(root: str = "orko_data", path: str = "") -> JSONResponse:
     """Nur die direkten UNTERORDNER eines Pfades (lazy Baum-Navigation, kein
     rekursives Voll-Laden). Secrets/Blocked ausgespart."""
+    # Virtual Provider? → nur die Verzeichnis-Einträge aus dem Adapter
+    if root.startswith("prov_") and root in PROVIDERS:
+        try:
+            entries = await PROVIDERS[root].list(path)
+        except (FileNotFoundError, PermissionError, Exception):  # noqa: BLE001
+            entries = []
+        dirs = [{"name": e["name"], "rel": e["rel"]} for e in entries if e.get("dir")]
+        return JSONResponse({"root": root, "path": path, "dirs": dirs})
     target = _safe(root, path)
     base = ROOTS[root].resolve()
     dirs = []
