@@ -298,11 +298,15 @@ function cmdRender(i){
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
     return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
-  // Statuszeile: N markiert · Summe MB (Asana-Feedback)
+  // Statuszeile: N markiert · Summe — sonst Ordner-Gesamt (Dirs + Dateien + Summe), Total-Commander-Stil
   const selArr=[...t.sel].filter(ix=>t.entries[ix]&&!t.entries[ix].dir);
   const selBytes=selArr.reduce((a,ix)=>a+(t.entries[ix].size||0),0);
-  const nFiles=t.entries.filter(e=>!e.up).length;
-  const statusTxt = t.sel.size ? `${t.sel.size} markiert · ${fmtSize(selBytes)}` : `${nFiles} Einträge`;
+  const real=t.entries.filter(e=>!e.up);
+  const nDirs=real.filter(e=>e.dir).length, nFiles=real.filter(e=>!e.dir).length;
+  const totBytes=real.reduce((a,e)=>a+(e.dir?0:(e.size||0)),0);
+  const statusTxt = t.sel.size
+    ? `${t.sel.size} markiert · ${fmtSize(selBytes)}`
+    : `${nDirs?nDirs+' Ordner · ':''}${nFiles} Datei(en) · ${fmtSize(totBytes)}`;
   box.className='cmd-panewrap'+(i===CMD.active?' active':'');
   box.innerHTML=`
     <div class="cmd-tabs">${tabbar}</div>
@@ -477,6 +481,15 @@ function cmdBookmarkAdd(i){
   f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f);
   if(TREE.open) renderTree();
   toast('★','Lesezeichen gesetzt', t.path||t.root, null,null,false);
+}
+// Ordnergröße rekursiv berechnen (Total-Commander Strg+Space)
+async function cmdFolderSize(i, e){
+  const t=tab(i);
+  toast('📐','Berechne…', e.name, null,null,true);
+  try{
+    const d=await (await fetch(`${ROOT}/api/fs/du?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json();
+    toast('📐', fmtSize(d.bytes), `${e.name} · ${d.files} Datei(en)${d.capped?' (Limit erreicht)':''}`, null,null,false);
+  }catch(err){ toast('⚠️','Fehler', ''+err, null,null,true); }
 }
 // Multi-Rename-Tool (Total-Commander-Stil): Muster [N]=Name [C]/[C3]=Zähler [E]=Endung + Suchen/Ersetzen, Live-Vorschau
 function cmdMultiRename(i){
@@ -785,6 +798,7 @@ function cmdMenu(ev, i, e){
   const items=[];
   if(e.dir){
     items.push(['📂 Öffnen', ()=>cmdGo(i, e.rel)]);
+    items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
     items.push(['—', null]);
   } else if(e.kind==='image'){
     // 3 häufigste direkt, Rest in zwei thematischen Submenüs (Audit-Konsolidierung 17→3+2)
@@ -1011,6 +1025,7 @@ function cmdKeys(ev){
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
   if(k==='G' && !mod){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie (Shift+G; g bleibt Type-ahead frei)
   if(k==='F2' && ev.shiftKey){ ev.preventDefault(); cmdMultiRename(i); return; }   // Shift+F2 = Multi-Rename
+  if(mod && k===' ' && e && e.dir && !e.up){ ev.preventDefault(); cmdFolderSize(i, e); return; }  // Strg+Space = Ordnergröße
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }

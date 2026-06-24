@@ -1676,6 +1676,35 @@ async def set_settings(key: str = Form(...), value: str = Form(...)) -> JSONResp
     return JSONResponse({"ok": True})
 
 
+@app.get(f"{ROOT}/api/fs/du")
+async def fs_du(root: str = "orko_data", path: str = "") -> JSONResponse:
+    """Rekursive Ordnergröße (Total-Commander Strg+Space). Zählt Bytes + Dateien,
+    überspringt geblockte/Symlinks. Cap 200k Dateien gegen Endlos-Bäume."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(400, "Kein Ordner")
+    total = 0
+    nfiles = 0
+    capped = False
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if not _is_blocked(Path(dirpath) / d)]  # geblockte Teilbäume aus
+        for fn in filenames:
+            fp = Path(dirpath) / fn
+            if _is_blocked(fp) or fp.is_symlink():
+                continue
+            try:
+                total += fp.stat().st_size
+                nfiles += 1
+            except OSError:
+                pass
+            if nfiles >= 200_000:
+                capped = True
+                break
+        if capped:
+            break
+    return JSONResponse({"bytes": total, "files": nfiles, "capped": capped})
+
+
 @app.get(f"{ROOT}/api/fs/roots")
 async def fs_roots() -> JSONResponse:
     """Gemountete Wurzeln mit echtem Pfad (~ gekürzt) — für die Sidebar-Mountpoints.
