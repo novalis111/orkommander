@@ -479,16 +479,17 @@ function lbGo(delta){
   lbCrossfade(lb.url, it.rel.split('/').pop());
 }
 function lbCrossfade(url, name){
-  const stage=$('#lb-stage'); const curImg=$('#lb-img'); if(!stage||!curImg) return;
-  const oldLayer=curImg.closest('.lb-layer');
+  const stage=$('#lb-stage'); if(!stage) return;
   const layer=document.createElement('div'); layer.className='lb-layer lb-enter';
-  const img=document.createElement('img'); img.id='lb-img-new'; img.src=url; layer.appendChild(img);
+  const img=document.createElement('img'); img.src=url; layer.appendChild(img);
   const reveal=()=>{
+    // ALLE bisherigen Layer ausblenden + nach dem Fade entfernen (stapel-sicher bei schnellem Klick)
+    stage.querySelectorAll('.lb-layer').forEach(old=>{ old.style.opacity='0'; old.classList.add('lb-gone'); setTimeout(()=>old.remove(), 600); });
     stage.appendChild(layer);
     requestAnimationFrame(()=>requestAnimationFrame(()=>{ layer.classList.remove('lb-enter'); }));  // Fade+Zoom-In
-    if(oldLayer){ oldLayer.style.opacity='0'; setTimeout(()=>oldLayer.remove(), 600); }
-    img.id='lb-img';                                  // wird das aktive Bild (für lbApply/Pan)
-    lbApply();
+    // ID-Hoheit: nur das neue Bild ist #lb-img (für lbApply/Pan)
+    const prev=document.getElementById('lb-img'); if(prev) prev.removeAttribute('id');
+    img.id='lb-img'; lbApply();
     const nm=$('.lb-name'); if(nm) nm.textContent=name;
     const pg=$('#lb-page'); if(pg) pg.textContent=`${lb.idx+1} / ${lb.list.length}`;
     const nx=lb.list[lb.idx+1]; if(nx){ const pre=new Image(); pre.src=`${ROOT}/api/fs/raw?root=${nx.root}&path=${encodeURIComponent(nx.rel)}`; }
