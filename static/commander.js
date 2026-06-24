@@ -633,7 +633,17 @@ function cmdMenu(ev, i, e){
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
     items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);
+    if(e.kind==='video'){
+      items.push(['—', null]);
+      items.push(['🎞️ Als GIF', ()=>cmdToTool('video_to_gif', i, e)]);
+      items.push(['🎬 Einzelbilder extrahieren', ()=>cmdToTool('video_extract_frames', i, e)]);
+      items.push(['✂️ Schneiden', ()=>cmdToTool('video_trim', i, e)]);
+      items.push(['📹 In MP4 wandeln', ()=>cmdToTool('video_convert', i, e)]);
+    }
     items.push(['▶ Abspielen', ()=>window.open(raw,'_blank')]);
+  } else if(!e.dir && e.name.toLowerCase().endsWith('.pdf')){
+    items.push(['🖼️ In Bilder umwandeln', ()=>cmdToTool('pdf_to_images', i, e)]);
+    items.push(['👁 Ansehen', ()=>window.open(raw,'_blank')]);
   } else if(!e.dir && (e.name.toLowerCase().endsWith('.md') || e.kind==='text')){
     items.push(['🪄 Umformulieren (Orko)', ()=>agentEdit(i, e, 'rewrite')]);
     items.push(['🪄 Erweitern (Orko)', ()=>agentEdit(i, e, 'extend')]);

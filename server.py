@@ -337,6 +337,70 @@ TOOLS = [
         "fields": [{"name": "image", "type": "file", "label": "Markdown-Datei (.md)"}],
     },
     {
+        "id": "pdf_to_images",
+        "icon": "🖼️",
+        "title": "PDF → Bilder",
+        "subtitle": "Jede Seite als PNG · poppler",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "timeout": 600,
+        "cmd": ["pdftoppm", "-png", "-r", "150", "{input}", "{out}/seite"],
+        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
+    },
+    {
+        "id": "video_to_gif",
+        "icon": "🎞️",
+        "title": "Video → GIF",
+        "subtitle": "Clip als animiertes GIF · ffmpeg",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "gif", "timeout": 600,
+        "cmd": ["ffmpeg", "-y", "-i", "{input}",
+                "-vf", "fps={fps},scale=480:-1:flags=lanczos", "{outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Video-Datei"},
+            {"name": "fps", "type": "number", "label": "Bilder/Sek (GIF)", "default": 12},
+        ],
+    },
+    {
+        "id": "video_extract_frames",
+        "icon": "🎬",
+        "title": "Video → Einzelbilder",
+        "subtitle": "Frames als PNG extrahieren · ffmpeg",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "timeout": 600,
+        "cmd": ["ffmpeg", "-y", "-i", "{input}", "-vf", "fps={fps}", "{out}/frame_%04d.png"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Video-Datei"},
+            {"name": "fps", "type": "number", "label": "Frames/Sek (1 = 1 Bild/Sek)", "default": 1},
+        ],
+    },
+    {
+        "id": "video_convert",
+        "icon": "📹",
+        "title": "Video → MP4",
+        "subtitle": "In MP4 (H.264) umwandeln · ffmpeg",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "mp4", "timeout": 1800,
+        "cmd": ["ffmpeg", "-y", "-i", "{input}",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "{outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Video-Datei"}],
+    },
+    {
+        "id": "video_trim",
+        "icon": "✂️",
+        "title": "Video schneiden",
+        "subtitle": "Ab Startzeit für X Sekunden · ffmpeg",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "mp4", "timeout": 1800,
+        "cmd": ["ffmpeg", "-y", "-ss", "{start}", "-i", "{input}",
+                "-t", "{duration}", "-c", "copy", "{outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Video-Datei"},
+            {"name": "start", "type": "number", "label": "Start (Sekunden)", "default": 0},
+            {"name": "duration", "type": "number", "label": "Dauer (Sekunden)", "default": 5},
+        ],
+    },
+    {
         "id": "file_browser",
         "icon": "🗂️",
         "title": "Dateien",
@@ -370,6 +434,9 @@ TOOL_GROUP = {
     "kontext": "edit", "flux_img2img": "edit", "upscale": "edit", "inpaint": "edit",
     "outpaint": "edit", "face_swap": "edit", "supir": "edit", "rembg": "edit",
     "transcribe": "media", "diarize": "media", "ocr": "media", "md2pdf": "media",
+    "pdf_to_images": "media", "video_to_gif": "media", "video_extract_frames": "media",
+    "video_convert": "media", "video_trim": "media",
+    "controlnet": "edit",
     "file_browser": "manage", "orko_basket": "manage",
 }
 for _t in TOOLS:
@@ -734,12 +801,23 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
     out_ext = tooldef.get("out_ext", "txt")
     outfile = job_out / f"out.{out_ext}"
 
+    def _num(v, default):
+        # injection-sichere numerische Whitelist: float() zwingt jede Nicht-Zahl auf Default,
+        # bevor der Wert ins Argument geht (zusätzlich zur Listen-exec → kein Shell)
+        try:
+            return str(float(v))
+        except (TypeError, ValueError):
+            return str(default)
+
     subst = {
         "{py}": str(VENV_PY),
         "{input}": str(upload) if upload else "",
         "{out}": str(job_out),
         "{outfile}": str(outfile),
         "{prompt}": (params.get("prompt") or "").strip(),
+        "{start}": _num(params.get("start"), 0),        # Video-Trim: Startsekunde
+        "{duration}": _num(params.get("duration"), 5),  # Video-Trim: Dauer in Sek
+        "{fps}": _num(params.get("fps"), 12),           # GIF/Frame-Extraktion
     }
     cmd = []
     extra_env = {}
