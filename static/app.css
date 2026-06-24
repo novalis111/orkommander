@@ -1096,3 +1096,24 @@ footer span{color:var(--gold)}
 .cmd-mi-arr{position:absolute; right:10px; color:var(--cyan); font-size:11px}
 .cmd-submenu{position:absolute; left:100%; top:-4px; min-width:200px; z-index:60}
 .cmd-submenu.flip-left{left:auto; right:100%}
+
+/* ── Tool-Galerie (W5) ── */
+.tg-box{background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid #1d6e6e66; border-radius:14px;
+  width:min(720px,92vw); max-height:86vh; overflow:auto; padding:0 0 18px; box-shadow:0 0 50px #000a}
+.tg-top{position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:16px 20px;
+  background:linear-gradient(160deg,#0d2024,#0a1a1c); border-bottom:1px solid #1d6e6e44}
+.tg-title{font-family:'Cinzel',serif; color:var(--gold-bright); font-size:18px; letter-spacing:.05em}
+.tg-sub{flex:1; color:var(--ash); font-size:12px} .tg-sub b{color:var(--cyan)}
+.tg-x{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan); width:30px; height:30px; border-radius:7px; cursor:pointer}
+.tg-x:hover{border-color:var(--ember); color:var(--ember)}
+.tg-sec{padding:14px 20px 0}
+.tg-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:13px; letter-spacing:.06em; margin-bottom:10px}
+.tg-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px}
+.tg-tool{display:flex; align-items:center; gap:10px; background:#0f262a; border:1px solid #1d6e6e44;
+  border-radius:9px; color:var(--parch); font:inherit; font-size:13px; padding:12px 14px; cursor:pointer;
+  text-align:left; transition:.15s; position:relative}
+.tg-tool:hover{border-color:var(--gold); color:var(--gold-bright); background:#13343a; transform:translateY(-1px); box-shadow:0 4px 14px #0006}
+.tg-ic{font-size:22px; flex-shrink:0}
+.tg-nm{flex:1; line-height:1.2}
+.tg-tool.locked{opacity:.5; cursor:not-allowed}
+.tg-lock{position:absolute; top:6px; right:8px; font-size:11px}

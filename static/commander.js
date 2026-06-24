@@ -100,6 +100,7 @@ function cmdOpen(){
         <div class="qb-glabel">Erschaffen</div>
         <button class="qb-btn" id="act-txt2img" data-help="Neues Bild aus Text erzeugen (FLUX, lokal). Landet im aktiven Ordner."><span class="qb-i">${ICO.image}</span><span class="qb-l">Bild</span></button>
         <button class="qb-btn" id="act-agy" data-help="Premium-Bild via agy (Nano Banana, Cloud). Landet im aktiven Ordner."><span class="qb-i">${ICO.spark}</span><span class="qb-l">agy</span></button>
+        <button class="qb-btn" id="act-tools" data-help="Alle Werkzeuge auf einen Blick — Bild-Gen, Bearbeiten, Medien/Video/OCR. Datei vorher markieren oder im Werkzeug wählen."><span class="qb-i">${ICO.gear}</span><span class="qb-l">Werkzeuge</span></button>
       </div>
       <div class="qb-grp">
         <div class="qb-glabel">System</div>
@@ -168,6 +169,7 @@ function cmdOpen(){
   // Settings-Dialog (ungefährliche Werte)
   $('#act-agent').onclick=()=>{ const t=tab(CMD.active); agentSpawn(t.root, t.path); };
   $('#act-agent').oncontextmenu=(ev)=>{ ev.preventDefault(); missionList(); };   // Rechtsklick = laufende Missionen
+  const tb=$('#act-tools'); if(tb) tb.onclick=()=>toolGallery();
   $('#act-settings').onclick=()=>openSettings();
   // Orb = Toggle (Klick, oben verdrahtet); Rechtsklick/Status-Label → Modul-Detail-Toast
   const showMods=()=>{
@@ -833,6 +835,7 @@ function cmdKeys(ev){
   // Overlays (Lightbox/Modal/Filter/Hilfe) haben eigene Esc-Handler; hier nur ein offenes Filter-Feld schließen.
   if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
+  if(k==='g'||k==='G'){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
@@ -924,6 +927,40 @@ function cmdHelpOverlay(){
     <div class="ch-f">Esc oder ? schließt</div></div>`;
   el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.ch-f')) el.remove(); };
   document.body.appendChild(el);
+}
+
+// Zentrale Tool-Galerie — alle Werkzeuge gruppiert entdeckbar (W5)
+const TG_GROUPS=[['create','✦ Erschaffen'],['edit','🎨 Bild bearbeiten'],['media','🎬 Medien & Text']];
+function toolGallery(){
+  if($('#tool-gal')){ $('#tool-gal').remove(); return; }
+  const tools=(typeof TOOLS!=='undefined'&&TOOLS)?TOOLS:[];
+  const t=tab(CMD.active); const cur=(t.cur!=null)?t.entries[t.cur]:null;
+  const curImg = cur && !cur.up && cur.kind==='image' ? cur : null;
+  const sections=TG_GROUPS.map(([key,label])=>{
+    const inG=tools.filter(x=>(x.group||'')===key && x.kind==='render');
+    if(!inG.length) return '';
+    return `<div class="tg-sec"><div class="tg-h">${label}</div><div class="tg-grid">`+
+      inG.map(x=>`<button class="tg-tool${x.ready===false?' locked':''}" data-id="${x.id}" title="${esc(x.subtitle||'')}">
+        <span class="tg-ic">${x.icon||'🔧'}</span><span class="tg-nm">${esc(x.title)}</span>
+        ${x.ready===false?'<span class="tg-lock">⏳</span>':''}</button>`).join('')+`</div></div>`;
+  }).join('');
+  const el=document.createElement('div'); el.id='tool-gal'; el.className='cmd-help-ov';
+  el.innerHTML=`<div class="tg-box"><div class="tg-top"><span class="tg-title">⚒ Werkzeuge</span>
+    <span class="tg-sub">${curImg?'für <b>'+esc(curImg.name)+'</b>':'Datei im Werkzeug wählen'}</span>
+    <button class="tg-x" title="Schließen (Esc)">✕</button></div>${sections}</div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.tg-x')) el.remove(); };
+  overlayEsc(el, ()=>el.remove());
+  el.querySelectorAll('.tg-tool').forEach(b=>b.onclick=()=>{
+    const tool=tools.find(x=>x.id===b.dataset.id); if(!tool) return;
+    if(tool.ready===false){ toast('⏳','Noch nicht bereit', tool.title+' — Modell lädt', null,null,true); return; }
+    el.remove();
+    const i=CMD.active, t2=tab(i), c2=(t2.cur!=null)?t2.entries[t2.cur]:null;
+    // Tool braucht Eingabebild + Cursor steht auf einem Bild → direkt mit dieser Datei starten
+    const needsFile=(tool.fields||[]).some(f=>f.type==='file'||f.type==='multifile');
+    if(needsFile && c2 && !c2.up && c2.kind==='image'){ cmdToTool(tool.id, i, c2); }
+    else { window.cmdOutTarget={root:t2.root, path:t2.path}; openTool(tool); }
+  });
 }
 
 // Strg+F / / : Quick-Filter öffnen (non-destruktiv)
