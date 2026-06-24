@@ -1477,6 +1477,13 @@ def _is_blocked(p: Path) -> bool:
 
 
 def _safe(root_key: str, rel: str) -> Path:
+    # Default-Deny für Virtual Provider: prov_*-Roots sind KEINE Dateisystem-Pfade
+    # (ROOTS["prov_*"] = Path("/") als Platzhalter). Endpunkte, die Provider unterstützen,
+    # dispatchen VOR diesem Aufruf; alle anderen werden hier sauber abgewiesen, statt
+    # versehentlich auf dem echten FS-Root zu operieren. Fail-closed: neue Endpunkte sind
+    # automatisch sicher.
+    if root_key.startswith("prov_"):
+        raise HTTPException(400, "Diese Aktion ist für externe Provider (SaaS-Mounts) nicht verfügbar.")
     base = ROOTS.get(root_key)
     if base is None:
         raise HTTPException(400, f"Unbekannte Wurzel: {root_key}")

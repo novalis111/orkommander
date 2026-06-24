@@ -909,16 +909,19 @@ function cmdMenu(ev, i, e){
     if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
     items.push(['✏️ Editieren', ()=>cmdView(i, e, 'edit')]);
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
-  // ── Zwischenablage + Transfer (logische Gruppe) ──
+  const isProv=t.root.startsWith('prov_');
+  // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
   items.push(['—', null]);
   if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
-  items.push(['📋 Kopieren', ()=>cmdClipboard(i,'copy'), 'Strg+C']);
-  items.push(['✂ Ausschneiden', ()=>cmdClipboard(i,'cut'), 'Strg+X']);
-  items.push([`➡ In anderen Pane (${other.root})`, ()=>cmdTransferSel(i, true), 'F5']);
-  // ── Umbenennen ──
-  items.push(['—', null]);
-  items.push(['✎ Umbenennen', ()=>cmdRename(i, e), 'F2']);
-  if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i), 'Shift+F2']);
+  if(!isProv){
+    items.push(['📋 Kopieren', ()=>cmdClipboard(i,'copy'), 'Strg+C']);
+    items.push(['✂ Ausschneiden', ()=>cmdClipboard(i,'cut'), 'Strg+X']);
+    items.push([`➡ In anderen Pane (${other.root})`, ()=>cmdTransferSel(i, true), 'F5']);
+    // ── Umbenennen ──
+    items.push(['—', null]);
+    items.push(['✎ Umbenennen', ()=>cmdRename(i, e), 'F2']);
+    if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i), 'Shift+F2']);
+  }
   // ── Destruktiv: abgetrennt + rot (Konsequenz-Framing) ──
   items.push(['—', null]);
   items.push(['🗑 Löschen', ()=>cmdDeleteSel(i), 'Entf', 'danger']);
