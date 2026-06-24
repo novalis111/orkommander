@@ -433,17 +433,18 @@ footer span{color:var(--gold)}
 .cmd-quick{display:inline-flex; gap:var(--space-1); flex-shrink:0}
 
 /* ── Spalten-Header (sortierbar) ── */
-.cmd-cols{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-3);
+/* Header + Zeilen teilen EXAKT dasselbe Grid → pixelgenaue Spalten-Flucht */
+.cmd-cols{display:grid; grid-template-columns:1fr 132px 84px; align-items:center; gap:var(--space-3);
+  padding:var(--space-2) var(--space-3); padding-left:calc(34px + 2*var(--space-3));
   background:var(--bar); border-bottom:1px solid var(--bd); font-size:11px; color:var(--gold); letter-spacing:.04em}
 .ccol{cursor:pointer; padding:var(--space-1) var(--space-2); border-radius:var(--radius-sm); user-select:none}
-.ccol:first-child{flex:1}
-.ccol.r{width:118px; text-align:right}
+.ccol.r{text-align:right}
 .ccol:hover{background:#1d6e6e22; color:var(--gold-bright)}
 
 /* ── Datei-Liste (Zeilen-Grid: Icon | Name | Datum | Größe — bündig zu .cmd-cols) ── */
 .cmd-list{flex:1; overflow-y:auto}
-.cmd-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-3);
-  min-height:var(--tap); cursor:pointer; border-bottom:1px solid #1d6e6e14}
+.cmd-row{display:grid; grid-template-columns:34px 1fr 132px 84px; align-items:center; gap:var(--space-3);
+  padding:var(--space-2) var(--space-3); min-height:var(--tap); cursor:pointer; border-bottom:1px solid #1d6e6e14}
 .cmd-row{position:relative}
 .cmd-row:hover{background:linear-gradient(90deg,#1d6e6e22,var(--surface-2))}
 .cmd-row:hover::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
@@ -457,11 +458,13 @@ footer span{color:var(--gold)}
 /* Selektion (mark) im inaktiven Pane ebenfalls gedämpft */
 .cmd-row.mark{background:#6b3fa01f}
 .cmd-panewrap.active .cmd-row.mark{background:#6b3fa033}
-.cmd-row .ci{font-size:18px; width:34px; text-align:center; flex-shrink:0}
-.cmd-row .ct{width:34px; height:34px; object-fit:cover; border-radius:var(--radius-sm); flex-shrink:0; border:1px solid var(--bd)}
-.cmd-row .cn{flex:1; color:var(--parch); font-size:13px; word-break:break-all}
-.cmd-row .cdt{color:var(--ash); font-size:11px; width:118px; text-align:right; flex-shrink:0; white-space:nowrap}
-.cmd-row .csz{color:var(--ash); font-size:11px; width:72px; text-align:right; flex-shrink:0}
+.cmd-row .ci{font-size:18px; text-align:center}
+.cmd-row .ct{width:34px; height:34px; object-fit:cover; border-radius:var(--radius-sm); border:1px solid var(--bd); justify-self:center}
+.cmd-row .cn{color:var(--parch); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cmd-row .cdt{color:var(--ash); font-size:11px; text-align:right; white-space:nowrap;
+  font-variant-numeric:tabular-nums; font-family:'JetBrains Mono',monospace}
+.cmd-row .csz{color:var(--ash); font-size:11px; text-align:right; white-space:nowrap;
+  font-variant-numeric:tabular-nums; font-family:'JetBrains Mono',monospace}
 .cmd-row.up{color:var(--cyan)}
 .cmd-empty{padding:var(--space-5); text-align:center; color:var(--ash); font-size:13px}
 

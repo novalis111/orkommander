@@ -457,7 +457,13 @@ async function fsUpload(e){
   for(const f of e.target.files) fd.append('files',f);
   await fetch(`${ROOT}/api/fs/upload`,{method:'POST',body:fd}); fsLoad();
 }
-function fmtSize(b){ return b>1e6?(b/1e6).toFixed(1)+' MB':b>1e3?(b/1e3).toFixed(0)+' KB':b+' B'; }
+function fmtSize(b){
+  if(b==null) return '';
+  if(b<1024) return b+' B';
+  const u=['KB','MB','GB','TB']; let i=-1, v=b;
+  do { v/=1024; i++; } while(v>=1024 && i<u.length-1);
+  return (v>=100?v.toFixed(0):v.toFixed(1))+' '+u[i];   // 1.5 MB · 234 KB · 12.0 GB — bündig
+}
 
 // ---- Lightbox / Bild-Viewer mit Zoom/Pan/Rotate + Diashow + iterativen Aktionen ----
 let lb={root:'',rel:'',url:'',scale:1,rot:0,x:0,y:0,drag:null,list:[],idx:0,autoplay:null};
