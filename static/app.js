@@ -363,7 +363,7 @@ let fsState={root:'nextcloud',path:'inbox'};
 function openBrowser(){
   $('#panel').classList.add('wide');
   $('#panel-body').innerHTML=`
-    <h2>🗂️ Dateien</h2><div class="pst">Inbox &amp; Outbox auf orko-host</div>
+    <h2>🗂️ Dateien</h2><div class="pst">Nextcloud-Ordner (Inbox &amp; Outbox)</div>
     <div class="fsbar">
       <div class="seg">
         <button id="r-inbox" class="segb">📥 Inbox</button>
@@ -687,7 +687,7 @@ async function openImageAction(toolId, titleHint){
   // Datei in das (erste) file-Input injizieren
   const inp = $('#panel-body input[type=file]');
   if(inp){ const dt=new DataTransfer(); dt.items.add(new File([blob], fileName, {type:blob.type||'image/png'})); inp.files=dt.files;
-    const z=inp.closest('.field'); if(z){ z.classList.add('dropzone'); hint(z, '🖼️ '+fileName+' geladen'); } }
+    const z=inp.closest('.dz'); if(z){ z.classList.add('has'); showFiles(z, inp.files, '🖼️ '); } }
 }
 
 // ---- Quick-Links ----

@@ -228,19 +228,7 @@ async function cmdLoad(i){
 }
 function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries); }); cmdRender(0); cmdRender(1); }
 
-function renderFavs(){
-  const box=$('#cmd-favs'); if(!box) return;
-  const list=favs();
-  box.innerHTML=`<span class="fav-lbl">★</span>`+list.map((f,idx)=>
-    `<button class="fav" data-idx="${idx}" title="${esc(f.root)}/${esc(f.path)}">${esc(f.label)} <i data-del="${idx}">×</i></button>`).join('')
-    +`<button class="fav add" id="fav-add">+ hier merken</button>`;
-  box.querySelectorAll('.fav[data-idx]').forEach(b=>b.onclick=(ev)=>{
-    if(ev.target.dataset.del!=null){ const f=favs(); f.splice(+ev.target.dataset.del,1); setFavs(f); renderFavs(); return; }
-    const f=favs()[+b.dataset.idx]; const t=tab(CMD.active); t.root=f.root; t.path=f.path; cmdLoad(CMD.active);
-  });
-  $('#fav-add').onclick=()=>{ const t=tab(CMD.active); const f=favs();
-    f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f); renderFavs(); };
-}
+// (renderFavs entfernt — Favoriten leben vollständig in der Sidebar via renderTree, Audit 2026-06-24)
 
 function cmdRender(i){
   const p=CMD.panes[i], t=tab(i); const box=$('#pane-'+p.id); if(!box) return;
@@ -780,7 +768,6 @@ function cmdKeys(ev){
   if(k==='F8'||k==='Delete'){ ev.preventDefault(); cmdDeleteSel(i); return; }
   // Type-ahead: druckbares Zeichen ohne Modifier → zur passenden Datei springen
   if(k.length===1 && !mod && !ev.altKey){
-    const now=Date.now?0:0;  // Date.now im Sandbox tabu, aber im Browser ok
     if(performance.now()-_taT>900) _taBuf='';
     _taT=performance.now(); _taBuf+=k.toLowerCase();
     const idx=t.entries.findIndex(x=>!x.up && (x.name||'').toLowerCase().startsWith(_taBuf));

@@ -372,6 +372,13 @@ JOBS: dict[str, dict] = {}
 app = FastAPI(title="orkommander")
 
 
+# OSError (Datei-IO: Permission, Disk voll, kaputter Pfad) → saubere 500 statt
+# rohem Traceback im Response-Body (deckt alle FS-Mutations-Endpunkte ab).
+@app.exception_handler(OSError)
+async def _oserror_handler(request: Request, exc: OSError) -> JSONResponse:
+    return JSONResponse({"detail": f"Dateisystem-Fehler: {exc.strerror or exc}"}, status_code=500)
+
+
 # --- Helpers ---------------------------------------------------------------
 def _result_url(path: Path) -> str:
     """Pfad eines Render-Ergebnisses -> oeffentliche URL.
@@ -379,10 +386,20 @@ def _result_url(path: Path) -> str:
     Render-Bilder liegen in flux_renders (= outbox/flux_renders) und werden
     ueber den Datei-Browser-Endpunkt ausgeliefert, damit ein Topf reicht.
     """
-    nc = (HOME / "nextcloud").resolve()
-    rel = path.resolve().relative_to(nc)               # rel ab nextcloud-Root (outbox/... darunter)
     from urllib.parse import quote
-    return f"{ROOT}/api/fs/raw?root=nextcloud&path={quote(str(rel))}"
+    rp = path.resolve()
+    # generisch über ROOTS: den Mount finden, unter dem die Datei liegt (kein hartes Pinning)
+    for key, base in ROOTS.items():
+        try:
+            rel = rp.relative_to(base.resolve())
+            return f"{ROOT}/api/fs/raw?root={key}&path={quote(str(rel))}"
+        except ValueError:
+            continue
+    # Fallback: über den internen /files-Endpunkt (OUT_DIR), falls außerhalb aller ROOTS
+    try:
+        return f"{ROOT}/files/{quote(str(rp.relative_to(OUT_DIR.resolve())))}"
+    except ValueError:
+        return ""
 
 
 async def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 1800) -> None:
@@ -1107,8 +1124,14 @@ async def baskets() -> JSONResponse:
 # --- Datei-Ausgabe (Ergebnisse) + Hub-Seite --------------------------------
 @app.get(f"{ROOT}/files/{{path:path}}")
 async def files(path: str) -> FileResponse:
+    base = OUT_DIR.resolve()
     target = (OUT_DIR / path).resolve()
-    if not str(target).startswith(str(OUT_DIR.resolve())) or not target.is_file():
+    # Containment per commonpath (kein Prefix-Confusion via String-startswith) + Secret-Block
+    try:
+        contained = os.path.commonpath([base, target]) == str(base)
+    except ValueError:
+        contained = False
+    if not contained or _is_blocked(target) or not target.is_file():
         raise HTTPException(404, "nicht gefunden")
     return FileResponse(target)
 
@@ -1131,16 +1154,24 @@ AUDIO_EXT = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}
 # Sensibles im auth-losen LAN-Tool NIE zeigen/ausliefern (Secret-Block, alle Endpunkte).
 BLOCKED_PARTS = {".git", ".secrets", "secrets", "node_modules", "__pycache__",
                  ".venv", ".venv-plan-frontmatter", ".pytest_cache", ".githooks",
-                 ".ruff_cache", ".mypy_cache"}
-BLOCKED_SUFFIX = (".env", "-key.pem", ".key", ".pem")
-BLOCKED_NAMES = {".env"}
+                 ".ruff_cache", ".mypy_cache", ".ssh", ".aws", ".gnupg"}
+BLOCKED_SUFFIX = (".pem", ".key", ".keystore", ".jks", ".p12", ".pfx", ".ppk",
+                  ".crt", ".cer", ".asc", ".gpg")
+# Substrings im Dateinamen (lowercase), die auf Secrets hindeuten
+BLOCKED_SUBSTR = ("secret", "password", "passwd", "credential", "id_rsa", "id_ed25519",
+                  "api_key", "apikey", "private_key", ".htpasswd")
 
 
 def _is_blocked(p: Path) -> bool:
     parts = set(p.parts)
     if parts & BLOCKED_PARTS:
         return True
-    if p.name in BLOCKED_NAMES or p.name.endswith(BLOCKED_SUFFIX):
+    n = p.name.lower()
+    if n.startswith(".env"):                      # .env, .env.local, .env.production …
+        return True
+    if n.endswith(BLOCKED_SUFFIX):
+        return True
+    if any(s in n for s in BLOCKED_SUBSTR):       # secret/password/token/key im Namen
         return True
     return False
 
@@ -1166,9 +1197,7 @@ def _safe(root_key: str, rel: str) -> Path:
 CONTEXT_FILE = "_orko.md"
 PRESETS_DIR = "_orko_presets"          # unter ROOTS["orko"]
 AGENTS_FALLBACK = ("AGENTS.md", "CLAUDE.md")
-# Reserved: keine User-Datei darf die Kontext-Semantik kapern
-for _r in (CONTEXT_FILE, PRESETS_DIR):
-    BLOCKED_NAMES.discard(_r)          # NICHT blocken (sollen sichtbar/editierbar sein)
+# _orko.md / _orko_presets werden von _is_blocked NICHT geblockt (kein Secret-Keyword) → sichtbar/editierbar.
 
 
 def _split_frontmatter(text: str) -> tuple[dict, str]:
