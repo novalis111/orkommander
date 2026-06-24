@@ -235,6 +235,21 @@ async function cmdLoad(i, focusName){
   t.cur = fi>=0 ? fi : 0;
   cmdRender(i); cmdScrollToCur(i);
   if(i===0) cmdUpdateHash();            // linker Pane = teilbare Adresse
+  if(i===CMD.active) cmdSyncTree();     // Baum folgt dem aktiven Pane (Root + Pfad-Highlight)
+}
+// Baum mit aktivem Pane synchronisieren: bei Root-Wechsel neu rendern, sonst nur Pfad hervorheben
+function cmdSyncTree(){
+  if(!TREE.open) return;
+  const at=tab(CMD.active);
+  if(TREE.root!==at.root){ renderTree(); return; }   // anderer Mount → Baum komplett neu
+  cmdTreeHighlight(at.path||'');
+}
+function cmdTreeHighlight(path){
+  const body=$('#tree-body'); if(!body) return;
+  body.querySelectorAll('.tree-row.cur').forEach(r=>r.classList.remove('cur'));
+  if(!path) return;
+  const row=[...body.querySelectorAll('.tree-row')].find(r=>r.dataset.rel===path);
+  if(row){ row.classList.add('cur'); row.scrollIntoView({block:'nearest'}); }
 }
 function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries); }); cmdRender(0); cmdRender(1); }
 
@@ -830,7 +845,7 @@ function cmdKeys(ev){
   if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
-  if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); return; }
+  if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); return; }
   // Esc im Hauptfenster: NICHT den Commander schließen (er IST die App → sonst schwarzer Screen).
   // Overlays (Lightbox/Modal/Filter/Hilfe) haben eigene Esc-Handler; hier nur ein offenes Filter-Feld schließen.
   if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
@@ -1093,7 +1108,9 @@ async function treeRenderLevel(container, path, depth){
   if(!container) return;
   const dirs=await treeChildren(TREE.root, path);
   for(const d of dirs){
-    const row=document.createElement('div'); row.className='tree-row'; row.style.paddingLeft=(6+depth*14)+'px';
+    const row=document.createElement('div'); row.style.paddingLeft=(6+depth*14)+'px'; row.dataset.rel=d.rel;
+    const isCur = tab(CMD.active).root===TREE.root && tab(CMD.active).path===d.rel;
+    row.className='tree-row'+(isCur?' cur':'');
     const exp=TREE.expanded.has(TREE.root+':'+d.rel);
     row.innerHTML=`<span class="tree-tw">${d.has_sub?(exp?'▾':'▸'):'·'}</span><span class="tree-nm">${esc(d.name)}</span>`;
     container.appendChild(row);
