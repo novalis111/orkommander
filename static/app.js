@@ -666,7 +666,12 @@ function closeLightbox(){ lbStop(); if(document.fullscreenElement) document.exit
 async function lbDelete(){
   if(!lb.rel || !confirm('Bild löschen?\n'+lb.rel)) return;
   const fd=new FormData(); fd.append('root',lb.root); fd.append('path',lb.rel);
-  await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); closeLightbox(); fsLoad();
+  const r=await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd});
+  if(!r.ok){ toast('⚠️','Löschen fehlgeschlagen','HTTP '+r.status, null,null,true); return; }
+  closeLightbox();
+  // Commander (= die App) aktualisieren, nicht den toten openBrowser
+  if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(0); cmdLoad(1); }
+  else if(typeof fsLoad==='function') fsLoad();
 }
 // iterativer Workflow: aktuelles Bild als img2img-Input in ein Tool laden
 function lbIterate(){

@@ -358,6 +358,15 @@ function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i);
 function cmdGo(i,path,focusName){ const t=tab(i); t.path=path; cmdLoad(i,focusName); }
 // Hoch ins Eltern-Verzeichnis, Cursor auf den Ordner setzen, aus dem man kam (kein Reset auf 0)
 function cmdGoUp(i){ const t=tab(i); if(!t.path) return; const cameFrom=t.path.split('/').pop(); cmdGo(i, t.parent||'', cameFrom); }
+// Esc-Schließen für Custom-Overlays (orko-ask/agent-spawn/up-modal) — fokus-unabhängig, selbst-aufräumend
+function overlayEsc(el, closeFn){
+  const h=(ev)=>{ if(ev.key==='Escape'){ ev.stopImmediatePropagation();
+    if(closeFn()!==false){ document.removeEventListener('keydown', h, true); } } };
+  document.addEventListener('keydown', h, true);
+  // wenn das Overlay anderweitig entfernt wird, Listener auch lösen
+  const obs=new MutationObserver(()=>{ if(!document.body.contains(el)){ document.removeEventListener('keydown', h, true); obs.disconnect(); } });
+  obs.observe(document.body, {childList:true});
+}
 // Externer Sprung (z.B. aus der Render-Queue): aktiven Pane in root/path öffnen
 function cmdGoTo(root, path){
   const t=tab(CMD.active); t.root=root; t.path=path||''; t.cur=0; t.sel=new Set();
@@ -704,6 +713,7 @@ async function cmdDropTransfer(payload, i, copy){
 async function cmdTransferSel(i, copy){
   const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
   const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
+  if(items.length>1) toast('⏳', copy?'Kopiere…':'Verschiebe…', items.length+' Element(e)', null,null,true);
   try{
     for(const rel of items)
       await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0'});
@@ -1045,6 +1055,7 @@ async function orkoAsk(){
   </div>`;
   document.body.appendChild(el);
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove());
   let prof; try{ prof=await (await fetch(`${ROOT}/api/folder/profile?root=${t.root}&path=${encodeURIComponent(t.path||'')}`)).json(); }
   catch(e){ $('#oa-body').innerHTML='<div class="errbox">Profil nicht ladbar</div>'; return; }
   // FAKTEN (deterministisch, kein LLM)
@@ -1143,6 +1154,7 @@ function uploadOpen(root, path, files){
   </div>`;
   document.body.appendChild(el);
   el.onclick=(ev)=>{ if(ev.target===el && !UP.running) el.remove(); };
+  overlayEsc(el, ()=>{ if(UP.running){ if(!confirm('Upload läuft — wirklich schließen?')) return false; uploadCancelAll(); } el.remove(); });
   const drop=$('#up-drop'), inp=$('#up-file');
   drop.onclick=()=>inp.click();
   inp.onchange=()=>{ uploadAdd([...inp.files]); inp.value=''; };
@@ -1242,6 +1254,7 @@ async function agentSpawn(root, path){
   </div>`;
   document.body.appendChild(el);
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove());
   $('#as-x').onclick=()=>el.remove();
   const yoloBox=$('#as-yolo'), agentSel=$('#as-agent');
   const syncYolo=()=>{ const has=agentSel.selectedOptions[0]?.dataset.yolo==='1'; yoloBox.disabled=!has; if(!has) yoloBox.checked=false; };
