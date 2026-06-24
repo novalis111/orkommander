@@ -1024,6 +1024,7 @@ function cmdKeys(ev){
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
+  if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
   if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
   if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
@@ -1128,6 +1129,45 @@ function cmdHelpOverlay(){
     <div class="ch-f">Esc oder ? schließt</div></div>`;
   el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.ch-f')) el.remove(); };
   document.body.appendChild(el);
+}
+
+// Rekursive Inhalts-Suche (Strg+Shift+F) — Dateiname + optional Inhalt, Treffer springt in den Ordner
+function cmdSearch(i){
+  if($('#cmd-search')){ $('#cmd-search').remove(); return; }
+  const t=tab(i);
+  const el=document.createElement('div'); el.id='cmd-search'; el.className='cmd-pal-ov';
+  el.innerHTML=`<div class="cp-box cs-box">
+    <div class="cs-head"><input class="cp-in" id="cs-in" placeholder="Suche in ${esc(t.root)}:/${esc(t.path||'')} … (rekursiv)">
+      <label class="cs-toggle"><input type="checkbox" id="cs-content"> Inhalt</label></div>
+    <div class="cp-list" id="cs-list"><div class="cp-empty">Suchbegriff eingeben…</div></div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  const inp=$('#cs-in'), list=$('#cs-list'); let timer=0, hits=[], sel=0;
+  const run=async()=>{
+    const q=inp.value.trim(); if(!q){ list.innerHTML='<div class="cp-empty">Suchbegriff eingeben…</div>'; return; }
+    list.innerHTML='<div class="cp-empty"><div class="ring"></div>sucht…</div>';
+    const content=$('#cs-content').checked?1:0;
+    try{ const d=await (await fetch(`${ROOT}/api/fs/search?root=${t.root}&path=${encodeURIComponent(t.path||'')}&q=${encodeURIComponent(q)}&content=${content}`)).json();
+      hits=d.hits||[]; sel=0;
+      if(!hits.length){ list.innerHTML=`<div class="cp-empty">— keine Treffer (${d.scanned} durchsucht) —</div>`; return; }
+      list.innerHTML=hits.map((h,n)=>`<div class="cp-item cs-hit${n===0?' sel':''}" data-n="${n}">
+        <span class="cp-l">${h.where==='inhalt'?'📄':fileIcon({kind:h.kind,name:h.name})} ${esc(h.name)}<small class="cs-dir"> · /${esc(h.dir)}</small>${h.line?`<small class="cs-line">${esc(h.line)}</small>`:''}</span>
+        <span class="cp-h">${h.where}</span></div>`).join('')
+        + (d.capped?'<div class="cp-empty">… Limit erreicht, verfeinere die Suche</div>':'');
+    }catch(e){ list.innerHTML='<div class="cp-empty">Suche fehlgeschlagen</div>'; }
+  };
+  const go=(n)=>{ const h=hits[n]; if(!h) return; el.remove();
+    cmdGo(i, h.dir); setTimeout(()=>{ const tt=tab(i); const ix=tt.entries.findIndex(e=>e.rel===h.rel); if(ix>=0){ tt.cur=ix; tt.sel=new Set([ix]); cmdRender(i); cmdScrollToCur(i); } }, 350); };
+  inp.oninput=()=>{ clearTimeout(timer); timer=setTimeout(run, 250); };
+  $('#cs-content').onchange=run;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=Math.min(sel+1,hits.length-1); list.querySelectorAll('.cs-hit').forEach((e,n)=>e.classList.toggle('sel',n===sel)); list.querySelector('.cs-hit.sel')?.scrollIntoView({block:'nearest'}); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=Math.max(sel-1,0); list.querySelectorAll('.cs-hit').forEach((e,n)=>e.classList.toggle('sel',n===sel)); list.querySelector('.cs-hit.sel')?.scrollIntoView({block:'nearest'}); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); go(sel); }
+    else if(ev.key==='Escape'){ el.remove(); } };
+  list.onclick=(ev)=>{ const it=ev.target.closest('.cs-hit'); if(it) go(+it.dataset.n); };
+  inp.focus();
 }
 
 // Command-Palette (Strg+P) — Fuzzy-Suche über alle Aktionen/Tools/Ordner. Multiplikator: alles ohne Shortcut-Lernen.

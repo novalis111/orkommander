@@ -1705,6 +1705,55 @@ async def fs_du(root: str = "orko_data", path: str = "") -> JSONResponse:
     return JSONResponse({"bytes": total, "files": nfiles, "capped": capped})
 
 
+@app.get(f"{ROOT}/api/fs/search")
+async def fs_search(root: str = "orko_data", path: str = "", q: str = "",
+                    content: int = 0) -> JSONResponse:
+    """Rekursive Suche: Dateiname immer, Inhalt (content=1) nur in Text-Dateien <2MB.
+    Secret-Block + Caps (200 Treffer, 20k Dateien gescannt) gegen Hänger."""
+    q = q.strip().lower()
+    if not q:
+        return JSONResponse({"hits": [], "scanned": 0})
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(400, "Kein Ordner")
+    hits = []
+    scanned = 0
+    capped = False
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if not _is_blocked(Path(dirpath) / d)]
+        for fn in filenames:
+            fp = Path(dirpath) / fn
+            if _is_blocked(fp):
+                continue
+            scanned += 1
+            if scanned > 20_000:
+                capped = True
+                break
+            rel = str(fp.relative_to(ROOTS[root].resolve()))
+            name_hit = q in fn.lower()
+            content_hit = False
+            line = ""
+            if content and fp.suffix.lower() in TEXT_EXT and not name_hit:
+                try:
+                    if fp.stat().st_size <= 2_000_000:
+                        for ln in fp.read_text(encoding="utf-8", errors="ignore").splitlines():
+                            if q in ln.lower():
+                                content_hit = True
+                                line = ln.strip()[:120]
+                                break
+                except OSError:
+                    pass
+            if name_hit or content_hit:
+                hits.append({"name": fn, "rel": rel, "dir": str(fp.parent.relative_to(ROOTS[root].resolve())),
+                             "kind": _kind(fp), "where": "name" if name_hit else "inhalt", "line": line})
+                if len(hits) >= 200:
+                    capped = True
+                    break
+        if capped:
+            break
+    return JSONResponse({"hits": hits, "scanned": scanned, "capped": capped})
+
+
 @app.get(f"{ROOT}/api/fs/roots")
 async def fs_roots() -> JSONResponse:
     """Gemountete Wurzeln mit echtem Pfad (~ gekürzt) — für die Sidebar-Mountpoints.

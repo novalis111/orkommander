@@ -1176,3 +1176,12 @@ footer span{color:var(--gold)}
 .cp-item.sel .cp-l{color:var(--gold-bright)}
 .cp-h{color:var(--ash); font-size:11px; font-family:'JetBrains Mono',monospace; flex-shrink:0}
 .cp-empty{padding:18px; color:var(--ash); text-align:center; font-style:italic}
+
+/* ── Rekursive Suche (Strg+Shift+F) ── */
+.cs-box{width:min(620px,94vw)}
+.cs-head{display:flex; align-items:center; border-bottom:1px solid var(--bd)}
+.cs-head .cp-in{border-bottom:none; flex:1}
+.cs-toggle{display:flex; align-items:center; gap:5px; color:var(--ash); font-size:12px; padding:0 16px; white-space:nowrap; cursor:pointer}
+.cs-hit .cp-l{display:flex; flex-direction:column; gap:2px; overflow:hidden}
+.cs-dir{color:var(--ash); font-size:10px}
+.cs-line{color:var(--cyan-dim); font-size:10.5px; font-family:'JetBrains Mono',monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
