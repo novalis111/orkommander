@@ -429,7 +429,7 @@ footer span{color:var(--gold)}
 .cmd-head select:hover{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
 .cmd-head select:focus{outline:none; border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e66}
 .cmd-head select option{background:#06100f; color:var(--parch)}   /* offene Liste (OS-gerendert, soweit stylebar) */
-.cmd-path{flex:1; font-size:12px; color:var(--ash); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.cmd-path{flex:1 1 0; min-width:0; font-size:12px; color:var(--ash); white-space:nowrap; overflow:hidden; display:flex; align-items:center}
 .cmd-quick{display:inline-flex; gap:var(--space-1); flex-shrink:0}
 
 /* ── Spalten-Header (sortierbar) ── */
@@ -1127,3 +1127,16 @@ footer span{color:var(--gold)}
 .bc-seg.bc-root{color:var(--cyan-dim); font-weight:600}
 .bc-seg:last-child{color:var(--parch)}
 .bc-sep{color:var(--ash); opacity:.5; flex-shrink:0}
+
+/* ── Breadcrumb: Dropdowns + intelligente Kürzung (vorne kollabieren) ── */
+.bc-wrap{display:inline-flex; align-items:center; flex-shrink:0}
+.bc-wrap:last-child{flex-shrink:1; min-width:0}                  /* nur das letzte (aktuelle) darf ellipsen */
+.bc-wrap:last-child .bc-seg{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.bc-dd-btn{color:var(--ash); cursor:pointer; font-size:9px; padding:0 2px; opacity:0; transition:.12s}
+.bc-wrap:hover .bc-dd-btn{opacity:.7}
+.bc-dd-btn:hover{opacity:1; color:var(--cyan)}
+.bc-ellipsis{cursor:pointer; letter-spacing:1px}
+.bc-ellipsis .bc-dd{font-size:9px; color:var(--ash)}
+.bc-ellipsis:hover{color:var(--cyan)}
+.bc-pop{min-width:180px; max-height:50vh; overflow:auto}
+.bc-pop .cmd-mi.cur{color:var(--cyan); background:var(--surface-2)}

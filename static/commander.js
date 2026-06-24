@@ -312,7 +312,18 @@ function cmdRender(i){
     <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
-  box.querySelectorAll('.bc-seg').forEach(a=>a.onclick=(ev)=>{ ev.stopPropagation(); cmdGo(i, a.dataset.bc||''); });  // Breadcrumb-Navigation
+  // Breadcrumb: Segment-Sprung + Ellipsis-Dropdown (Zwischenebenen) + Geschwister-Dropdown (▾)
+  box.querySelectorAll('.bc-seg[data-bc]').forEach(a=>a.onclick=(ev)=>{ ev.stopPropagation(); cmdGo(i, a.dataset.bc||''); });
+  const bcMore=box.querySelector('.bc-ellipsis');
+  if(bcMore) bcMore.onclick=(ev)=>{ ev.stopPropagation();
+    const its=(cmdBC&&cmdBC.collapsed)||[];
+    cmdBcDropdown(i, bcMore, its.map(it=>({label:it.label, path:it.path}))); };
+  box.querySelectorAll('.bc-dd-btn').forEach(b=>b.onclick=async(ev)=>{ ev.stopPropagation();
+    const parent = b.dataset.bcSib===' ' ? '' : b.dataset.bcSib;   // ' ' = Wurzel-Ebene
+    const self = b.dataset.bcSelf||'';
+    let dirs=[]; try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(parent)}`)).json();
+      dirs=(d.entries||[]).filter(e=>e.dir && !e.up).map(e=>({label:e.name, path:e.rel})); }catch(_){}
+    cmdBcDropdown(i, b, dirs, self); });
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
@@ -388,13 +399,43 @@ function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i);
 function cmdGo(i,path,focusName){ const t=tab(i); t.path=path; cmdLoad(i,focusName); }
 // Hoch ins Eltern-Verzeichnis, Cursor auf den Ordner setzen, aus dem man kam (kein Reset auf 0)
 function cmdGoUp(i){ const t=tab(i); if(!t.path) return; const cameFrom=t.path.split('/').pop(); cmdGo(i, t.parent||'', cameFrom); }
-// Klickbare Breadcrumb: jedes Segment springt zu seiner Ebene
+// Klickbare Breadcrumb: jedes Segment springt zu seiner Ebene, ▾ = Geschwister-Ordner-Dropdown.
+// Bei Überlauf werden mittlere Segmente zu einem "…"-Dropdown kollabiert (vorne kürzen, hinten wichtig).
 function cmdBreadcrumb(t){
-  const rootLbl=(CMD.roots.find(r=>r[0]===t.root)||[])[1]||t.root;
+  const rootLbl=((CMD.roots.find(r=>r[0]===t.root)||[])[1]||t.root).replace(/^\S+\s/,'');
   const segs=(t.path||'').split('/').filter(Boolean);
-  let acc=''; const parts=[`<a class="bc-seg bc-root" data-bc="">${esc(rootLbl.replace(/^\S+\s/,''))}</a>`];
-  segs.forEach(s=>{ acc = acc ? acc+'/'+s : s; parts.push(`<span class="bc-sep">/</span><a class="bc-seg" data-bc="${esc(acc)}">${esc(s)}</a>`); });
-  return parts.join('');
+  // Segment-Objekte: {label, path(acc), parent}
+  const items=[{label:rootLbl, path:'', parent:null, root:true}];
+  let acc='';
+  segs.forEach(s=>{ const parent=acc; acc = acc ? acc+'/'+s : s; items.push({label:s, path:acc, parent}); });
+  // Überlauf-Heuristik: ab >4 Segmenten die mittleren zu "…" kollabieren (Root + letzte 2 bleiben)
+  const KEEP_TAIL=2;
+  let render=items, collapsed=null;
+  if(items.length > KEEP_TAIL+2){
+    collapsed = items.slice(1, items.length-KEEP_TAIL);          // mittlere
+    render = [items[0], {ellipsis:true, items:collapsed}, ...items.slice(items.length-KEEP_TAIL)];
+  }
+  const seg = (it)=>{
+    if(it.ellipsis) return `<span class="bc-sep">/</span><a class="bc-seg bc-ellipsis" data-bc-more="1" title="Zwischenebenen">…<span class="bc-dd">▾</span></a>`;
+    const sep = it.root ? '' : '<span class="bc-sep">/</span>';
+    return `${sep}<span class="bc-wrap"><a class="bc-seg${it.root?' bc-root':''}" data-bc="${esc(it.path)}">${esc(it.label)}</a><a class="bc-dd-btn" data-bc-sib="${esc(it.parent==null?' ':it.parent)}" data-bc-self="${esc(it.path)}" title="Ordner dieser Ebene">▾</a></span>`;
+  };
+  // Ellipsis-Inhalt + Sibling-Lookup als data am Container (für Klick-Handler)
+  cmdBC = {items, collapsed};
+  return render.map(seg).join('');
+}
+let cmdBC=null;
+// Dropdown unter einem Breadcrumb-Segment: Liste von {label,path}, Klick → dorthin navigieren
+function cmdBcDropdown(i, anchor, dirs, current){
+  document.querySelectorAll('.bc-pop').forEach(p=>p.remove());
+  if(!dirs.length){ toast('ℹ️','Keine Unterordner', '', null,null,true); return; }
+  const pop=document.createElement('div'); pop.className='cmd-menu bc-pop';
+  pop.innerHTML=dirs.map((d,di)=>`<div class="cmd-mi${d.path===current?' cur':''}" data-di="${di}">📁 ${esc(d.label)}</div>`).join('');
+  document.body.appendChild(pop);
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=Math.min(r.left, innerWidth-240)+'px'; pop.style.top=(r.bottom+2)+'px';
+  pop.querySelectorAll('.cmd-mi').forEach(mi=>mi.onclick=(ev)=>{ ev.stopPropagation(); const d=dirs[+mi.dataset.di]; pop.remove(); cmdGo(i, d.path); });
+  setTimeout(()=>document.addEventListener('click', ()=>{ document.querySelectorAll('.bc-pop').forEach(p=>p.remove()); }, {once:true}), 0);
 }
 // Esc-Schließen für Custom-Overlays (orko-ask/agent-spawn/up-modal) — fokus-unabhängig, selbst-aufräumend
 function overlayEsc(el, closeFn){
