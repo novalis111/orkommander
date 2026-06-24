@@ -1154,6 +1154,7 @@ ROOTS = {
     "orko_data": ORKO_DATA,                         # DEFAULT-Heimat (konfigurierbar, s.o.)
     "orko": HOME / "daten/Projekte/orko",          # lokales Orko-Repo (Markdown/Bilder/PDF/…)
     "nextcloud": HOME / "nextcloud",               # EIN gemounteter Nextcloud-Ordner (inbox/outbox darunter)
+    "tmp": Path("/tmp"),                            # Scratchpad/Temp (Secret-Block greift via _is_blocked)
 }
 TEXT_EXT = {".txt", ".md", ".json", ".csv", ".log", ".py", ".sh", ".yaml",
             ".yml", ".html", ".css", ".js", ".ini", ".toml", ".xml"}

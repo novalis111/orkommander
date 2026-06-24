@@ -5,7 +5,7 @@
 'use strict';
 
 const CMD = {
-  roots: [['orko_data','🏠 Heimat'],['orko','📦 orko'],['nextcloud','☁ Nextcloud']],
+  roots: [['orko_data','🏠 Heimat'],['orko','📦 orko'],['nextcloud','☁ Nextcloud'],['tmp','🗂 /tmp']],
   panes: [
     {id:'L', tabs:[{root:'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
     {id:'R', tabs:[{root:'orko_data', path:'renders', sel:new Set(), cur:0, entries:[], parent:''}], at:0},
