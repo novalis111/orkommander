@@ -757,6 +757,7 @@ async function cmdView(i, e, mode){
         <button class="cv-seg" data-layout="edit">✏ Edit</button>
         <button class="cv-seg" data-layout="view">👁 Vorschau</button></span>`:''}
       <span class="cv-sp"></span>
+      ${!isProv?`<button class="cv-btn cv-voice" data-act="voice" title="Diktieren (Whisper + Orko formuliert) — an Cursor / markierten Text">🎙 Diktieren</button>`:''}
       ${(isMd&&!isProv)?`<button class="cv-btn" data-act="img" title="Bild generieren + einfügen">🖼 Bild</button>
       <button class="cv-btn" data-act="table" title="Tabelle einfügen">▦ Tabelle</button>
       <button class="cv-btn" data-act="text" title="Text generieren">✍ Text</button>
@@ -837,6 +838,14 @@ function cmdViewWire(){
     if(act==='img') return cvPromptOpen('img');
     if(act==='table') return cvPromptOpen('table');
     if(act==='text') return cvPromptOpen('text');
+    if(act==='voice') return voiceToggle(b, {
+      getCtx:()=>{ const cm=mdeCM(); const tt=tab(c.i);
+        return {root:tt.root, path:(c.e?c.e.rel:tt.path), selection: cm?cm.getSelection():''}; },
+      insert:(txt)=>{ const cm=mdeCM();
+        if(cm){ cm.replaceSelection(txt); cm.focus(); cvDirty=true; $('#cv-dirty')?.classList.add('on'); cvSchedule(()=>{ const p=$('#cv-prev'); if(p&&window.marked) p.innerHTML=marked.parse(cmdViewMDE.value()); }); }
+        else { const ta=$('#cv-edit'); if(ta){ const s=ta.selectionStart||ta.value.length;
+          ta.value=ta.value.slice(0,s)+txt+ta.value.slice(ta.selectionEnd||s); cvDirty=true; } } }
+    });
   });
   // Companion: Quick-Buttons + freies Feld
   ov.querySelectorAll('.cv-fab-b[data-comp]').forEach(b=>b.onclick=()=>cvCompanion(b.dataset.comp));

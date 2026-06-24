@@ -1351,3 +1351,24 @@ footer span{color:var(--gold)}
     background:#0008; z-index:-1}   /* Backdrop (Klick fängt der Pane-Bereich ab) */
   .cmd-panes{width:100%}            /* Panes bleiben voll breit, Sidebar liegt drüber */
 }
+
+/* ══ Voice → Text (Diktier-Button + Popup) ══ */
+.cv-voice.rec{color:var(--ember); border-color:var(--ember); animation:voice-pulse 1.2s ease-in-out infinite}
+@keyframes voice-pulse{0%,100%{box-shadow:0 0 0 0 #e0734a55}50%{box-shadow:0 0 0 6px #e0734a00}}
+.voice-pop{position:fixed; z-index:120; min-width:280px; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+  border:1px solid var(--bd-active); border-radius:var(--radius-md); padding:12px;
+  box-shadow:0 16px 50px #000c, 0 0 0 1px #5fe3d81f, 0 0 24px #5fe3d815; display:flex; flex-direction:column; gap:9px}
+.vp-rec{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--parch)}
+.vp-dot{width:9px; height:9px; border-radius:50%; background:var(--ember); flex-shrink:0; animation:voice-pulse 1.1s infinite}
+.vp-stop{margin-left:auto; background:linear-gradient(180deg,#13474a,#0d3033); border:1px solid var(--cyan);
+  color:var(--cyan); font:inherit; font-size:12px; padding:5px 12px; border-radius:6px; cursor:pointer}
+.vp-stop:hover{box-shadow:0 0 12px #1d6e6e88; color:var(--gold-bright)}
+.vp-tog{display:flex; align-items:center; gap:7px; font-size:12px; color:var(--ash); cursor:pointer}
+.vp-tog input{accent-color:var(--cyan)}
+.vp-instr{background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm); color:var(--parch);
+  font-family:'JetBrains Mono',monospace; font-size:12px; padding:8px 10px; outline:none}
+.vp-instr:focus{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
+.vp-status{font-size:11.5px; color:var(--cyan); min-height:14px; display:flex; align-items:center; gap:6px}
+.vp-spin{width:11px; height:11px; border:2px solid #5fe3d844; border-top-color:var(--cyan); border-radius:50%;
+  display:inline-block; animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
