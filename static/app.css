@@ -823,11 +823,11 @@ footer span{color:var(--gold)}
 .cmd-quickbar:not(.wide) .qb-glabel{text-align:center; padding-left:0; opacity:.5; font-size:7px}
 
 /* ── „Orko fragen"-Popup (kontextbewusster KI-Assistent) ── */
-.orko-ask{position:fixed; inset:0; z-index:130; background:#040a0bbb; backdrop-filter:blur(3px);
-  display:flex; align-items:flex-start; justify-content:flex-start; padding:80px 0 0 70px; animation:fadein .15s}
-.oa-box{width:min(560px,90vw); background:linear-gradient(160deg,#0d2024,#06100f);
-  border:1px solid var(--bd-active); border-radius:var(--radius-lg); box-shadow:0 0 40px #1d6e6e55;
-  padding:var(--space-3) var(--space-4); display:flex; flex-direction:column; gap:var(--space-2)}
+.orko-ask{position:fixed; inset:0; z-index:130; background:#040a0bcc; backdrop-filter:blur(4px);
+  display:flex; align-items:center; justify-content:center; padding:var(--space-4); animation:fadein .15s}
+.oa-box{width:min(720px,92vw); max-height:88vh; overflow:auto; background:linear-gradient(160deg,#0d2024,#06100f);
+  border:1px solid var(--bd-active); border-radius:var(--radius-lg); box-shadow:0 0 50px #1d6e6e66;
+  padding:var(--space-4) var(--space-5); display:flex; flex-direction:column; gap:var(--space-3)}
 .oa-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:16px; display:flex; align-items:center; gap:8px}
 .oa-h small{margin-left:auto; color:var(--ash); font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:400}
 .oa-orb{width:16px; height:16px; border-radius:50%; background:radial-gradient(circle,#5fe3d8,#1d6e6e);
