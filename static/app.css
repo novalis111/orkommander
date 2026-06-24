@@ -1074,3 +1074,19 @@ footer span{color:var(--gold)}
 .lb-pg-danger{margin-top:6px; padding-top:12px; border-top:1px solid #7a2a1a44}
 .lb-pl{display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--ash); font-size:12px; margin-bottom:6px}
 .lb-pl .lb-sel{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:5px; padding:5px 8px; font:inherit; font-size:12px}
+
+/* ── Matrix-Scrollbars für Markdown-Editor (CodeMirror + Preview) ── */
+.CodeMirror-scroll, .cv-prev-pane, .cv-md, .editor-preview, .editor-preview-side, #cv-edit{
+  scrollbar-width: thin; scrollbar-color: var(--cyan) transparent;
+}
+.CodeMirror-scroll::-webkit-scrollbar, .cv-prev-pane::-webkit-scrollbar, .cv-md::-webkit-scrollbar,
+.editor-preview::-webkit-scrollbar, .editor-preview-side::-webkit-scrollbar, #cv-edit::-webkit-scrollbar{ width:10px; height:10px }
+.CodeMirror-scroll::-webkit-scrollbar-track, .cv-prev-pane::-webkit-scrollbar-track, .cv-md::-webkit-scrollbar-track,
+.editor-preview::-webkit-scrollbar-track, .editor-preview-side::-webkit-scrollbar-track, #cv-edit::-webkit-scrollbar-track{
+  background:#06100f; border-left:1px solid var(--bd) }
+.CodeMirror-scroll::-webkit-scrollbar-thumb, .cv-prev-pane::-webkit-scrollbar-thumb, .cv-md::-webkit-scrollbar-thumb,
+.editor-preview::-webkit-scrollbar-thumb, .editor-preview-side::-webkit-scrollbar-thumb, #cv-edit::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,#1d6e6e,#13474a); border-radius:6px; border:1px solid #5fe3d855; box-shadow:inset 0 0 6px #5fe3d844 }
+.CodeMirror-scroll::-webkit-scrollbar-thumb:hover, .cv-prev-pane::-webkit-scrollbar-thumb:hover, .cv-md::-webkit-scrollbar-thumb:hover,
+.editor-preview::-webkit-scrollbar-thumb:hover, .editor-preview-side::-webkit-scrollbar-thumb:hover, #cv-edit::-webkit-scrollbar-thumb:hover{
+  background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
