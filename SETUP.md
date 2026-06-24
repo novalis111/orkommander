@@ -108,6 +108,31 @@ Dann im Mount-Manager: `smb://host/share` + optional Credentials.
 **iCloud:** rclone unterstützt es (`iclouddrive`), aber Apple verlangt interaktive 2FA + 30-Tage-Reauth →
 nur per CLI einrichten, nicht zuverlässig headless. Hinweis im UI.
 
+## 6b. SaaS / Provider einbinden (Leitivo & Co.)
+
+Neben echten Mounts kann orkommander **externe Dienste als virtuellen Dateibaum** zeigen —
+über ein generalistisches Provider-Plugin-System. Ein Provider ist ein API-Adapter (kein Mount):
+er übersetzt z.B. ein CRM in `Kontakte/ · Aufgaben/ · Rechnungen/` und rendert jeden Eintrag
+als `_details.md` / `notizen.md` / `verlauf.md`. Lesen, Anlegen, Löschen — direkt aus dem
+Dateimanager. Die Provider sind **lizenzrechtlich entkoppelt**: orkommander spricht nur die
+öffentliche API des Dienstes (Bearer-Key), importiert keinen fremden Code, und läuft ohne ihn.
+
+**Leitivo (mitgeliefert):** Dein Leitivo-CRM als Dateibaum.
+```bash
+# in .env:
+LV_BASE_URL=https://dein-hq.leitivo.com
+LV_API_KEY=lv_dein_api_key      # API-Key in Leitivo unter Persönlich → API-Keys erzeugen
+```
+Nach Neustart erscheint im Mount-Manager unter **🔗 SaaS / Provider** der Eintrag „Leitivo" →
+„öffnen". Der Funktionsumfang richtet sich nach den **Scopes des Keys** (fehlt ein Scope, zeigt
+der Ordner „⚠ kein Zugriff" statt zu crashen). Schreibaktionen (neue Aufgabe, Löschen) brauchen
+`write:*`-Scopes; Löschen einer Entität ist **unwiderruflich** (harter Confirm, kein Papierkorb).
+
+**Eigenen Provider bauen (generalistisch):** Eine Klasse mit `async list(path)` (Pflicht) +
+optional `read/mkdir/delete`, in `_register_providers()` registrieren, in `PROVIDER_CATALOG`
+eintragen. Roots mit Präfix `prov_` werden automatisch an den Adapter dispatcht — Frontend,
+Tree, Suche und Kontextmenüs funktionieren ohne weitere Änderung.
+
 ## 7. Sicherheit
 
 - **Secret-Block:** `.env*`, Keys (`.pem/.key/...`), `secret/password/token/id_rsa`-Namen, `.git/.ssh/.aws/...`
