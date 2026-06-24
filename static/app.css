@@ -337,8 +337,20 @@ footer span{color:var(--gold)}
 .cmd-quickbar{width:60px; flex-shrink:0; display:flex; flex-direction:column; align-items:center;
   gap:var(--space-2); padding:var(--space-3) 0; background:linear-gradient(180deg,var(--abyss),var(--bar));
   border-right:1px solid var(--bd-strong); box-shadow:2px 0 16px #0006}
-.qb-orko{width:40px; height:40px; border-radius:50%; object-fit:cover; border:1px solid var(--bd-strong);
-  box-shadow:0 0 16px #1d6e6e66; animation:orkofloat 4s ease-in-out infinite; margin-bottom:var(--space-1)}
+/* Avatar als schwebender ORB: kein harter Kreis-Rand — weiche Aura, Figur blendet in den Grund aus */
+.qb-orko-wrap{position:relative; width:46px; height:46px; flex-shrink:0; display:flex;
+  align-items:center; justify-content:center; margin-bottom:var(--space-1); cursor:pointer}
+.qb-orko-wrap:hover{filter:brightness(1.15)}
+/* Glow-Aura hinter dem Avatar — PULSIERT sanft (atmet), kein Bouncen */
+.qb-orko-wrap::before{content:""; position:absolute; inset:-4px; border-radius:50%; z-index:0;
+  background:radial-gradient(circle, #1d6e6e66 0%, #1d6e6e22 45%, transparent 70%);
+  animation:orkopulse 3.5s ease-in-out infinite}
+@keyframes orkopulse{0%,100%{opacity:.55; transform:scale(1)} 50%{opacity:1; transform:scale(1.12)}}
+.qb-orko{position:relative; z-index:1; width:46px; height:46px; object-fit:contain;
+  /* Ränder weich ausblenden → schwebt frei, kein harter Schnitt */
+  -webkit-mask-image:radial-gradient(circle at 50% 45%, #000 55%, transparent 72%);
+  mask-image:radial-gradient(circle at 50% 45%, #000 55%, transparent 72%);
+  filter:drop-shadow(0 0 6px #5fe3d855); display:block}
 @keyframes orkofloat{0%,100%{transform:translateY(0); box-shadow:0 0 14px #1d6e6e55}
   50%{transform:translateY(-3px); box-shadow:0 0 22px #5fe3d877}}
 .qb-btn{width:44px; height:44px; display:flex; align-items:center; justify-content:center;
@@ -788,3 +800,40 @@ footer span{color:var(--gold)}
 .cmd-list[data-view="galerie"] .cdt,.cmd-list[data-view="galerie"] .csz{display:none}
 .cmd-list[data-view="galerie"] .cmd-row.cur,.cmd-list[data-view="galerie"] .cmd-row.mark{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e55}
 .cmd-list[data-view="galerie"] .cmd-row::before,.cmd-list[data-view="kacheln"] .cmd-row::before{display:none}
+
+/* ── Quickbar Matrix-Politur (Konsolen-Panel-Look) ── */
+.cmd-quickbar{background:
+  linear-gradient(180deg, #0b1a1d 0%, #081316 100%),
+  repeating-linear-gradient(0deg, #5fe3d806 0 1px, transparent 1px 4px);
+  background-blend-mode:normal; border-right:1px solid var(--bd); position:relative; padding-top:var(--space-2)}
+.cmd-quickbar::after{content:""; position:absolute; top:0; right:0; bottom:0; width:1px;
+  background:linear-gradient(180deg, transparent, #5fe3d844 30%, #5fe3d844 70%, transparent)}
+/* Energie-Trennlinie unter dem Avatar (verankert ihn, kein 'verlorenes' Icon) */
+.qb-sep{display:block; height:1px; width:60%; margin:var(--space-1) auto var(--space-2);
+  background:linear-gradient(90deg, transparent, var(--cyan), transparent); opacity:.5; flex-shrink:0}
+/* Gruppen-Labels als Matrix-Mikro-Header */
+.qb-glabel{font-size:8px; letter-spacing:.18em; color:#4a6b68; text-transform:uppercase;
+  padding:0 0 3px var(--space-2); margin-top:var(--space-2); font-family:'JetBrains Mono',monospace}
+.cmd-quickbar:not(.wide) .qb-glabel{text-align:center; padding-left:0; opacity:.5; font-size:7px}
+
+/* ── „Orko fragen"-Popup (kontextbewusster KI-Assistent) ── */
+.orko-ask{position:fixed; inset:0; z-index:130; background:#040a0bbb; backdrop-filter:blur(3px);
+  display:flex; align-items:flex-start; justify-content:flex-start; padding:80px 0 0 70px; animation:fadein .15s}
+.oa-box{width:min(560px,90vw); background:linear-gradient(160deg,#0d2024,#06100f);
+  border:1px solid var(--bd-active); border-radius:var(--radius-lg); box-shadow:0 0 40px #1d6e6e55;
+  padding:var(--space-3) var(--space-4); display:flex; flex-direction:column; gap:var(--space-2)}
+.oa-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:15px; display:flex; align-items:center; gap:8px}
+.oa-h small{color:var(--ash); font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:400}
+.oa-orb{width:14px; height:14px; border-radius:50%; background:radial-gradient(circle,#5fe3d8,#1d6e6e);
+  box-shadow:0 0 8px var(--cyan); animation:orkopulse 3.5s ease-in-out infinite}
+.oa-in{background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm); color:var(--parch);
+  font-family:'JetBrains Mono',monospace; font-size:13px; padding:var(--space-2); outline:none; resize:vertical}
+.oa-in:focus{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
+.oa-out{max-height:50vh; overflow:auto; font-size:13px; color:var(--parch); line-height:1.5}
+.oa-answer{background:#0a1a1d; border-left:2px solid var(--cyan); border-radius:var(--radius-sm); padding:var(--space-2) var(--space-3)}
+.oa-bar{display:flex; gap:var(--space-2); justify-content:flex-end}
+.oa-send{background:var(--surface-2); border:1px solid var(--bd-active); color:var(--cyan); cursor:pointer;
+  border-radius:var(--radius-sm); padding:6px 16px; font-family:'JetBrains Mono',monospace; font-size:13px}
+.oa-send:hover{box-shadow:0 0 12px #1d6e6e66}
+.oa-x{background:none; border:none; color:var(--ash); cursor:pointer; font-size:12px}
+.oa-x:hover{color:var(--ember)}

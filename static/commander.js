@@ -65,7 +65,8 @@ function cmdOpen(){
   if(!el){ el=document.createElement('div'); el.id='commander'; el.className='commander'; document.body.appendChild(el); }
   el.innerHTML=`
     <nav class="cmd-quickbar" id="cmd-quickbar">
-      <img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander">
+      <span class="qb-orko-wrap"><img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander"></span>
+      <span class="qb-sep"></span>
       <div class="qb-grp">
         <div class="qb-glabel">Navigation</div>
         <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">${ICO.tree}</span><span class="qb-l">Baum</span></button>
@@ -125,6 +126,7 @@ function cmdOpen(){
     if(fk==='edit'){ if(e && !e.dir) cmdView(i, e, 'edit'); }
   });
   const av=$('#cmd-orko'); if(av){ av.src=`${ROOT}/static/img/orko_avatar.png`; av.onerror=()=>{av.onerror=null; av.src=`${ROOT}/static/img/orko_hero.png`;}; }
+  const avw=$('.qb-orko-wrap'); if(avw){ avw.title='Orko fragen'; avw.onclick=()=>orkoAsk(); }
   $('#act-txt2img').onclick=()=>{ const t=TOOLS.find(x=>x.id==='flux_txt2img'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
@@ -950,6 +952,34 @@ async function openSettings(){
     try{ await fetch(`${ROOT}/api/settings`,{method:'POST',body:fd}); toast('⚙','Gespeichert', sel.value, null,null,false); }
     catch(e){ toast('⚠️','Fehler', ''+e, null,null,true); }
   });
+}
+
+// Orb-Klick: „Orko fragen" — kontextbewusst (aktueller Ordner als Kontext an /api/agent/compose)
+function orkoAsk(){
+  if($('#orko-ask')){ $('#orko-ask').remove(); return; }
+  const t=tab(CMD.active);
+  const el=document.createElement('div'); el.id='orko-ask'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box">
+    <div class="oa-h"><span class="oa-orb"></span> Orko fragen <small>· ${esc(t.root)}:/${esc(t.path||'')}</small></div>
+    <textarea class="oa-in" rows="2" placeholder="Frag Orko… (z.B. 'Was liegt in diesem Ordner?', 'Fass die Notizen zusammen') — Enter sendet, Shift+Enter = Zeile"></textarea>
+    <div class="oa-out" id="oa-out"></div>
+    <div class="oa-bar"><button class="oa-send" id="oa-send">▸ Fragen</button><button class="oa-x" id="oa-x">schließen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  const inp=el.querySelector('.oa-in'); inp.focus();
+  el.querySelector('#oa-x').onclick=()=>el.remove();
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  const send=async()=>{
+    const q=inp.value.trim(); if(!q) return;
+    const out=$('#oa-out'); out.innerHTML='<div class="casting"><div class="ring"></div>Orko denkt…</div>';
+    try{
+      const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path||''); fd.append('kind','text'); fd.append('prompt',q);
+      const r=await (await fetch(`${ROOT}/api/agent/compose`,{method:'POST',body:fd})).json();
+      out.innerHTML=`<div class="oa-answer">${typeof marked!=='undefined'?marked.parse(r.text||r.result||''):esc(r.text||r.result||'')}</div>`;
+    }catch(e){ out.innerHTML=`<div class="errbox">Fehler: ${esc(''+e)}</div>`; }
+  };
+  el.querySelector('#oa-send').onclick=send;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); send(); } if(ev.key==='Escape') el.remove(); };
 }
 
 function cmdInit(){
