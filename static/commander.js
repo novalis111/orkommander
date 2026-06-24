@@ -83,8 +83,13 @@ function fileIcon(e){
 }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
-function cmdSort(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
-function cmdSetSort(by,dir){ localStorage.setItem('orkoSort', JSON.stringify({by,dir})); }
+// Sortierung PRO PANE/TAB (nicht global) — jeder Pane sortiert unabhängig.
+// Neue Tabs erben den zuletzt genutzten Wert als Default (localStorage = nur Startwert).
+function _sortDefault(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
+function cmdSort(t){ if(t&&!t.sortBy){ const d=_sortDefault(); t.sortBy=d.by; t.sortDir=d.dir; }  // einmal einfrieren
+  return t?{by:t.sortBy, dir:t.sortDir}:_sortDefault(); }
+function cmdSetSort(t,by,dir){ if(t){ t.sortBy=by; t.sortDir=dir; }
+  localStorage.setItem('orkoSort', JSON.stringify({by,dir})); }   // nur Startwert für KÜNFTIGE neue Tabs
 function fmtDate(ts){ const d=new Date(ts*1000); const p=n=>(''+n).padStart(2,'0');
   return `${p(d.getDate())}.${p(d.getMonth()+1)}.${(''+d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 
@@ -209,7 +214,7 @@ function cmdClose(){ const el=$('#commander'); if(el) el.classList.remove('open'
 
 // Sortiert t.entries IN PLACE = einzige SSOT (Anzeige, cur, sel teilen den Index-Raum)
 function cmdSortEntries(t){
-  const s=cmdSort();
+  const s=cmdSort(t);
   t.entries.sort((a,b)=>{
     if(a.up!==b.up) return a.up?-1:1;             // ".." IMMER ganz oben (sortier-unabhängig)
     if(a.dir!==b.dir) return a.dir?-1:1;          // dann Ordner vor Dateien
@@ -284,7 +289,7 @@ function cmdRender(i){
     +`<span class="cmd-tab add" data-newtab="1">+</span>`;
   // t.entries IST bereits sortiert (cmdSortEntries beim Laden) -> direkt iterieren,
   // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
-  const s = cmdSort();
+  const s = cmdSort(t);
   const arrow=(col)=> s.by===col ? (s.dir==='desc'?' ▼':' ▲') : '';
   const fq=(t.filter||'').toLowerCase();   // Quick-Filter (non-destruktiv: data-idx bleibt 1:1)
   const rows = t.entries.map((e,idx)=>{
@@ -355,10 +360,11 @@ function cmdRender(i){
       dirs=(d.entries||[]).filter(e=>e.dir && !e.up).map(e=>({label:e.name, path:e.rel})); }catch(_){}
     cmdBcDropdown(i, b, dirs, self); });
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
-    const by=c.dataset.sort, cur=cmdSort();
-    cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
-    CMD.panes.forEach(p=>p.tabs.forEach(tb=>{tb.cur=0; tb.sel=new Set();}));
-    cmdResort();
+    const tt=tab(i);                                  // NUR dieser Pane (nicht beide)
+    const by=c.dataset.sort, cur=cmdSort(tt);
+    cmdSetSort(tt, by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
+    tt.cur=0; tt.sel=new Set();
+    cmdSortEntries(tt); cmdRender(i);                 // nur diesen Pane neu sortieren+rendern
   });
   box.dataset.i=i;
   // Drop-Handler EINMALIG verdrahten (box lebt dauerhaft; cmdRender ersetzt nur innerHTML →
