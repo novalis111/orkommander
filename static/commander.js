@@ -1955,10 +1955,13 @@ async function orkoAsk(){
   $('#oa-body').innerHTML=`
     <div class="oa-facts">📂 <b>${factLine}</b>${size}${prof.newest?` · neueste: ${esc(prof.newest)}`:''}</div>
     ${actsHtml}
-    <textarea class="oa-in" rows="2" placeholder="${prof.is_orko?'Eigene Frage zu diesem Ordner…':'Eigene Frage (Orko rät ohne _orko.md ggf.)…'} (Enter sendet)"></textarea>
+    <div class="oa-ask-block">
+      <label class="oa-ask-lbl">💬 Frage an Orko <span>zu diesem Ordner${prof.is_orko?'':' (rät auch ohne _orko.md)'}</span></label>
+      <textarea class="oa-ask" id="oa-ask" placeholder="Was möchtest du über diesen Ordner wissen oder hier tun lassen?  ·  Enter sendet, Shift+Enter = neue Zeile"></textarea>
+    </div>
     <div class="oa-out" id="oa-out"></div>
-    <div class="oa-bar"><button class="oa-x" id="oa-x">Schließen</button><button class="oa-send" id="oa-send">Orko fragen ▸</button></div>`;
-  const inp=$('#oa-body .oa-in'); inp.focus();
+    <div class="oa-bar"><button class="oa-x" id="oa-x">Schließen</button><span class="oa-sp"></span><button class="oa-send" id="oa-send">Orko fragen ▸</button></div>`;
+  const inp=$('#oa-ask'); inp.focus();
   $('#oa-x').onclick=()=>el.remove();
   const ask=async(q)=>{
     if(!q || !q.trim()) return;
