@@ -574,8 +574,15 @@ footer span{color:var(--gold)}
 .cmd-tree{display:flex; flex-direction:column; overflow-y:auto}
 .sb-sec{border-bottom:1px solid var(--bd); padding:var(--space-2) 0}
 .sb-treesec{flex:1; min-height:0; display:flex; flex-direction:column; border-bottom:none}
-.sb-h{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-1) var(--space-3);
-  font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--gold); font-weight:700}
+.sb-treesec.col{flex:0 0 auto}   /* eingeklappter Baum frisst keine Höhe mehr */
+.sb-h{display:flex; align-items:center; gap:6px; padding:var(--space-1) var(--space-3);
+  font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--gold); font-weight:700;
+  cursor:pointer; user-select:none}
+.sb-h:hover{color:var(--gold-bright)}
+.sb-chev{color:var(--cyan); font-size:9px; width:10px; flex-shrink:0; transition:.15s}
+.sb-sec.col .sb-body{display:none}   /* eingeklappte Sektion: Inhalt aus */
+.sb-body{display:flex; flex-direction:column; min-height:0}
+.sb-treesec .sb-body{flex:1; overflow:hidden; display:flex}
 .sb-add{margin-left:auto; width:22px; height:22px; border:1px solid var(--bd); background:var(--surface-2);
   color:var(--cyan); border-radius:var(--radius-sm); cursor:pointer; font-size:14px; line-height:1}
 .sb-add:hover{border-color:var(--bd-active); color:var(--gold-bright)}
@@ -1228,3 +1235,14 @@ footer span{color:var(--gold)}
 .mnt-smb-cred{display:flex; gap:6px}
 .mnt-smb-cred input{flex:1; min-width:0}
 .mnt-smb #smb-go{align-self:flex-start}
+
+/* ── Mount-Manager Buttons (sauber, nowrap, rechtsbündig) ── */
+.mnt-row{justify-content:space-between}
+.mnt-btn{flex-shrink:0; white-space:nowrap; background:linear-gradient(180deg,#13474a,#0d3033);
+  border:1px solid var(--cyan); color:var(--cyan); font:inherit; font-size:12px; padding:6px 14px;
+  border-radius:6px; cursor:pointer; transition:.15s}
+.mnt-btn:hover{box-shadow:0 0 12px #1d6e6e88; color:var(--gold-bright); border-color:var(--gold)}
+.mnt-btn:disabled{opacity:.5; cursor:default}
+.mnt-btn.umount{background:#1a0f0c; border-color:#7a2a1a; color:var(--ember)}
+.mnt-btn.umount:hover{border-color:var(--ember); box-shadow:0 0 12px #7a2a1a88}
+.mnt-smb #smb-go{align-self:flex-end}

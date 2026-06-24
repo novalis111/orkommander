@@ -1442,11 +1442,26 @@ async function renderTree(){
     </div>`).join('') : `<div class="sb-empty">— noch keine —</div>`;
   // SEKTION 3: Baum (für aktive Wurzel)
   TREE.root = at.root;
+  const col=(k)=>localStorage.getItem('sbCol_'+k)==='1';   // Sektion eingeklappt?
+  const chev=(k)=>`<span class="sb-chev">${col(k)?'▸':'▾'}</span>`;
   el.innerHTML=`
-    <div class="sb-sec"><div class="sb-h">📌 Mountpoints <button class="sb-add" id="sb-mount" title="Cloud / USB / Netzwerk einbinden">＋</button></div>${mounts}
-      <div class="sb-hint">＋ = Cloud (GDrive/Dropbox/…) oder USB einbinden</div></div>
-    <div class="sb-sec"><div class="sb-h">★ Favoriten <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>${favs_html}</div>
-    <div class="sb-sec sb-treesec"><div class="sb-h">🌳 Baum · ${esc(TREE.root)}</div><div class="tree-body" id="tree-body"></div></div>`;
+    <div class="sb-sec${col('mnt')?' col':''}" data-sec="mnt">
+      <div class="sb-h" data-sectoggle="mnt">${chev('mnt')}📌 Mountpoints <button class="sb-add" id="sb-mount" title="Cloud / USB / Netzwerk einbinden">＋</button></div>
+      <div class="sb-body">${mounts}<div class="sb-hint">＋ = Cloud (GDrive/Dropbox/…), USB oder SMB einbinden</div></div></div>
+    <div class="sb-sec${col('fav')?' col':''}" data-sec="fav">
+      <div class="sb-h" data-sectoggle="fav">${chev('fav')}★ Favoriten <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>
+      <div class="sb-body">${favs_html}</div></div>
+    <div class="sb-sec sb-treesec${col('tree')?' col':''}" data-sec="tree">
+      <div class="sb-h" data-sectoggle="tree">${chev('tree')}🌳 Baum · ${esc(TREE.root)}</div>
+      <div class="sb-body"><div class="tree-body" id="tree-body"></div></div></div>`;
+  // Sektion ein/ausklappen (Chevron / Header-Klick, NICHT der ＋-Button)
+  el.querySelectorAll('.sb-h[data-sectoggle]').forEach(h=>h.onclick=(ev)=>{
+    if(ev.target.closest('.sb-add')) return;   // ＋ = hinzufügen, nicht toggeln
+    const k=h.dataset.sectoggle; const sec=h.closest('.sb-sec');
+    const nowCol=!sec.classList.contains('col'); sec.classList.toggle('col', nowCol);
+    localStorage.setItem('sbCol_'+k, nowCol?'1':'0');
+    h.querySelector('.sb-chev').textContent=nowCol?'▸':'▾';
+  });
   // Mountpoint-Klick = aktiver Pane dorthin
   el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=async(ev)=>{
     if(ev.target.dataset.umount!=null){ ev.stopPropagation();   // ⏏ = aushängen statt navigieren
@@ -1482,12 +1497,12 @@ async function cmdMountManager(){
     const body=$('#mnt-body'); if(!body) return;
     const cloud=(d.remotes||[]).map(r=>`<div class="mnt-row">
       <span class="mnt-ic">☁</span><span class="mnt-nm">${esc(r.name)}<small> · ${esc(r.type)}</small></span>
-      ${r.mounted?`<button class="qa" data-umount="${esc(r.root_key)}" title="Aushängen">⏏</button>`
-                 :`<button class="qa" data-mount-rc="${esc(r.name)}" title="Einbinden">▸ einbinden</button>`}</div>`).join('')
+      ${r.mounted?`<button class="mnt-btn umount" data-umount="${esc(r.root_key)}" title="Aushängen">⏏ aushängen</button>`
+                 :`<button class="mnt-btn" data-mount-rc="${esc(r.name)}">einbinden</button>`}</div>`).join('')
       || '<div class="mnt-empty">Keine rclone-Remotes. Per CLI einrichten: <code>rclone config</code> (GDrive/Dropbox/OneDrive/S3/SFTP/…).</div>';
     const usb=(d.usb||[]).map(u=>`<div class="mnt-row">
       <span class="mnt-ic">🔌</span><span class="mnt-nm">${esc(u.label)}<small> · ${esc(u.size||'')}</small></span>
-      ${u.mounted?'<small class="mnt-on">aktiv</small>':`<button class="qa" data-mount-usb="${esc(u.dev)}" title="Einbinden">▸ einbinden</button>`}</div>`).join('')
+      ${u.mounted?'<small class="mnt-on">aktiv</small>':`<button class="mnt-btn" data-mount-usb="${esc(u.dev)}">einbinden</button>`}</div>`).join('')
       || '<div class="mnt-empty">Kein Wechseldatenträger erkannt.</div>';
     body.innerHTML=`<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
       <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
@@ -1495,7 +1510,7 @@ async function cmdMountManager(){
         <div class="mnt-smb">
           <input id="smb-url" placeholder="smb://nas.example.lan/share">
           <div class="mnt-smb-cred"><input id="smb-user" placeholder="Benutzer (leer = anonym)"><input id="smb-pass" type="password" placeholder="Passwort"></div>
-          <button class="qa" id="smb-go">▸ einbinden</button>
+          <button class="mnt-btn" id="smb-go">einbinden</button>
         </div></div>
       <div class="mnt-hint">Neue Cloud per CLI: <code>rclone config</code> → erscheint hier (GDrive/Dropbox/OneDrive/S3/SFTP/Nextcloud). OAuth einmalig im Browser, danach Klick.</div>`;
     const smbGo=$('#smb-go'); if(smbGo) smbGo.onclick=async()=>{
