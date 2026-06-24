@@ -491,6 +491,28 @@ async function cmdUndo(){
   cmdLoad(0); cmdLoad(1);
   toast('↩️','Rückgängig', d.desc||'', null,null,false);
 }
+// KI-Zusammenfassung einer Provider-Entität (Rechtsklick → Orko: zusammenfassen)
+async function cmdProvSummarize(i, e){
+  const t=tab(i);
+  const scrim=$('#scrim'), body=$('#panel-body');
+  if(!scrim||!body){ toast('⚠️','Panel fehlt','',null,null,true); return; }
+  scrim.classList.add('open');
+  body.innerHTML=`<h2>🔮 Orko fasst zusammen…</h2><div class="pst">${esc(e.name)}</div>
+    <div class="casting"><div class="ring"></div>liest die CRM-Daten…</div>`;
+  try{
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel);
+    const r=await fetch(`${ROOT}/api/provider/summarize`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status);
+    const d=await r.json();
+    const html=(typeof mdToHtml==='function')?mdToHtml(d.summary):esc(d.summary).replace(/\n/g,'<br>');
+    body.innerHTML=`<h2>🔮 ${esc(e.name)}</h2>
+      <div class="md-render">${html}</div>
+      <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
+  }catch(err){
+    body.innerHTML=`<h2>⚠️ Fehlgeschlagen</h2><div class="errbox">${esc(''+err)}</div>
+      <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
+  }
+}
 // Ordnergröße rekursiv berechnen (Total-Commander Strg+Space)
 async function cmdFolderSize(i, e){
   const t=tab(i);
@@ -839,8 +861,15 @@ function cmdMenu(ev, i, e){
   const items=[];
   if(e.dir){
     items.push(['📂 Öffnen', ()=>cmdGo(i, e.rel)]);
-    items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
-    items.push(['—', null]);
+    // Provider-Entität (z.B. ein Kontakt) → KI-Aktion auf die CRM-Daten
+    const provEntity = t.root.startsWith('prov_') && e.rel.split('/').filter(Boolean).length===2;
+    if(provEntity){
+      items.push(['🔮 Orko: zusammenfassen', ()=>cmdProvSummarize(i, e)]);
+      items.push(['—', null]);
+    } else {
+      items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
+      items.push(['—', null]);
+    }
   } else if(e.kind==='image'){
     // 3 häufigste direkt, Rest in zwei thematischen Submenüs (Audit-Konsolidierung 17→3+2)
     items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel, cmdImageList(i))]);

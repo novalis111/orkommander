@@ -1868,6 +1868,46 @@ async def api_providers() -> JSONResponse:
     return JSONResponse({"providers": out})
 
 
+@app.post(f"{ROOT}/api/provider/summarize")
+async def provider_summarize(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
+    """KI-Zusammenfassung einer Provider-Entität: sammelt deren Detail-Dateien (DRY über
+    den Adapter) und lässt Orko sie zusammenfassen. Der 'unwiderstehlich'-Faktor:
+    CRM-Daten + lokale KI ohne Copy-Paste."""
+    if not (root.startswith("prov_") and root in PROVIDERS):
+        raise HTTPException(400, "Kein Provider-Pfad")
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    prov = PROVIDERS[root]
+    try:
+        files = await prov.list(path)               # die virtuellen Dateien der Entität
+    except (FileNotFoundError, PermissionError):
+        raise HTTPException(404, "Entität nicht gefunden / kein Zugriff")
+    chunks = []
+    for f in files:
+        if f.get("dir"):
+            continue
+        try:
+            data, _mime = await prov.read(f["rel"])
+            chunks.append(f"## {f['name']}\n{data.decode('utf-8', 'replace')[:4000]}")
+        except Exception:  # noqa: BLE001
+            continue
+    if not chunks:
+        raise HTTPException(404, "Keine lesbaren Daten")
+    corpus = "\n\n".join(chunks)[:12000]
+    msgs = [
+        {"role": "system", "content": "Du bist Orko, ein präziser Assistent. Fasse die Daten "
+         "dieses CRM-Eintrags knapp + handlungsorientiert auf Deutsch zusammen: Wer/Was, "
+         "offene Punkte, nächste sinnvolle Schritte. Markdown, keine Erfindungen."},
+        {"role": "user", "content": corpus},
+    ]
+    loop = asyncio.get_event_loop()
+    try:
+        answer = await loop.run_in_executor(None, lambda: orkoprox_chat(msgs, max_tokens=700))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"LLM-Fehler: {str(e)[:120]}")
+    return JSONResponse({"summary": answer})
+
+
 @app.get(f"{ROOT}/api/fs/list")
 async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
     # Virtual Provider? → an Adapter dispatchen statt Dateisystem
