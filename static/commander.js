@@ -516,6 +516,9 @@ async function cmdProvSummarize(i, e){
 // Ordnergröße rekursiv berechnen (Total-Commander Strg+Space)
 async function cmdFolderSize(i, e){
   const t=tab(i);
+  if(t.root.startsWith('prov_')){
+    return toast('🔗','Nicht verfügbar','Ordnergröße gibt es nur im echten Dateisystem, nicht in externen Quellen.',null,null,true);
+  }
   toast('📐','Berechne…', e.name, null,null,true);
   try{
     const d=await (await fetch(`${ROOT}/api/fs/du?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json();
@@ -1068,6 +1071,9 @@ async function cmdTransferSel(i, copy){
   toast('🗂️', copy?'Kopiert':'Verschoben', `${items.length} → ${other.root}`, null,null,false);
 }
 async function cmdRename(i, e){
+  if(tab(i).root.startsWith('prov_')){
+    return toast('🔗','Nicht umbenennbar','Einträge externer Quellen lassen sich hier nicht umbenennen.',null,null,true);
+  }
   const nn=prompt('Neuer Name:', e.name); if(!nn || nn===e.name) return;
   try{ await _fsPost('rename', {root:tab(i).root, path:e.rel, newname:nn}); }
   catch(err){ return toast('⚠️','Umbenennen fehlgeschlagen', ''+err, null,null,true); }
@@ -1272,6 +1278,9 @@ function cmdCompare(){
 function cmdSearch(i){
   if($('#cmd-search')){ $('#cmd-search').remove(); return; }
   const t=tab(i);
+  if(t.root.startsWith('prov_')){
+    return toast('🔗','Suche nicht verfügbar','In externen Quellen funktioniert die rekursive Suche nicht — nutze die Suche des Dienstes selbst.',null,null,true);
+  }
   const el=document.createElement('div'); el.id='cmd-search'; el.className='cmd-pal-ov';
   el.innerHTML=`<div class="cp-box cs-box">
     <div class="cs-head"><input class="cp-in" id="cs-in" placeholder="Suche in ${esc(t.root)}:/${esc(t.path||'')} … (rekursiv)">
