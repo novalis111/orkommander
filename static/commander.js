@@ -13,6 +13,7 @@ const CMD = {
   active: 0,
   clip: null,   // {root, items:[rel...], mode:'copy'|'cut'}
 };
+let _lastClick={idx:-1, t:0}, _renameTimer=null;   // Klick-wait-Klick-Rename-State
 // Deeplink: URL-Hash #root=X&path=Y öffnet den linken Pane direkt dort (teilbar im LAN).
 function cmdApplyHash(){
   const h=location.hash.replace(/^#/,''); if(!h) return false;
@@ -410,9 +411,18 @@ function cmdRender(i){
     const idx=+row.dataset.idx, e=t.entries[idx];
     row.onclick=(ev)=>{ CMD.active=i; t.cur=idx;
       if(e.up){ t.sel=new Set(); cmdRender(i); return; }     // ".." nie selektieren
+      // Klick-wait-Klick-Rename (Finder/Explorer): 2. Klick auf bereits allein-selektierte Zeile
+      // mit Pause (>500ms, <1500ms, kein Doppelklick) → Inline-Rename.
+      const now=Date.now(), wasSel=(t.sel.size===1 && t.sel.has(idx)), single=!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey;
+      if(single && wasSel && _lastClick.idx===idx && (now-_lastClick.t)>500 && (now-_lastClick.t)<1500){
+        _lastClick={idx:-1,t:0};
+        _renameTimer=setTimeout(()=>cmdRenameInline(i, idx), 10);   // dblclick-fenster abwarten
+        return;
+      }
+      _lastClick={idx, t:now};
       if(ev.ctrlKey||ev.metaKey){ t.sel.has(idx)?t.sel.delete(idx):t.sel.add(idx); }
       else { t.sel=new Set([idx]); } cmdRender(i); };
-    row.ondblclick=()=>{ CMD.active=i; cmdOpenEntry(i, e); };
+    row.ondblclick=()=>{ clearTimeout(_renameTimer); _lastClick={idx:-1,t:0}; CMD.active=i; cmdOpenEntry(i, e); };
     row.oncontextmenu=(ev)=>{ if(e.up) return; ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
     // Pane-zu-Pane Drag: ausgewählte (oder die unter dem Cursor) Datei(en) als interne Nutzlast
     if(!e.up){ row.draggable=true;
