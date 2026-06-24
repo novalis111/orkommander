@@ -1430,3 +1430,12 @@ footer span{color:var(--gold)}
 .oa-hint{font-size:12.5px; color:var(--ash); line-height:1.55}
 .oa-hint code{color:var(--cyan)}
 .oa-subs{font-size:11.5px; color:var(--cyan-dim); margin-top:2px}
+
+/* ══ Inline-Viewer Loading-Overlay (große PDFs etc. — kein weißer Screen) ══ */
+.cv-frame-wrap{position:relative; flex:1; min-height:0; display:flex}
+.cv-frame-wrap .cv-frame{flex:1; width:100%; border:0}
+.cv-loading{position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:14px; background:linear-gradient(160deg,#0d2024,#06100f); color:var(--cyan);
+  font-family:'JetBrains Mono',monospace; font-size:13px}
+.cv-loading .ring{width:34px; height:34px; border:3px solid #5fe3d833; border-top-color:var(--cyan);
+  border-radius:50%; animation:spin .8s linear infinite}

@@ -822,8 +822,15 @@ async function cmdView(i, e, mode){
   if(e.kind==='pdf'){ ov.dataset.layout='view';
     ov.innerHTML=`<div class="cv-bar"><span class="cv-title">📕 ${esc(e.name)}</span><span class="cv-sp"></span>
       <button class="cv-btn" data-act="ext">↗ Tab</button><button class="cv-btn cv-x" data-act="close">✕</button></div>
-      <iframe class="cv-frame" src="${raw}"></iframe>`;
-    ov._ctx={i,e,raw}; cmdViewWire(); return;
+      <div class="cv-frame-wrap">
+        <div class="cv-loading" id="cv-loading"><div class="ring"></div><span>PDF wird geladen…</span></div>
+        <iframe class="cv-frame" id="cv-frame"></iframe>
+      </div>`;
+    ov._ctx={i,e,raw}; cmdViewWire();
+    const ifr=$('#cv-frame');
+    ifr.onload=()=>{ const l=$('#cv-loading'); if(l) l.style.display='none'; };
+    ifr.src=raw;   // erst onload-Handler, dann src setzen (sonst Race bei Cache-Hit)
+    return;
   }
   let content='';
   try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json().then(d=>d.text||d.content||''); }
