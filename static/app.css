@@ -444,7 +444,7 @@ footer span{color:var(--gold)}
 /* ── Datei-Liste (Zeilen-Grid: Icon | Name | Datum | Größe — bündig zu .cmd-cols) ── */
 .cmd-list{flex:1; overflow-y:auto}
 .cmd-row{display:grid; grid-template-columns:34px 1fr 132px 84px; align-items:center; gap:var(--space-3);
-  padding:var(--space-2) var(--space-3); min-height:var(--tap); cursor:pointer; border-bottom:1px solid #1d6e6e14}
+  padding:var(--space-2) var(--space-3); min-height:var(--tap); cursor:default; border-bottom:1px solid #1d6e6e14}
 .cmd-row{position:relative}
 .cmd-row:hover{background:linear-gradient(90deg,#1d6e6e22,var(--surface-2))}
 .cmd-row:hover::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
@@ -558,34 +558,67 @@ footer span{color:var(--gold)}
 .tree-head{padding:var(--space-2) var(--space-3); font-size:11px; color:var(--gold); letter-spacing:.04em;
   border-bottom:1px solid var(--bd); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tree-body{flex:1; overflow-y:auto; padding:var(--space-1) 0}
-.tree-row{display:flex; align-items:center; gap:var(--space-1); min-height:30px; cursor:pointer;
-  font-size:12px; color:var(--parch); white-space:nowrap}
+/* ── Ordnerbaum — klare Disclosure-Dreiecke + Ordner-Icons (Total-Commander-Klasse) ── */
+.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer;
+  font-size:12.5px; color:var(--parch); white-space:nowrap; border-radius:var(--radius-sm)}
 .tree-row:hover{background:var(--surface-2)}
-.tree-row.cur{background:var(--surface-2); box-shadow:inset 3px 0 0 var(--cyan)}
-.tree-row.cur .tree-nm{color:var(--cyan)}
-.tree-tw{width:18px; text-align:center; color:var(--cyan-dim); flex-shrink:0; font-size:11px}
-.tree-tw:hover{color:var(--cyan)}
+.tree-row.cur{background:linear-gradient(90deg,#5fe3d81a,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
+.tree-row.cur .tree-nm{color:var(--cyan); font-weight:600}
+.tree-row.cur .tree-fi{color:var(--cyan)}
+/* Disclosure-Dreieck: echte Klickfläche (18px), CSS-Glyph, rotiert beim Öffnen */
+.tree-tw{width:18px; height:32px; flex-shrink:0; padding:0; margin:0; border:0; background:transparent;
+  cursor:pointer; position:relative; display:flex; align-items:center; justify-content:center}
+.tree-tw::before{content:""; border-left:5px solid var(--cyan-dim); border-top:4px solid transparent;
+  border-bottom:4px solid transparent; transition:transform .18s ease, border-color .15s; transform-origin:30% 50%}
+.tree-row.leaf .tree-tw::before{display:none}               /* kein Unterordner = kein Dreieck */
+.tree-row.open > .tree-tw::before{transform:rotate(90deg)}  /* offen = zeigt nach unten */
+.tree-tw:hover::before{border-left-color:var(--cyan)}
+/* Ordner-Icon: klares Folder-Glyph, currentColor */
+.tree-fi{width:18px; height:18px; flex-shrink:0; color:var(--gold); display:flex; align-items:center;
+  justify-content:center; margin-right:6px}
+.tree-fi svg{width:15px; height:15px}
+.tree-row:hover .tree-fi{color:var(--gold-bright)}
 .tree-nm{flex:1; overflow:hidden; text-overflow:ellipsis; padding-right:var(--space-2)}
-.tree-nm:hover{color:var(--gold-bright)}
+.tree-row:hover .tree-nm{color:var(--gold-bright)}
 @media(max-width:720px){ .cmd-tree.open{width:160px} }
 
 /* ── SIDEBAR (Mountpoints + Favoriten + Baum), navigiert aktiven Pane ── */
 .cmd-tree.open{width:264px}
 .cmd-tree{display:flex; flex-direction:column; overflow-y:auto}
-.sb-sec{border-bottom:1px solid var(--bd); padding:var(--space-2) 0}
-.sb-treesec{flex:1; min-height:0; display:flex; flex-direction:column; border-bottom:none}
-.sb-treesec.col{flex:0 0 auto}   /* eingeklappter Baum frisst keine Höhe mehr */
-.sb-h{display:flex; align-items:center; gap:6px; padding:var(--space-1) var(--space-3);
-  font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--gold); font-weight:700;
-  cursor:pointer; user-select:none}
-.sb-h:hover{color:var(--gold-bright)}
-.sb-chev{color:var(--cyan); font-size:9px; width:10px; flex-shrink:0; transition:.15s}
-.sb-sec.col .sb-body{display:none}   /* eingeklappte Sektion: Inhalt aus */
-.sb-body{display:flex; flex-direction:column; min-height:0}
-.sb-treesec .sb-body{flex:1; overflow:hidden; display:flex}
-.sb-add{margin-left:auto; width:22px; height:22px; border:1px solid var(--bd); background:var(--surface-2);
-  color:var(--cyan); border-radius:var(--radius-sm); cursor:pointer; font-size:14px; line-height:1}
-.sb-add:hover{border-color:var(--bd-active); color:var(--gold-bright)}
+/* ══ Sidebar — Clean Matrix: Exklusiv-Akkordeon, Cyan-Glow-Header, sanftes Gleiten ══ */
+.sb-sec{display:flex; flex-direction:column; min-height:0}
+.sb-treesec{flex:1 1 auto; min-height:0}            /* offener Baum füllt den Rest */
+.sb-treesec.col{flex:0 0 auto}                       /* zu = keine Höhe */
+/* Header: Terminal-Zeile mit Cyan-Glow + Gradient-Hairline darunter */
+.sb-h{position:relative; display:flex; align-items:center; gap:var(--space-2);
+  padding:9px var(--space-3) 9px 14px; cursor:pointer; user-select:none;
+  font-size:10px; letter-spacing:.14em; text-transform:uppercase; font-weight:700;
+  color:var(--cyan-dim); transition:color .18s}
+.sb-h::after{content:""; position:absolute; left:14px; right:12px; bottom:0; height:1px;
+  background:linear-gradient(90deg, var(--bd-active), transparent 75%); opacity:.4; transition:opacity .18s}
+.sb-h:hover{color:var(--cyan)}
+.sb-sec:not(.col) > .sb-h{color:var(--cyan); text-shadow:0 0 10px #5fe3d855}   /* aktive Sektion glüht */
+.sb-sec:not(.col) > .sb-h::after{opacity:.85}
+.sb-ti{flex:0 0 auto}
+.sb-h-tag{margin-left:auto; font-size:9px; letter-spacing:.06em; color:var(--gold);
+  opacity:.7; text-transform:none; font-weight:600; max-width:120px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+/* Chevron: rotierendes Dreieck (CSS-Glyph, kein Text-Tausch → flüssig) */
+.sb-chev{flex:0 0 auto; width:8px; height:8px; position:relative; transition:transform .22s ease}
+.sb-chev::before{content:""; position:absolute; top:1px; left:1px;
+  border-left:5px solid currentColor; border-top:3.5px solid transparent; border-bottom:3.5px solid transparent}
+.sb-sec:not(.col) > .sb-h .sb-chev{transform:rotate(90deg)}   /* offen = zeigt nach unten */
+/* Body: sanftes Gleiten via grid-rows 0fr↔1fr (misst echte Höhe, kein Magic-px) */
+.sb-body{display:grid; grid-template-rows:1fr; transition:grid-template-rows .26s ease}
+.sb-sec.col > .sb-body{grid-template-rows:0fr}
+.sb-inner{overflow:hidden; min-height:0}
+.sb-treesec > .sb-body{display:flex; min-height:0; overflow:hidden}   /* Baum: flex statt grid (Restplatz) */
+.sb-sec.col.sb-treesec > .sb-body{display:none}
+/* ＋-Button: dezenter Cyan-Ring, leuchtet bei Hover (Matrix-Akzent) */
+.sb-add{margin-left:auto; width:20px; height:20px; display:inline-flex; align-items:center;
+  justify-content:center; border:1px solid var(--bd); background:transparent; color:var(--cyan-dim);
+  border-radius:var(--radius-sm); cursor:pointer; font-size:15px; line-height:0; transition:.18s}
+.sb-add:hover{border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 10px #5fe3d844; background:#5fe3d811}
 .sb-row{display:flex; align-items:center; gap:var(--space-2); padding:0 var(--space-3);
   height:34px; box-sizing:border-box; cursor:pointer; font-size:12px; color:var(--parch); position:relative}
 .sb-row:hover{background:var(--surface-2)}
@@ -1258,3 +1291,26 @@ footer span{color:var(--gold)}
 .cmd-view[data-readonly="1"] .cv-fab,
 .cmd-view[data-readonly="1"] .cv-prompt{ display:none !important; }
 .cmd-view[data-readonly="1"] .cv-prev-pane{ width:100%; }
+
+/* ══ Sidebar-Toggle — eigenständiges Layout-Steuerelement (kein Tool-Icon) ══ */
+.qb-sidetoggle{width:44px; height:44px; display:flex; align-items:center; justify-content:center; gap:var(--space-2);
+  background:transparent; border:1px solid var(--bd); border-radius:var(--radius-md); color:var(--cyan-dim);
+  cursor:pointer; position:relative; transition:.18s; flex-shrink:0; box-sizing:border-box}
+.qb-sidetoggle .qb-i{font-size:20px; width:24px; text-align:center}
+.qb-sidetoggle .qb-l{display:none; font-size:12px; font-family:'JetBrains Mono',monospace; white-space:nowrap}
+.cmd-quickbar.wide .qb-sidetoggle{width:auto; justify-content:flex-start; padding:0 12px}
+.cmd-quickbar.wide .qb-sidetoggle .qb-l{display:inline}
+.qb-sidetoggle:hover{border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 12px #5fe3d844; background:#5fe3d80d}
+/* aktiv = Sidebar offen: gefüllter Cyan-Zustand + linker Glow-Balken (Panel-ist-da-Signal) */
+.qb-sidetoggle.on{background:linear-gradient(90deg,#5fe3d822,transparent); border-color:var(--cyan); color:var(--cyan)}
+.qb-sidetoggle.on::after{content:""; position:absolute; left:-1px; top:9px; bottom:9px; width:3px;
+  border-radius:2px; background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
+
+/* ── Favoriten: Drag&Drop-Sortierung + Ordner-Drop-Zone ── */
+.sb-empty{padding:14px var(--space-3); font-size:11.5px; color:var(--ash); text-align:center; line-height:1.6}
+.sb-empty-sub{font-size:10px; color:var(--cyan-dim); opacity:.8}
+.fav-row{transition:background .12s}
+.fav-row.dragging{opacity:.45}
+.fav-row.drop-into{box-shadow:inset 0 2px 0 var(--cyan)}
+.sb-sec[data-sec="fav"].fav-drop{background:linear-gradient(90deg,#5fe3d815,transparent); outline:1px dashed var(--cyan-dim); outline-offset:-3px; border-radius:var(--radius-sm)}
+.sb-sec[data-sec="fav"].fav-drop .sb-empty{color:var(--cyan)}

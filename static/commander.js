@@ -31,6 +31,8 @@ function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
 // Matrix/Tron-Iconset: schlank + kantig (dünne Linie, eckige Joins), currentColor (glüht mit)
 const _svg=(p)=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">${p}</svg>`;
 const ICO={
+  // Sidebar-Toggle: Layout-Rahmen mit gefüllter linker Spalte (Panel-Metapher, kein Inhalts-Icon)
+  sidepanel: _svg('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><rect x="3.5" y="4.5" width="6" height="15" rx="1.5" fill="currentColor" stroke="none" opacity="0.9"/>'),
   // Baum: eckige Verzweigung mit kleinen Quadrat-Knoten (kantig)
   tree: _svg('<path d="M4 4v16M4 8h6M4 16h6"/><rect x="10" y="5.5" width="5" height="5"/><rect x="10" y="13.5" width="5" height="5"/>'),
   // Bild: Rahmen + Berg-Linie, scharfe Ecken
@@ -91,11 +93,8 @@ function cmdOpen(){
   el.innerHTML=`
     <nav class="cmd-quickbar" id="cmd-quickbar">
       <span class="qb-orko-wrap"><img class="qb-orko" id="cmd-orko" alt="Orko" title="orkommander"></span>
+      <button class="qb-sidetoggle" id="act-tree" data-help="Seitenleiste ein-/ausblenden: Mountpoints, Favoriten, Ordnerbaum (Taste T)" title="Seitenleiste (T)"><span class="qb-i">${ICO.sidepanel}</span><span class="qb-l">Seitenleiste</span></button>
       <span class="qb-sep"></span>
-      <div class="qb-grp">
-        <div class="qb-glabel">Navigation</div>
-        <button class="qb-btn" id="act-tree" data-help="Ordnerbaum + Favoriten + Mountpoints links ein-/ausblenden (Taste T)"><span class="qb-i">${ICO.tree}</span><span class="qb-l">Baum</span></button>
-      </div>
       <div class="qb-grp">
         <div class="qb-glabel">Erschaffen</div>
         <button class="qb-btn" id="act-txt2img" data-help="Neues Bild aus Text erzeugen (FLUX, lokal). Landet im aktiven Ordner."><span class="qb-i">${ICO.image}</span><span class="qb-l">Bild</span></button>
@@ -475,12 +474,22 @@ function cmdGotoPath(i){
   cmdGo(i, p.replace(/^\/+|\/+$/g,''));
 }
 // Strg+D — aktuellen Ordner als Lesezeichen (nutzt die vorhandene Favoriten-Infrastruktur)
-function cmdBookmarkAdd(i){
-  const t=tab(i); const f=favs();
-  if(f.some(x=>x.root===t.root && x.path===t.path)){ toast('★','Schon gemerkt', t.path||t.root, null,null,true); return; }
-  f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f);
-  if(TREE.open) renderTree();
-  toast('★','Lesezeichen gesetzt', t.path||t.root, null,null,false);
+// Auto-Label: bei Wurzel der Mount-Name, sonst letzter Ordner; bei Namensgleichheit Eltern-Kontext.
+function _favLabel(root, path){
+  if(!path){ const m=(CMD.roots.find(r=>r[0]===root)||[])[1]||root; return m.replace(/^\S+\s/,''); }
+  const segs=path.split('/').filter(Boolean); const last=segs[segs.length-1];
+  const existing=favs().map(f=>f.label);
+  if(existing.includes(last) && segs.length>1) return segs[segs.length-2]+'/'+last;
+  return last;
+}
+function cmdFavAdd(root, path){
+  const f=favs();
+  if(f.some(x=>x.root===root && x.path===path)){ toast('★','Schon gemerkt', path||root, null,null,true); return false; }
+  f.push({root, path, label:_favLabel(root, path)}); setFavs(f);
+  toast('★','Favorit gemerkt', path||root, null,null,false); return true;
+}
+function cmdBookmarkAdd(i){   // Strg+D / Bar — Wrapper
+  const t=tab(i); if(cmdFavAdd(t.root, t.path) && TREE.open) renderTree();
 }
 // Undo letzte Datei-Operation (Strg+Z) — Delete aus Trash, Move/Rename zurück
 async function cmdUndo(){
@@ -1470,7 +1479,10 @@ function lineDiff(a, b){
 }
 
 // ── Baum-Navigation (lazy, ausklappbar) — togglebar, navigiert linken Pane ──
-const TREE = { open:false, expanded:new Set(), root:'orko_data' };
+// Baum-State persistent: welche Äste offen sind, überlebt Reload (Multi-Expand erlaubt).
+function _treeLoadExpanded(){ try{ return new Set(JSON.parse(localStorage.getItem('orkoTreeExp')||'[]')); }catch(e){ return new Set(); } }
+function _treeSaveExpanded(){ try{ localStorage.setItem('orkoTreeExp', JSON.stringify([...TREE.expanded])); }catch(e){} }
+const TREE = { open:false, expanded:_treeLoadExpanded(), root:'orko_data' };
 function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree();
   const b=$('#act-tree'); if(b) b.classList.toggle('on', TREE.open); }
 async function treeChildren(root, path){
@@ -1486,6 +1498,7 @@ async function loadRoots(){ if(ROOTS_CACHE) return ROOTS_CACHE;
 const ROOT_ICON={orko_data:'🏠', orko:'📦', inbox:'☁', outbox:'☁'};
 
 async function renderTree(){
+  const tgl=$('#act-tree'); if(tgl) tgl.classList.toggle('on', TREE.open);   // Toggle spiegelt Sidebar-Zustand
   let el=$('#cmd-tree');
   if(!el){
     const panes=$('.cmd-panes');
@@ -1512,31 +1525,36 @@ async function renderTree(){
   }).join('');
   // SEKTION 2: Favoriten (CRUD)
   const favs_html=favList.length? favList.map((f,idx)=>
-    `<div class="sb-row fav-row" data-fav="${idx}" title="${esc(f.root)}/${esc(f.path)}">
+    `<div class="sb-row fav-row" data-fav="${idx}" draggable="true" title="${esc(f.root)}/${esc(f.path)}">
       <span class="sb-ic">★</span><span class="sb-nm">${esc(f.label)}</span>
       <span class="sb-act"><i data-favren="${idx}" title="Umbenennen">✎</i><i data-favdel="${idx}" title="Entfernen">×</i></span>
-    </div>`).join('') : `<div class="sb-empty">— noch keine —</div>`;
+    </div>`).join('')
+    : `<div class="sb-empty">Ordner hierher ziehen<br><span class="sb-empty-sub">oder ＋ für den aktuellen</span></div>`;
   // SEKTION 3: Baum (für aktive Wurzel)
   TREE.root = at.root;
-  const col=(k)=>localStorage.getItem('sbCol_'+k)==='1';   // Sektion eingeklappt?
-  const chev=(k)=>`<span class="sb-chev">${col(k)?'▸':'▾'}</span>`;
+  // Exklusiv-Akkordeon: genau EINE Sektion offen (Default: Baum, das Arbeitstier).
+  const openSec = localStorage.getItem('sbOpen') || 'tree';
+  const sec=(k)=>k===openSec?'':' col';
   el.innerHTML=`
-    <div class="sb-sec${col('mnt')?' col':''}" data-sec="mnt">
-      <div class="sb-h" data-sectoggle="mnt">${chev('mnt')}📌 Mountpoints <button class="sb-add" id="sb-mount" title="Cloud / USB / Netzwerk einbinden">＋</button></div>
-      <div class="sb-body">${mounts}<div class="sb-hint">＋ = Cloud (GDrive/Dropbox/…), USB oder SMB einbinden</div></div></div>
-    <div class="sb-sec${col('fav')?' col':''}" data-sec="fav">
-      <div class="sb-h" data-sectoggle="fav">${chev('fav')}★ Favoriten <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>
-      <div class="sb-body">${favs_html}</div></div>
-    <div class="sb-sec sb-treesec${col('tree')?' col':''}" data-sec="tree">
-      <div class="sb-h" data-sectoggle="tree">${chev('tree')}🌳 Baum · ${esc(TREE.root)}</div>
+    <div class="sb-sec${sec('mnt')}" data-sec="mnt">
+      <div class="sb-h" data-sectoggle="mnt"><span class="sb-chev"></span><span class="sb-ti">Mountpoints</span>
+        <button class="sb-add" id="sb-mount" title="Cloud / USB / Netzwerk einbinden">＋</button></div>
+      <div class="sb-body"><div class="sb-inner">${mounts}</div></div></div>
+    <div class="sb-sec${sec('fav')}" data-sec="fav">
+      <div class="sb-h" data-sectoggle="fav"><span class="sb-chev"></span><span class="sb-ti">Favoriten</span>
+        <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>
+      <div class="sb-body"><div class="sb-inner">${favs_html}</div></div></div>
+    <div class="sb-sec sb-treesec${sec('tree')}" data-sec="tree">
+      <div class="sb-h" data-sectoggle="tree"><span class="sb-chev"></span><span class="sb-ti">Baum</span>
+        <span class="sb-h-tag">${esc(TREE.root)}</span></div>
       <div class="sb-body"><div class="tree-body" id="tree-body"></div></div></div>`;
-  // Sektion ein/ausklappen (Chevron / Header-Klick, NICHT der ＋-Button)
+  // Exklusiv-Toggle: Klick öffnet diese Sektion + schließt die anderen (Header-Klick, NICHT ＋)
   el.querySelectorAll('.sb-h[data-sectoggle]').forEach(h=>h.onclick=(ev)=>{
-    if(ev.target.closest('.sb-add')) return;   // ＋ = hinzufügen, nicht toggeln
-    const k=h.dataset.sectoggle; const sec=h.closest('.sb-sec');
-    const nowCol=!sec.classList.contains('col'); sec.classList.toggle('col', nowCol);
-    localStorage.setItem('sbCol_'+k, nowCol?'1':'0');
-    h.querySelector('.sb-chev').textContent=nowCol?'▸':'▾';
+    if(ev.target.closest('.sb-add')) return;
+    const k=h.dataset.sectoggle, sc=h.closest('.sb-sec');
+    const willOpen=sc.classList.contains('col');     // war zu → jetzt öffnen
+    el.querySelectorAll('.sb-sec').forEach(s=>s.classList.toggle('col', s!==sc || !willOpen));
+    localStorage.setItem('sbOpen', willOpen?k:'');   // leer = alle zu (Baum-Klick auf offenen schließt)
   });
   // Mountpoint-Klick = aktiver Pane dorthin
   el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=async(ev)=>{
@@ -1545,14 +1563,36 @@ async function renderTree(){
       toast('⏏','Ausgehängt','',null,null,false); ROOTS_CACHE=null; renderTree(); return; }
     sideGo(r.dataset.mr,''); });
   // Favoriten: navigieren + CRUD
-  el.querySelectorAll('.fav-row').forEach(r=>r.onclick=(ev)=>{
-    const idx=+r.dataset.fav;
-    if(ev.target.dataset.favdel!=null){ const f=favs(); f.splice(+ev.target.dataset.favdel,1); setFavs(f); renderTree(); return; }
-    if(ev.target.dataset.favren!=null){ const f=favs(); const nn=prompt('Favorit umbenennen:', f[idx].label); if(nn){ f[idx].label=nn; setFavs(f); renderTree(); } return; }
-    const f=favs()[idx]; sideGo(f.root, f.path);
+  el.querySelectorAll('.fav-row').forEach(r=>{
+    r.onclick=(ev)=>{
+      const idx=+r.dataset.fav;
+      if(ev.target.dataset.favdel!=null){ const f=favs(); f.splice(+ev.target.dataset.favdel,1); setFavs(f); renderTree(); return; }
+      if(ev.target.dataset.favren!=null){ const f=favs(); const nn=prompt('Favorit umbenennen:', f[idx].label); if(nn){ f[idx].label=nn; setFavs(f); renderTree(); } return; }
+      const f=favs()[idx]; sideGo(f.root, f.path);
+    };
+    // Favoriten untereinander per Drag sortieren
+    r.ondragstart=(ev)=>{ ev.dataTransfer.setData('text/x-orko-fav', r.dataset.fav); r.classList.add('dragging'); };
+    r.ondragend=()=>r.classList.remove('dragging');
+    r.ondragover=(ev)=>{ if(ev.dataTransfer.types.includes('text/x-orko-fav')){ ev.preventDefault(); r.classList.add('drop-into'); } };
+    r.ondragleave=()=>r.classList.remove('drop-into');
+    r.ondrop=(ev)=>{ r.classList.remove('drop-into');
+      const from=ev.dataTransfer.getData('text/x-orko-fav'); if(from==='') return;
+      ev.preventDefault(); const f=favs(); const [moved]=f.splice(+from,1); f.splice(+r.dataset.fav,0,moved); setFavs(f); renderTree(); };
   });
-  $('#sb-favadd').onclick=(ev)=>{ ev.stopPropagation(); const t=tab(CMD.active); const f=favs();
-    f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f); renderTree(); };
+  // Favoriten-Sektion als Drop-Zone: Ordner aus einem Pane hierher ziehen = merken
+  const favSec=el.querySelector('.sb-sec[data-sec="fav"]');
+  if(favSec){
+    favSec.ondragover=(ev)=>{ if(ev.dataTransfer.types.includes('application/x-orko')){ ev.preventDefault(); favSec.classList.add('fav-drop'); } };
+    favSec.ondragleave=(ev)=>{ if(!favSec.contains(ev.relatedTarget)) favSec.classList.remove('fav-drop'); };
+    favSec.ondrop=(ev)=>{ favSec.classList.remove('fav-drop');
+      const raw=ev.dataTransfer.getData('application/x-orko'); if(!raw) return; ev.preventDefault();
+      try{ const p=JSON.parse(raw); let added=0;
+        for(const rel of (p.rels||[])){ if(cmdFavAdd(p.root, rel)) added++; }
+        if(added) renderTree();
+      }catch(e){}
+    };
+  }
+  $('#sb-favadd').onclick=(ev)=>{ ev.stopPropagation(); cmdFavAdd(tab(CMD.active).root, tab(CMD.active).path); renderTree(); };
   const mb=$('#sb-mount'); if(mb) mb.onclick=(ev)=>{ ev.stopPropagation(); cmdMountManager(); };
   treeRenderLevel($('#tree-body'), '', 0);
 }
@@ -1639,23 +1679,38 @@ async function treeRenderLevel(container, path, depth){
   if(!container) return;
   const dirs=await treeChildren(TREE.root, path);
   for(const d of dirs){
-    const row=document.createElement('div'); row.style.paddingLeft=(6+depth*14)+'px'; row.dataset.rel=d.rel;
+    const row=document.createElement('div'); row.style.paddingLeft=(depth*15)+'px'; row.dataset.rel=d.rel;
     const isCur = tab(CMD.active).root===TREE.root && tab(CMD.active).path===d.rel;
-    row.className='tree-row'+(isCur?' cur':'');
     const exp=TREE.expanded.has(TREE.root+':'+d.rel);
-    row.innerHTML=`<span class="tree-tw">${d.has_sub?(exp?'▾':'▸'):'·'}</span><span class="tree-nm">${esc(d.name)}</span>`;
+    row.className='tree-row'+(isCur?' cur':'')+(d.has_sub?'':' leaf')+(exp?' open':'');
+    // Disclosure-Dreieck (echte Klickfläche, CSS-rotiert) · Ordner-Icon · Name
+    row.innerHTML=`<button class="tree-tw" ${d.has_sub?'':'tabindex="-1"'} aria-label="auf-/zuklappen"></button>`
+      +`<span class="tree-fi">${exp?TREE_ICO.open:TREE_ICO.closed}</span>`
+      +`<span class="tree-nm">${esc(d.name)}</span>`;
     container.appendChild(row);
     const kids=document.createElement('div'); kids.className='tree-kids'; container.appendChild(kids);
-    row.querySelector('.tree-tw').onclick=async(ev)=>{ ev.stopPropagation();
+    const toggle=async()=>{
       if(!d.has_sub) return;
       const key=TREE.root+':'+d.rel;
-      if(TREE.expanded.has(key)){ TREE.expanded.delete(key); kids.innerHTML=''; row.querySelector('.tree-tw').textContent='▸'; }
-      else { TREE.expanded.add(key); row.querySelector('.tree-tw').textContent='▾'; await treeRenderLevel(kids, d.rel, depth+1); }
+      if(TREE.expanded.has(key)){ TREE.expanded.delete(key); kids.innerHTML=''; row.classList.remove('open');
+        row.querySelector('.tree-fi').innerHTML=TREE_ICO.closed; }
+      else { TREE.expanded.add(key); row.classList.add('open');
+        row.querySelector('.tree-fi').innerHTML=TREE_ICO.open; await treeRenderLevel(kids, d.rel, depth+1); }
+      _treeSaveExpanded();   // State merken (überlebt Reload)
     };
-    row.querySelector('.tree-nm').onclick=()=>sideGo(TREE.root, d.rel);   // aktiver Pane
+    row.querySelector('.tree-tw').onclick=(ev)=>{ ev.stopPropagation(); toggle(); };
+    // Klick auf Name/Icon: navigieren + (falls Unterordner) gleich aufklappen — ein Klick, beides
+    const go=()=>{ sideGo(TREE.root, d.rel); if(d.has_sub && !TREE.expanded.has(TREE.root+':'+d.rel)) toggle(); };
+    row.querySelector('.tree-nm').onclick=go;
+    row.querySelector('.tree-fi').onclick=go;
     if(exp) await treeRenderLevel(kids, d.rel, depth+1);
   }
 }
+// Ordner-Icons für den Baum (offen/geschlossen) — klar als Ordner erkennbar
+const TREE_ICO={
+  closed: _svg('<path d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4L10 7h7.5A1.5 1.5 0 0 1 19 8.5v8A1.5 1.5 0 0 1 17.5 18h-13A1.5 1.5 0 0 1 3 16.5z"/>'),
+  open: _svg('<path d="M3 7a1.5 1.5 0 0 1 1.5-1.5h4L10 7h7.5A1.5 1.5 0 0 1 19 8.5"/><path d="M3 9h16.5l-1.8 7.2a1.5 1.5 0 0 1-1.45 1.3H4.4A1.5 1.5 0 0 1 3 16.5z"/>'),
+};
 
 // Settings-Dialog (nur ungefährliche Werte aus Server-Allowlist, editierbar)
 async function openSettings(){
