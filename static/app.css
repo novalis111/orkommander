@@ -1050,7 +1050,7 @@ footer span{color:var(--gold)}
 
 /* ── Pane-zu-Pane Drag + Cut/Copy-Markierung ── */
 .cmd-row.dragging{opacity:.4}
-.cmd-row[draggable="true"]{cursor:grab}
+.cmd-row[draggable="true"]{cursor:default}   /* Hover = Objekt (kein grab/pointer); Drag-Cursor zeigt der Browser beim Ziehen */
 .cmd-row.clip-cut{opacity:.45}                                   /* ausgeschnitten = ausgegraut */
 .cmd-row.clip-copy .cn{color:var(--cyan)}                        /* kopiert = cyan markiert */
 .cmd-row.clip-cut .cn,.cmd-row.clip-copy .cn{font-style:italic}
@@ -1314,3 +1314,13 @@ footer span{color:var(--gold)}
 .fav-row.drop-into{box-shadow:inset 0 2px 0 var(--cyan)}
 .sb-sec[data-sec="fav"].fav-drop{background:linear-gradient(90deg,#5fe3d815,transparent); outline:1px dashed var(--cyan-dim); outline-offset:-3px; border-radius:var(--radius-sm)}
 .sb-sec[data-sec="fav"].fav-drop .sb-empty{color:var(--cyan)}
+
+/* ── Mobile: Sidebar als Overlay-Drawer (frisst keine Pane-Breite) ── */
+@media(max-width:720px){
+  .cmd-main{position:relative}
+  .cmd-tree.open{position:absolute; top:0; bottom:0; left:0; z-index:40; width:min(82vw,300px);
+    box-shadow:6px 0 24px #000a; border-right:1px solid var(--bd-active)}
+  .cmd-tree.open::after{content:""; position:fixed; top:0; right:0; bottom:0; left:min(82vw,300px);
+    background:#0008; z-index:-1}   /* Backdrop (Klick fängt der Pane-Bereich ab) */
+  .cmd-panes{width:100%}            /* Panes bleiben voll breit, Sidebar liegt drüber */
+}

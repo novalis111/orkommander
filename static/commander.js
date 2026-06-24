@@ -1499,6 +1499,15 @@ const ROOT_ICON={orko_data:'🏠', orko:'📦', inbox:'☁', outbox:'☁'};
 
 async function renderTree(){
   const tgl=$('#act-tree'); if(tgl) tgl.classList.toggle('on', TREE.open);   // Toggle spiegelt Sidebar-Zustand
+  // Mobile: Klick in den Pane-Bereich schließt den Sidebar-Drawer (Backdrop-Konvention)
+  if(TREE.open && innerWidth<=720 && !window._treeBackdropWired){
+    window._treeBackdropWired=true;
+    document.addEventListener('pointerdown', (ev)=>{
+      if(innerWidth>720 || !TREE.open) return;
+      if(ev.target.closest('.cmd-tree') || ev.target.closest('#act-tree')) return;
+      if(ev.target.closest('.cmd-panes')) treeToggle();
+    });
+  }
   let el=$('#cmd-tree');
   if(!el){
     const panes=$('.cmd-panes');
