@@ -1185,3 +1185,12 @@ footer span{color:var(--gold)}
 .cs-hit .cp-l{display:flex; flex-direction:column; gap:2px; overflow:hidden}
 .cs-dir{color:var(--ash); font-size:10px}
 .cs-line{color:var(--cyan-dim); font-size:10.5px; font-family:'JetBrains Mono',monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+/* ── Kontextmenü-Politur: Shortcut-Hints + Konsequenz-Framing für Destruktives ── */
+.cmd-mi{display:flex; align-items:center; gap:10px}
+.cmd-mi-lbl{flex:1; white-space:nowrap}
+.cmd-mi-key{color:var(--ash); font-size:10.5px; font-family:'JetBrains Mono',monospace; opacity:.7; flex-shrink:0}
+.cmd-mi:hover .cmd-mi-key{opacity:.9}
+.cmd-mi.danger .cmd-mi-lbl{color:var(--ember)}
+.cmd-mi.danger:hover{background:#3a1410; color:var(--ember)}
+.cmd-mi-arr{margin-left:auto; color:var(--cyan); font-size:11px; flex-shrink:0}

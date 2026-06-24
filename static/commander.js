@@ -463,7 +463,7 @@ function cmdBcDropdown(i, anchor, dirs, current){
   pop.innerHTML=dirs.map((d,di)=>`<div class="cmd-mi${d.path===current?' cur':''}" data-di="${di}">📁 ${esc(d.label)}</div>`).join('');
   document.body.appendChild(pop);
   const r=anchor.getBoundingClientRect();
-  pop.style.left=Math.min(r.left, innerWidth-240)+'px'; pop.style.top=(r.bottom+2)+'px';
+  cmdPlaceMenu(pop, r.left, r.bottom+2);   // randsicher (clampt/flippt anhand echter Maße)
   pop.querySelectorAll('.cmd-mi').forEach(mi=>mi.onclick=(ev)=>{ ev.stopPropagation(); const d=dirs[+mi.dataset.di]; pop.remove(); cmdGo(i, d.path); });
   setTimeout(()=>document.addEventListener('click', ()=>{ document.querySelectorAll('.bc-pop').forEach(p=>p.remove()); }, {once:true}), 0);
 }
@@ -848,33 +848,58 @@ function cmdMenu(ev, i, e){
     if(e.name.toLowerCase().endsWith('.md')) items.push(['📕 Als PDF', ()=>cmdToTool('md2pdf', i, e)]);
     items.push(['✏️ Editieren', ()=>cmdView(i, e, 'edit')]);
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
+  // ── Zwischenablage + Transfer (logische Gruppe) ──
   items.push(['—', null]);
   if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
-  items.push(['📋 Kopieren (Strg+C)', ()=>cmdClipboard(i,'copy')]);
-  items.push(['✂ Ausschneiden (Strg+X)', ()=>cmdClipboard(i,'cut')]);
-  items.push([`➡ Direkt nach ${other.root}`, ()=>cmdTransferSel(i, true)]);
-  items.push(['✎ Umbenennen', ()=>cmdRename(i, e)]);
-  if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i)]);
-  items.push(['🗑 Löschen', ()=>cmdDeleteSel(i)]);
+  items.push(['📋 Kopieren', ()=>cmdClipboard(i,'copy'), 'Strg+C']);
+  items.push(['✂ Ausschneiden', ()=>cmdClipboard(i,'cut'), 'Strg+X']);
+  items.push([`➡ In anderen Pane (${other.root})`, ()=>cmdTransferSel(i, true), 'F5']);
+  // ── Umbenennen ──
+  items.push(['—', null]);
+  items.push(['✎ Umbenennen', ()=>cmdRename(i, e), 'F2']);
+  if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i), 'Shift+F2']);
+  // ── Destruktiv: abgetrennt + rot (Konsequenz-Framing) ──
+  items.push(['—', null]);
+  items.push(['🗑 Löschen', ()=>cmdDeleteSel(i), 'Entf', 'danger']);
   showMenu(ev.clientX, ev.clientY, items);
+}
+// Randsichere Menü-Platzierung: misst echte Maße, klappt nach oben/links wenn der Rand sonst abschneidet
+function cmdPlaceMenu(m, x, y){
+  const PAD=8; const r=m.getBoundingClientRect();
+  let left=x, top=y;
+  if(x + r.width > innerWidth - PAD)  left = Math.max(PAD, x - r.width);   // rechts kein Platz → nach links
+  if(y + r.height > innerHeight - PAD) top  = Math.max(PAD, y - r.height);  // unten kein Platz → nach oben
+  // falls das Menü höher als der Viewport ist: oben anpinnen + scrollen lassen
+  if(r.height > innerHeight - 2*PAD){ top=PAD; m.style.maxHeight=(innerHeight-2*PAD)+'px'; m.style.overflowY='auto'; }
+  m.style.left=Math.max(PAD,left)+'px'; m.style.top=top+'px';
 }
 function showMenu(x,y,items){
   let m=$('#cmd-menu'); if(m) m.remove();
   m=document.createElement('div'); m.id='cmd-menu'; m.className='cmd-menu';
-  // Item-Formate: ['—',null]=Separator · [label, fn]=Aktion · [label+' ▸', [subitems]]=Submenu (Array als 2. Element)
+  // Item-Formate: ['—',null]=Separator · [label, fn, hint?, 'danger'?]=Aktion · [label+' ▸', [subitems]]=Submenu
   const isSub = it => Array.isArray(it[1]);
-  m.innerHTML=items.map((it,i)=> it[0]==='—'?'<div class="cmd-sep"></div>'
-    :`<div class="cmd-mi${isSub(it)?' has-sub':''}" data-i="${i}">${it[0]}${isSub(it)?'<span class="cmd-mi-arr">▸</span>':''}</div>`).join('');
+  m.innerHTML=items.map((it,i)=>{
+    if(it[0]==='—') return '<div class="cmd-sep"></div>';
+    const sub=isSub(it), hint=(!sub && it[2])?`<span class="cmd-mi-key">${esc(it[2])}</span>`:'';
+    const danger=(!sub && it[3]==='danger')?' danger':'';
+    const arr=sub?'<span class="cmd-mi-arr">▸</span>':'';
+    return `<div class="cmd-mi${sub?' has-sub':''}${danger}" data-i="${i}"><span class="cmd-mi-lbl">${it[0]}</span>${hint}${arr}</div>`;
+  }).join('');
   document.body.appendChild(m);
-  m.style.left=Math.min(x, innerWidth-240)+'px'; m.style.top=Math.min(y, innerHeight-items.length*30)+'px';
-  m.querySelectorAll('.cmd-mi').forEach(mi=>{
+  // Randsicher positionieren: ECHTE Maße messen, dann clampen/flippen (statt Höhe zu raten).
+  // So ist das Menü an JEDEM Punkt voll benutzbar — auch unten-rechts in Galerie/Liste.
+  cmdPlaceMenu(m, x, y);
+  m.querySelectorAll(':scope > .cmd-mi').forEach(mi=>{
     const it=items[+mi.dataset.i];
     if(isSub(it)){
       mi.onmouseenter=()=>{ m.querySelectorAll('.cmd-submenu').forEach(s=>s.remove());
         const sub=document.createElement('div'); sub.className='cmd-menu cmd-submenu';
         sub.innerHTML=it[1].map((s,si)=> s[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-si="${si}">${s[0]}</div>`).join('');
         mi.appendChild(sub);
-        const r=mi.getBoundingClientRect(); if(r.right+220>innerWidth) sub.classList.add('flip-left');
+        // Submenu randsicher: horizontal UND vertikal flippen anhand echter Maße
+        const mr=mi.getBoundingClientRect(), sr=sub.getBoundingClientRect();
+        if(mr.right+sr.width>innerWidth-8) sub.classList.add('flip-left');
+        if(mr.top+sr.height>innerHeight-8) sub.style.top=(innerHeight-8-sr.height-mr.top)+'px';
         sub.querySelectorAll('.cmd-mi').forEach(si2=>si2.onclick=(ev)=>{ ev.stopPropagation(); const fn=it[1][+si2.dataset.si][1]; m.remove(); if(fn)fn(); }); };
       mi.onclick=(ev)=>ev.stopPropagation();   // Klick auf Submenu-Träger selbst tut nichts
     } else {
