@@ -1140,3 +1140,10 @@ footer span{color:var(--gold)}
 .bc-ellipsis:hover{color:var(--cyan)}
 .bc-pop{min-width:180px; max-height:50vh; overflow:auto}
 .bc-pop .cmd-mi.cur{color:var(--cyan); background:var(--surface-2)}
+
+/* ── Verzeichnis-Historie-Buttons im Pane-Kopf ── */
+.cmd-hist{display:inline-flex; gap:1px; flex-shrink:0}
+.cmd-hist .hb{background:#0f262a; border:1px solid var(--bd); color:var(--cyan); width:24px; height:26px;
+  border-radius:5px; cursor:pointer; font-size:11px; line-height:1; transition:.12s}
+.cmd-hist .hb:hover:not(:disabled){border-color:var(--gold); color:var(--gold-bright)}
+.cmd-hist .hb:disabled{opacity:.3; cursor:default}

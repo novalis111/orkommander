@@ -220,8 +220,26 @@ function cmdSortEntries(t){
     return s.dir==='desc'?-r:r;
   });
 }
+// Verzeichnis-Historie pro Pane (Browser-artig: Alt+← zurück, Alt+→ vorwärts)
+const HIST=[{stack:[], idx:-1},{stack:[], idx:-1}];
+let _navByHist=false;
+function histPush(i, root, path){
+  if(_navByHist) return;                                  // Zurück/Vorwärts erzeugt keinen neuen Eintrag
+  const h=HIST[i]; const cur=h.stack[h.idx];
+  if(cur && cur.root===root && cur.path===path) return;   // Duplikat (Reload) ignorieren
+  h.stack=h.stack.slice(0, h.idx+1);                      // Vorwärts-Zweig abschneiden
+  h.stack.push({root, path}); if(h.stack.length>100) h.stack.shift();
+  h.idx=h.stack.length-1;
+}
+function histGo(i, dir){
+  const h=HIST[i]; const ni=h.idx+dir;
+  if(ni<0 || ni>=h.stack.length) return;
+  h.idx=ni; const e=h.stack[ni]; const t=tab(i);
+  _navByHist=true; t.root=e.root; t.path=e.path; cmdLoad(i).finally(()=>{ _navByHist=false; });
+}
 async function cmdLoad(i, focusName){
   const t=tab(i);
+  histPush(i, t.root, t.path);
   try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json();
     t.entries=d.entries||[]; t.parent=d.parent;
   }catch(e){ t.entries=[]; }
@@ -289,6 +307,11 @@ function cmdRender(i){
   box.innerHTML=`
     <div class="cmd-tabs">${tabbar}</div>
     <div class="cmd-head">
+      <span class="cmd-hist">
+        <button class="hb" data-hist="-1" title="Zurück (Alt+←)"${HIST[i].idx<=0?' disabled':''}>◄</button>
+        <button class="hb" data-hist="1" title="Vorwärts (Alt+→)"${HIST[i].idx>=HIST[i].stack.length-1?' disabled':''}>►</button>
+        <button class="hb" data-hist="up" title="Eine Ebene hoch (Rücktaste)"${!t.path?' disabled':''}>▲</button>
+      </span>
       <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
       <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
       <span class="cmd-views">
@@ -312,6 +335,9 @@ function cmdRender(i){
     <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
+  // Verzeichnis-Historie-Buttons
+  box.querySelectorAll('.cmd-hist .hb').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation(); CMD.active=i;
+    const d=b.dataset.hist; if(d==='up') cmdGoUp(i); else histGo(i, +d); });
   // Breadcrumb: Segment-Sprung + Ellipsis-Dropdown (Zwischenebenen) + Geschwister-Dropdown (▾)
   box.querySelectorAll('.bc-seg[data-bc]').forEach(a=>a.onclick=(ev)=>{ ev.stopPropagation(); cmdGo(i, a.dataset.bc||''); });
   const bcMore=box.querySelector('.bc-ellipsis');
@@ -436,6 +462,33 @@ function cmdBcDropdown(i, anchor, dirs, current){
   pop.style.left=Math.min(r.left, innerWidth-240)+'px'; pop.style.top=(r.bottom+2)+'px';
   pop.querySelectorAll('.cmd-mi').forEach(mi=>mi.onclick=(ev)=>{ ev.stopPropagation(); const d=dirs[+mi.dataset.di]; pop.remove(); cmdGo(i, d.path); });
   setTimeout(()=>document.addEventListener('click', ()=>{ document.querySelectorAll('.bc-pop').forEach(p=>p.remove()); }, {once:true}), 0);
+}
+// Strg+G — Gehe zu Pfad (tippen → springen)
+function cmdGotoPath(i){
+  const t=tab(i);
+  const p=prompt('Gehe zu Pfad (relativ zur Wurzel '+t.root+'):', t.path||'');
+  if(p==null) return;
+  cmdGo(i, p.replace(/^\/+|\/+$/g,''));
+}
+// Strg+D — aktuellen Ordner als Lesezeichen (nutzt die vorhandene Favoriten-Infrastruktur)
+function cmdBookmarkAdd(i){
+  const t=tab(i); const f=favs();
+  if(f.some(x=>x.root===t.root && x.path===t.path)){ toast('★','Schon gemerkt', t.path||t.root, null,null,true); return; }
+  f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f);
+  if(TREE.open) renderTree();
+  toast('★','Lesezeichen gesetzt', t.path||t.root, null,null,false);
+}
+// Strg++ / Strg+- — Selektion per Glob-Muster (*.png …)
+function cmdSelectPattern(i, add){
+  const t=tab(i);
+  const pat=prompt((add?'Markieren':'Demarkieren')+' — Muster (z.B. *.png, foto*, *):', '*.png');
+  if(pat==null) return;
+  // Glob → RegExp (nur * und ? unterstützt, injection-frei da kein eval)
+  const rx=new RegExp('^'+pat.trim().replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$','i');
+  let n=0;
+  t.entries.forEach((e,ix)=>{ if(e.up||e.dir) return; if(rx.test(e.name)){ add?t.sel.add(ix):t.sel.delete(ix); n++; } });
+  cmdRender(i);
+  toast(add?'✓':'○', (add?'Markiert':'Demarkiert'), n+' Datei(en) · '+pat, null,null,false);
 }
 // Esc-Schließen für Custom-Overlays (orko-ask/agent-spawn/up-modal) — fokus-unabhängig, selbst-aufräumend
 function overlayEsc(el, closeFn){
@@ -896,11 +949,18 @@ function cmdKeys(ev){
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); return; }
+  // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
+  if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
+  if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
+  if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
+  if(mod && (k==='d'||k==='D')){ ev.preventDefault(); cmdBookmarkAdd(i); return; }     // Lesezeichen merken
+  if(mod && (k==='+'||k==='=')){ ev.preventDefault(); cmdSelectPattern(i, true); return; }   // Muster markieren
+  if(mod && k==='-'){ ev.preventDefault(); cmdSelectPattern(i, false); return; }              // Muster demarkieren
   // Esc im Hauptfenster: NICHT den Commander schließen (er IST die App → sonst schwarzer Screen).
   // Overlays (Lightbox/Modal/Filter/Hilfe) haben eigene Esc-Handler; hier nur ein offenes Filter-Feld schließen.
   if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
-  if(k==='g'||k==='G'){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie
+  if(k==='G' && !mod){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie (Shift+G; g bleibt Type-ahead frei)
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
