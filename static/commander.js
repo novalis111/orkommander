@@ -625,6 +625,7 @@ function cmdMenu(ev, i, e){
     items.push(['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)]);
     items.push(['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)]);
     items.push(['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)]);
+    items.push(['🎛️ Komposition steuern (ControlNet)', ()=>cmdToTool('controlnet', i, e)]);
     items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel, cmdImageList(i))]);
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);

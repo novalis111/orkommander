@@ -254,6 +254,23 @@ TOOLS = [
         "engine": "face_swap",
     },
     {
+        "id": "controlnet",
+        "icon": "🎛️",
+        "title": "Komposition steuern",
+        "subtitle": "ControlNet · Pose/Tiefe/Kanten · FLUX Union-Pro",
+        "kind": "render",
+        "fields": [
+            {"name": "image", "type": "file", "label": "Vorlage (Pose / Tiefenkarte / Kantenbild / Skizze)"},
+            {"name": "prompt", "type": "textarea", "label": "Was soll entstehen?",
+             "placeholder": "z.B. a knight in shining armor, dramatic lighting — folgt der Vorlagen-Struktur"},
+            {"name": "cn_strength", "type": "range", "label": "Stärke der Steuerung", "default": 0.7,
+             "min": 0.1, "max": 1.5, "step": 0.05},
+            {"name": "cn_end", "type": "range", "label": "Wirkt bis (Anteil der Schritte)", "default": 0.8,
+             "min": 0.3, "max": 1.0, "step": 0.05},
+        ],
+        "engine": "controlnet",
+    },
+    {
         "id": "supir",
         "icon": "💎",
         "title": "Foto-Restauration",
@@ -916,13 +933,17 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
                                "latent_image": ["24", 2], "seed": seed, "steps": 28,
                                "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
     elif engine == "controlnet":
+        # Union-Pro-CN erkennt den Typ (Kanten/Tiefe/Pose/Tile) aus dem Vorlagenbild selbst.
+        # Echte Stellschrauben: strength + Wirkungsfenster (start/end_percent). Aus params durchgereicht.
+        cn_strength = max(0.0, min(2.0, float(params.get("cn_strength", 0.7))))
+        cn_end = max(0.1, min(1.0, float(params.get("cn_end", 0.8))))
         wf["10"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": BASE_UNET}}
         wf["40"] = {"class_type": "ControlNetLoader", "inputs": {"control_net_name": CN_UNION}}
         wf["41"] = {"class_type": "LoadImage", "inputs": {"image": img}}
         wf["42"] = {"class_type": "ControlNetApplyAdvanced",
                     "inputs": {"positive": ["14", 0], "negative": ["13", 0],
                                "control_net": ["40", 0], "image": ["41", 0],
-                               "strength": 0.7, "start_percent": 0.0, "end_percent": 0.8,
+                               "strength": cn_strength, "start_percent": 0.0, "end_percent": cn_end,
                                "vae": ["12", 0]}}
         wf["15"] = {"class_type": "EmptySD3LatentImage",
                     "inputs": {"width": 1024, "height": 1024, "batch_size": 1}}

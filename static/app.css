@@ -1023,3 +1023,24 @@ footer span{color:var(--gold)}
 .mc-input{width:100%; box-sizing:border-box; background:#06100f; border:1px solid var(--cyan); border-radius:var(--radius-sm);
   color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px; padding:9px var(--space-3); outline:none;
   box-shadow:0 0 10px #1d6e6e44}
+
+/* ── Matrix-Scrollbars (Panes + scrollende Container) ── */
+.cmd-list, .mc-screen, .oa-answer, .cmd-tree, .as-out, #panel-body, .ch-box{
+  scrollbar-width: thin;                                   /* Firefox */
+  scrollbar-color: var(--cyan) transparent;
+}
+.cmd-list::-webkit-scrollbar, .mc-screen::-webkit-scrollbar, .oa-answer::-webkit-scrollbar,
+.cmd-tree::-webkit-scrollbar, .as-out::-webkit-scrollbar, #panel-body::-webkit-scrollbar,
+.ch-box::-webkit-scrollbar{ width:10px; height:10px }
+.cmd-list::-webkit-scrollbar-track, .mc-screen::-webkit-scrollbar-track, .oa-answer::-webkit-scrollbar-track,
+.cmd-tree::-webkit-scrollbar-track, .as-out::-webkit-scrollbar-track, #panel-body::-webkit-scrollbar-track,
+.ch-box::-webkit-scrollbar-track{ background:#06100f; border-left:1px solid var(--bd) }
+.cmd-list::-webkit-scrollbar-thumb, .mc-screen::-webkit-scrollbar-thumb, .oa-answer::-webkit-scrollbar-thumb,
+.cmd-tree::-webkit-scrollbar-thumb, .as-out::-webkit-scrollbar-thumb, #panel-body::-webkit-scrollbar-thumb,
+.ch-box::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,#1d6e6e,#13474a); border-radius:6px;
+  border:1px solid #5fe3d855; box-shadow:inset 0 0 6px #5fe3d844 }
+.cmd-list::-webkit-scrollbar-thumb:hover, .mc-screen::-webkit-scrollbar-thumb:hover,
+.oa-answer::-webkit-scrollbar-thumb:hover, .cmd-tree::-webkit-scrollbar-thumb:hover{
+  background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
+.cmd-list::-webkit-scrollbar-corner, .mc-screen::-webkit-scrollbar-corner{ background:#06100f }
