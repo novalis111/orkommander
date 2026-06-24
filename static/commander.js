@@ -1491,7 +1491,25 @@ async function cmdMountManager(){
       || '<div class="mnt-empty">Kein Wechseldatenträger erkannt.</div>';
     body.innerHTML=`<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
       <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
-      <div class="mnt-hint">Neue Cloud per CLI: <code>rclone config</code> → erscheint hier. OAuth (GDrive/Dropbox) einmalig im Browser, danach Klick.</div>`;
+      <div class="mnt-sec"><div class="mnt-h">🖧 Netzwerk-Freigabe (SMB)</div>
+        <div class="mnt-smb">
+          <input id="smb-url" placeholder="smb://nas.example.lan/share">
+          <div class="mnt-smb-cred"><input id="smb-user" placeholder="Benutzer (leer = anonym)"><input id="smb-pass" type="password" placeholder="Passwort"></div>
+          <button class="qa" id="smb-go">▸ einbinden</button>
+        </div></div>
+      <div class="mnt-hint">Neue Cloud per CLI: <code>rclone config</code> → erscheint hier (GDrive/Dropbox/OneDrive/S3/SFTP/Nextcloud). OAuth einmalig im Browser, danach Klick.</div>`;
+    const smbGo=$('#smb-go'); if(smbGo) smbGo.onclick=async()=>{
+      const url=$('#smb-url').value.trim(); if(!url.startsWith('smb://')){ toast('ℹ️','SMB-Adresse','Format: smb://host/share', null,null,true); return; }
+      smbGo.textContent='…'; smbGo.disabled=true;
+      const fd=new FormData(); fd.append('kind','smb'); fd.append('name',url);
+      fd.append('mount_user',$('#smb-user').value); fd.append('mount_pass',$('#smb-pass').value);
+      const r=await fetch(`${ROOT}/api/mounts/mount`,{method:'POST',body:fd});
+      if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){} toast('⚠️','SMB-Mount fehlgeschlagen',''+m,null,null,true); smbGo.textContent='▸ einbinden'; smbGo.disabled=false; return; }
+      const d=await r.json(); toast('🖧','Eingebunden', d.label||url, null,null,false); ROOTS_CACHE=null; renderTree(); if(d.root_key) sideGo(d.root_key,''); refresh();
+    };
+    $('#smb-pass')&&($('#smb-pass').onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') smbGo.click(); });
+    $('#smb-url')&&($('#smb-url').onkeydown=e=>e.stopPropagation());
+    $('#smb-user')&&($('#smb-user').onkeydown=e=>e.stopPropagation());
     body.querySelectorAll('[data-mount-rc]').forEach(b=>b.onclick=()=>doMount('rclone', b.dataset.mountRc, b));
     body.querySelectorAll('[data-mount-usb]').forEach(b=>b.onclick=()=>doMount('usb', b.dataset.mountUsb, b));
     body.querySelectorAll('[data-umount]').forEach(b=>b.onclick=async()=>{

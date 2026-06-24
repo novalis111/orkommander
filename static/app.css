@@ -1220,3 +1220,11 @@ footer span{color:var(--gold)}
 .mnt-empty{color:var(--ash); font-size:12px; font-style:italic; padding:6px 4px}
 .mnt-empty code,.mnt-hint code{background:#06100f; border:1px solid var(--bd); border-radius:4px; padding:1px 5px; font-size:11px; color:var(--cyan)}
 .mnt-hint{margin-top:10px; font-size:10.5px; color:var(--ash); font-style:italic; line-height:1.5}
+
+/* ── SMB-Eingabe im Mount-Manager ── */
+.mnt-smb{display:flex; flex-direction:column; gap:6px; padding:4px}
+.mnt-smb input{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:6px; padding:8px 10px; font:inherit; font-size:12.5px}
+.mnt-smb input:focus{outline:none; border-color:var(--cyan)}
+.mnt-smb-cred{display:flex; gap:6px}
+.mnt-smb-cred input{flex:1; min-width:0}
+.mnt-smb #smb-go{align-self:flex-start}

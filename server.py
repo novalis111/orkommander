@@ -1798,6 +1798,19 @@ def _is_mounted(path: Path) -> bool:
     return subprocess.run(["mountpoint", "-q", str(path)], capture_output=True).returncode == 0
 
 
+def _gvfs_ready() -> bool:
+    """gio/SMB braucht laufenden gvfsd-fuse + DBus-Session-Bus (siehe systemd-Override gvfs.conf)."""
+    import subprocess
+    bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
+    if not bus:
+        return False
+    # gvfsd-fuse spawnt on-demand; ein 'gio mount -l' triggert + prüft die Erreichbarkeit
+    try:
+        return subprocess.run(["gio", "mount", "-l"], capture_output=True, timeout=8).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 @app.get(f"{ROOT}/api/mounts/list")
 async def mounts_list() -> JSONResponse:
     """rclone-Remotes (fertig konfiguriert) + USB-Wechseldatenträger + Mount-Status."""
@@ -1828,7 +1841,9 @@ async def mounts_list() -> JSONResponse:
 
 
 @app.post(f"{ROOT}/api/mounts/mount")
-async def mounts_mount(kind: str = Form(...), name: str = Form("")) -> JSONResponse:
+async def mounts_mount(kind: str = Form(...), name: str = Form(""),
+                       mount_user: str = Form(""), mount_pass: str = Form(""),
+                       mount_domain: str = Form("")) -> JSONResponse:
     """kind=rclone (name=Remote) oder kind=usb (name=/dev/sdX1). Mountet via Linux-Tool, fügt Pfad zu ROOTS."""
     name = name.strip()
     if kind == "rclone":
@@ -1870,6 +1885,33 @@ async def mounts_mount(kind: str = Form(...), name: str = Form("")) -> JSONRespo
         key = "mnt_usb_" + re.sub(r"[^a-z0-9]", "", name.lower())
         ROOTS[key] = Path(path)
         return JSONResponse({"ok": True, "root_key": key, "label": Path(path).name})
+    elif kind == "smb":
+        # name = smb://host/share ; Credentials via Form (user/pass/domain), an gio über stdin.
+        if not name.startswith("smb://"):
+            raise HTTPException(400, "Erwarte smb://host/share")
+        if not _gvfs_ready():
+            raise HTTPException(503, "Netzwerk-Mounts (gvfs) nicht bereit — siehe Doku/SMB-Setup")
+        import subprocess
+        user = (mount_user or "").strip()
+        if user:
+            stdin_data = f"{user}\n{(mount_domain or 'WORKGROUP').strip()}\n{mount_pass or ''}\n".encode()
+            proc = subprocess.run(["gio", "mount", name], input=stdin_data,
+                                  capture_output=True, timeout=30)
+        else:
+            proc = subprocess.run(["gio", "mount", "-a", name], capture_output=True, timeout=30)  # anonym
+        if proc.returncode != 0:
+            raise HTTPException(500, f"SMB-Mount fehlgeschlagen: {proc.stderr.decode()[:200]}")
+        # gvfs-FUSE-Pfad finden: /run/user/UID/gvfs/smb-share:server=...,share=...
+        gvfs = Path(f"/run/user/{os.getuid()}/gvfs")
+        host = name[6:].split("/")[0]
+        share = name.rstrip("/").split("/")[-1]
+        target = next((d for d in gvfs.glob("smb-share:*")
+                       if host in d.name and share in d.name), None) if gvfs.is_dir() else None
+        if not target:
+            raise HTTPException(500, "SMB gemountet, aber gvfs-Pfad nicht gefunden (gvfsd-fuse aktiv?)")
+        key = "mnt_smb_" + re.sub(r"[^a-z0-9]", "", (host + share).lower())
+        ROOTS[key] = target
+        return JSONResponse({"ok": True, "root_key": key, "label": f"{host}/{share}"})
     raise HTTPException(400, "Unbekannter Mount-Typ")
 
 
@@ -1884,7 +1926,16 @@ async def mounts_unmount(root_key: str = Form(...)) -> JSONResponse:
         if _is_mounted(p):
             subprocess.run(["fusermount3", "-u", "-z", str(p)], capture_output=True)  # lazy
     elif root_key.startswith("mnt_usb_"):
-        subprocess.run(["udisksctl", "unmount", "-b", str(p), "--no-user-interaction"], capture_output=True)
+        # udisksctl unmount braucht das Block-Device, nicht den Mount-Pfad → via findmnt auflösen
+        dev = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "--target", str(p)],
+                             capture_output=True, text=True).stdout.strip()
+        if dev:
+            subprocess.run(["udisksctl", "unmount", "-b", dev, "--no-user-interaction"], capture_output=True)
+    elif root_key.startswith("mnt_smb_"):
+        # gvfs-Pfadname → smb://-URL rekonstruieren: smb-share:server=HOST,share=SHARE
+        m = re.search(r"server=([^,]+),share=([^,/]+)", p.name)
+        if m:
+            subprocess.run(["gio", "mount", "-u", f"smb://{m.group(1)}/{m.group(2)}"], capture_output=True)
     ROOTS.pop(root_key, None)
     return JSONResponse({"ok": True})
 
