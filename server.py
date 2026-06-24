@@ -1783,19 +1783,43 @@ async def fs_save(root: str = Form(...), path: str = Form(...),
     return JSONResponse({"saved": True, "path": path})
 
 
+# ── Operation-Log + Papierkorb (Undo-Fundament, Strg+Z) ──
+# In-Memory LIFO-Stack (überlebt keinen Neustart — "letzte Aktionen zurück", kein Versionssystem).
+# Trash bleibt persistent auf Platte unter .orko_web/trash/.
+TRASH_DIR = OUT_DIR / "trash"
+OP_LOG: list[dict] = []
+_op_seq = 0
+
+
+def _record_op(op: dict) -> None:
+    global _op_seq
+    _op_seq += 1
+    op["id"] = _op_seq
+    OP_LOG.append(op)
+    if len(OP_LOG) > 200:
+        OP_LOG.pop(0)
+
+
+def _to_trash(target: Path) -> Path:
+    """Verschiebt nach Trash statt Hard-Delete. Gibt den Trash-Pfad zurück (für Undo)."""
+    import shutil as _sh
+    TRASH_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = uuid.uuid4().hex[:8]
+    dest = TRASH_DIR / f"{stamp}__{target.name}"
+    _sh.move(str(target), str(dest))
+    return dest
+
+
 @app.post(f"{ROOT}/api/fs/delete")
 async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
     target = _safe(root, path)
     if target in (r.resolve() for r in ROOTS.values()):
         raise HTTPException(400, "Wurzel kann nicht geloescht werden")
-    if target.is_dir():
-        import shutil as _sh
-        _sh.rmtree(target)
-    elif target.is_file():
-        target.unlink()
-    else:
+    if not target.exists():
         raise HTTPException(404, "nicht gefunden")
-    return JSONResponse({"deleted": True})
+    trashed = _to_trash(target)        # Papierkorb statt rmtree/unlink → wiederherstellbar
+    _record_op({"type": "delete", "orig_root": root, "orig_path": path, "trash": str(trashed)})
+    return JSONResponse({"deleted": True, "undoable": True})
 
 
 @app.post(f"{ROOT}/api/fs/move")
@@ -1814,8 +1838,11 @@ async def fs_move(src_root: str = Form(...), src_path: str = Form(...),
         dst = dst_base / f"{src.stem}_copy{src.suffix}"
     if copy:
         (_sh.copytree if src.is_dir() else _sh.copyfile)(src, dst)
+        _record_op({"type": "copy", "made_root": dst_root, "made_path": str(dst.relative_to(ROOTS[dst_root].resolve()))})
     else:
         _sh.move(str(src), str(dst))
+        _record_op({"type": "move", "from_root": src_root, "from_path": src_path,
+                    "to_root": dst_root, "to_path": str(dst.relative_to(ROOTS[dst_root].resolve()))})
     return JSONResponse({"ok": True, "name": dst.name})
 
 
@@ -1830,7 +1857,48 @@ async def fs_rename(root: str = Form(...), path: str = Form(...),
     if dst.exists() and dst != src:                 # kein stilles Überschreiben
         raise HTTPException(409, f"'{safe_name}' existiert bereits")
     src.rename(dst)
+    rel_parent = str(src.relative_to(ROOTS[root].resolve()).parent)
+    new_rel = (rel_parent + "/" + safe_name).lstrip("/")
+    _record_op({"type": "rename", "root": root, "from_path": new_rel, "old_name": src.name})
     return JSONResponse({"ok": True, "name": dst.name})
+
+
+@app.post(f"{ROOT}/api/fs/undo")
+async def fs_undo() -> JSONResponse:
+    """Macht die letzte Datei-Operation rückgängig (LIFO). Delete→aus Trash, Move→zurück,
+    Rename→alter Name, Copy→Kopie löschen (in Trash)."""
+    import shutil as _sh
+    if not OP_LOG:
+        raise HTTPException(400, "Nichts rückgängig zu machen")
+    op = OP_LOG.pop()
+    t = op["type"]
+    try:
+        if t == "delete":
+            orig = _safe(op["orig_root"], op["orig_path"])
+            _sh.move(op["trash"], str(orig)); desc = f"Wiederhergestellt: {orig.name}"
+        elif t == "move":
+            cur = _safe(op["to_root"], op["to_path"]); back = _safe(op["from_root"], op["from_path"])
+            back.parent.mkdir(parents=True, exist_ok=True); _sh.move(str(cur), str(back)); desc = f"Zurückverschoben: {back.name}"
+        elif t == "rename":
+            cur = _safe(op["root"], op["from_path"]); old = cur.parent / op["old_name"]
+            cur.rename(old); desc = f"Name zurück: {op['old_name']}"
+        elif t == "copy":
+            made = _safe(op["made_root"], op["made_path"]); _to_trash(made); desc = f"Kopie entfernt: {made.name}"
+        else:
+            raise HTTPException(400, "Nicht rückgängig-fähig")
+    except (OSError, KeyError) as e:
+        raise HTTPException(500, f"Undo fehlgeschlagen: {e}")
+    return JSONResponse({"ok": True, "desc": desc, "remaining": len(OP_LOG)})
+
+
+@app.get(f"{ROOT}/api/fs/undo-info")
+async def fs_undo_info() -> JSONResponse:
+    """Was würde Undo rückgängig machen? (für Button-Label/Tooltip)"""
+    if not OP_LOG:
+        return JSONResponse({"available": False})
+    op = OP_LOG[-1]
+    label = {"delete": "Löschen", "move": "Verschieben", "rename": "Umbenennen", "copy": "Kopieren"}.get(op["type"], op["type"])
+    return JSONResponse({"available": True, "label": label, "count": len(OP_LOG)})
 
 
 @app.post(f"{ROOT}/api/fs/batch-rename")

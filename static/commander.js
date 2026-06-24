@@ -482,6 +482,15 @@ function cmdBookmarkAdd(i){
   if(TREE.open) renderTree();
   toast('★','Lesezeichen gesetzt', t.path||t.root, null,null,false);
 }
+// Undo letzte Datei-Operation (Strg+Z) — Delete aus Trash, Move/Rename zurück
+async function cmdUndo(){
+  const r=await fetch(`${ROOT}/api/fs/undo`,{method:'POST'});
+  if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){}
+    toast('↩️','Nichts rückgängig', ''+m, null,null,true); return; }
+  const d=await r.json();
+  cmdLoad(0); cmdLoad(1);
+  toast('↩️','Rückgängig', d.desc||'', null,null,false);
+}
 // Ordnergröße rekursiv berechnen (Total-Commander Strg+Space)
 async function cmdFolderSize(i, e){
   const t=tab(i);
@@ -1015,6 +1024,8 @@ function cmdKeys(ev){
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
+  if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
+  if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
   if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
   if(mod && (k==='d'||k==='D')){ ev.preventDefault(); cmdBookmarkAdd(i); return; }     // Lesezeichen merken
   if(mod && (k==='+'||k==='=')){ ev.preventDefault(); cmdSelectPattern(i, true); return; }   // Muster markieren
@@ -1117,6 +1128,57 @@ function cmdHelpOverlay(){
     <div class="ch-f">Esc oder ? schließt</div></div>`;
   el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.ch-f')) el.remove(); };
   document.body.appendChild(el);
+}
+
+// Command-Palette (Strg+P) — Fuzzy-Suche über alle Aktionen/Tools/Ordner. Multiplikator: alles ohne Shortcut-Lernen.
+function cmdPalette(){
+  if($('#cmd-pal')){ $('#cmd-pal').remove(); return; }
+  const i=CMD.active, t=tab(i);
+  const cmds=[];
+  // statische Aktionen
+  cmds.push(
+    {label:'Neuer Ordner', hint:'F7', run:()=>cmdMkdir(i)},
+    {label:'Neue Markdown-Datei', hint:'', run:()=>cmdNewFile(i)},
+    {label:'Dateien hochladen', hint:'', run:()=>uploadOpen(t.root,t.path)},
+    {label:'Gehe zu Pfad…', hint:'Strg+G', run:()=>cmdGotoPath(i)},
+    {label:'Lesezeichen setzen', hint:'Strg+D', run:()=>cmdBookmarkAdd(i)},
+    {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
+    {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
+    {label:'Rückgängig (letzte Aktion)', hint:'Strg+Z', run:()=>cmdUndo()},
+    {label:'Werkzeug-Galerie', hint:'G', run:()=>toolGallery()},
+    {label:'Agent hier starten', hint:'', run:()=>agentSpawn(t.root,t.path)},
+    {label:'Laufende Missionen', hint:'', run:()=>missionList()},
+    {label:'Baum ein/aus', hint:'T', run:()=>treeToggle()},
+    {label:'Tastatur-Hilfe', hint:'?', run:()=>cmdHelpOverlay()},
+  );
+  // Tools (render)
+  (typeof TOOLS!=='undefined'?TOOLS:[]).filter(x=>x.kind==='render').forEach(x=>{
+    cmds.push({label:'🛠 '+x.title, hint:x.subtitle||'', run:()=>{
+      const c=(t.cur!=null)?t.entries[t.cur]:null; const needsFile=(x.fields||[]).some(f=>f.type==='file'||f.type==='multifile');
+      if(needsFile && c && !c.up && c.kind==='image') cmdToTool(x.id,i,c); else { window.cmdOutTarget={root:t.root,path:t.path}; openTool(x); } }});
+  });
+  // Mounts + Favoriten → hinspringen
+  CMD.roots.forEach(([k,l])=>cmds.push({label:'📂 '+l.replace(/^\S+\s/,''), hint:k, run:()=>sideGo(k,'')}));
+  favs().forEach(f=>cmds.push({label:'★ '+f.label, hint:f.root, run:()=>sideGo(f.root,f.path)}));
+
+  const el=document.createElement('div'); el.id='cmd-pal'; el.className='cmd-pal-ov';
+  el.innerHTML=`<div class="cp-box"><input class="cp-in" id="cp-in" placeholder="Befehl, Werkzeug oder Ordner… (Tippen filtert, ↑↓ Enter)">
+    <div class="cp-list" id="cp-list"></div></div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  const inp=$('#cp-in'), list=$('#cp-list'); let sel=0, shown=cmds;
+  const fuzzy=(q,s)=>{ q=q.toLowerCase(); s=s.toLowerCase(); let j=0; for(const ch of q){ j=s.indexOf(ch,j); if(j<0) return false; j++; } return true; };
+  const render=()=>{ list.innerHTML=shown.map((c,n)=>`<div class="cp-item${n===sel?' sel':''}" data-n="${n}"><span class="cp-l">${esc(c.label)}</span><span class="cp-h">${esc(c.hint||'')}</span></div>`).join('')||'<div class="cp-empty">— nichts gefunden —</div>';
+    const s=list.querySelector('.cp-item.sel'); if(s) s.scrollIntoView({block:'nearest'}); };
+  const filter=()=>{ const q=inp.value.trim(); shown=q?cmds.filter(c=>fuzzy(q,c.label+' '+c.hint)):cmds; sel=0; render(); };
+  inp.oninput=filter;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=Math.min(sel+1,shown.length-1); render(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=Math.max(sel-1,0); render(); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); const c=shown[sel]; el.remove(); if(c) c.run(); }
+    else if(ev.key==='Escape'){ el.remove(); } };
+  list.onclick=(ev)=>{ const it=ev.target.closest('.cp-item'); if(it){ const c=shown[+it.dataset.n]; el.remove(); if(c) c.run(); } };
+  filter(); inp.focus();
 }
 
 // Zentrale Tool-Galerie — alle Werkzeuge gruppiert entdeckbar (W5)
