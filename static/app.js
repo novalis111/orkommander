@@ -320,10 +320,19 @@ async function refreshQueue(){
       info=(j.started&&j.finished)?`${Math.round(j.finished-j.started)}s`:''; }
     else { badge='<span class="qb err">✕ Fehler</span>'; info=(j.error||'').slice(0,40); }
     const thumb=(st==='done'&&j.result&&j.result[0])?`<img class="q-thumb" src="${j.result[0]}" onclick="openLightboxUrl('${j.result[0]}')">`:`<span class="q-ic">${j.icon||'✨'}</span>`;
+    const goFolder=(j.out_root)?`<button class="q-go" data-go="${esc(j.out_root)}|${esc(j.out_path||'')}" title="Ordner im Commander öffnen">📂 Ordner</button>`:'';
     return `<div class="qrow ${st}">${thumb}
       <div class="q-info"><div class="q-label">${esc(j.label||'Bild')}</div>
-      <div class="q-meta">${badge} <small>${esc(info)}</small></div></div></div>`;
+      <div class="q-meta">${badge} <small>${esc(info)}</small></div></div>${goFolder}</div>`;
   }).join('');
+  // „📂 Ordner" → Commander im Ziel-Ordner öffnen (aktiver Pane), Queue schließen
+  box.querySelectorAll('.q-go[data-go]').forEach(b=>b.onclick=()=>{
+    const [root, path]=b.dataset.go.split('|');
+    closeModal();
+    if(typeof cmdGoTo==='function'){ cmdGoTo(root, path); }
+    else if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit();
+      const t=tab(CMD.active); t.root=root; t.path=path; cmdLoad(CMD.active); }
+  });
 }
 
 // Job-Dock beim Laden aus dem Server rekonstruieren (ueberlebt Reload)
@@ -470,17 +479,21 @@ function lbGo(delta){
   lbCrossfade(lb.url, it.rel.split('/').pop());
 }
 function lbCrossfade(url, name){
-  const stage=$('#lb-stage'); const cur=$('#lb-img'); if(!stage||!cur) return;
-  const next=document.createElement('img'); next.id='lb-img'; next.className='lb-layer'; next.style.opacity='0';
-  next.src=url;
-  const swap=()=>{ next.style.opacity='1'; cur.style.opacity='0'; cur.id='lb-img-old';
-    setTimeout(()=>{ cur.remove(); }, 650); lbApply();
+  const stage=$('#lb-stage'); const curImg=$('#lb-img'); if(!stage||!curImg) return;
+  const oldLayer=curImg.closest('.lb-layer');
+  const layer=document.createElement('div'); layer.className='lb-layer lb-enter';
+  const img=document.createElement('img'); img.id='lb-img-new'; img.src=url; layer.appendChild(img);
+  const reveal=()=>{
+    stage.appendChild(layer);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{ layer.classList.remove('lb-enter'); }));  // Fade+Zoom-In
+    if(oldLayer){ oldLayer.style.opacity='0'; setTimeout(()=>oldLayer.remove(), 600); }
+    img.id='lb-img';                                  // wird das aktive Bild (für lbApply/Pan)
+    lbApply();
     const nm=$('.lb-name'); if(nm) nm.textContent=name;
     const pg=$('#lb-page'); if(pg) pg.textContent=`${lb.idx+1} / ${lb.list.length}`;
-    if(lb.list[lb.idx+1]){ const pre=new Image(); pre.src=`${ROOT}/api/fs/raw?root=${lb.list[lb.idx+1].root}&path=${encodeURIComponent(lb.list[lb.idx+1].rel)}`; }
+    const nx=lb.list[lb.idx+1]; if(nx){ const pre=new Image(); pre.src=`${ROOT}/api/fs/raw?root=${nx.root}&path=${encodeURIComponent(nx.rel)}`; }
   };
-  cur.classList.add('lb-layer'); stage.appendChild(next);
-  if(next.complete) requestAnimationFrame(swap); else next.onload=()=>requestAnimationFrame(swap);
+  if(img.complete) reveal(); else img.onload=reveal;
 }
 function lbPlay(){
   if(lb.autoplay){ lbStop(); return; }
@@ -516,7 +529,7 @@ function showLightbox(url, name){
       <button class="lb-btn danger" onclick="lbDelete()" title="Löschen">🗑</button>`:''}
       <button class="lb-btn" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
     </div>
-    <div class="lb-stage" id="lb-stage"><img id="lb-img" class="lb-layer" src="${url}"></div>
+    <div class="lb-stage" id="lb-stage"><div class="lb-layer"><img id="lb-img" src="${url}"></div></div>
     <div class="lb-foot">${lb.list&&lb.list.length>1?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · F = Vollbild · Esc = schließen</div>
     <div id="lb-panel"></div>`;
   el.classList.add('open');

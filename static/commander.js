@@ -345,6 +345,11 @@ function cmdRender(i){
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
 function cmdGo(i,path){ const t=tab(i); t.path=path; cmdLoad(i); }
+// Externer Sprung (z.B. aus der Render-Queue): aktiven Pane in root/path öffnen
+function cmdGoTo(root, path){
+  const t=tab(CMD.active); t.root=root; t.path=path||''; t.cur=0; t.sel=new Set();
+  cmdLoad(CMD.active);
+}
 // Alle Bilder des Pane (in Anzeige-Reihenfolge) für die Diashow → [{root,rel}]
 function cmdImageList(i){
   const t=tab(i);

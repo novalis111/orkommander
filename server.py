@@ -992,7 +992,10 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
     JOBS[job_id] = {"id": job_id, "status": "queued", "tool": tool,
                     "icon": _tool.get("icon", "✨"),
                     "label": (prompt or _tool.get("title", "Bild"))[:48],
-                    "result": [], "error": None, "ts": time.time()}
+                    "result": [], "error": None, "ts": time.time(),
+                    # Ziel-Ordner für „im Commander öffnen" (leer = Default flux_renders)
+                    "out_root": out_root if (out_root and out_root in ROOTS) else "orko_data",
+                    "out_path": out_path or "renders"}
     # In-Place-Edit: Ergebnis NEBEN die Quelldatei (gleicher Ordner) statt flux_renders
     out_override = None
     if out_root and out_root in ROOTS:
@@ -1027,7 +1030,7 @@ async def jobs_list() -> JSONResponse:
     items = sorted(JOBS.values(), key=lambda j: j.get("ts", 0), reverse=True)[:30]
     return JSONResponse([{k: j.get(k) for k in
                           ("id", "status", "icon", "label", "result", "error",
-                           "ts", "started", "finished")}
+                           "ts", "started", "finished", "out_root", "out_path")}
                          for j in items])
 
 
