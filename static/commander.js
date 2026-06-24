@@ -290,7 +290,7 @@ function cmdRender(i){
     <div class="cmd-tabs">${tabbar}</div>
     <div class="cmd-head">
       <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
-      <span class="cmd-path" title="/${esc(t.path)}">/${esc(t.path)}</span>
+      <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
       <span class="cmd-views">
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
       </span>
@@ -312,6 +312,7 @@ function cmdRender(i){
     <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
+  box.querySelectorAll('.bc-seg').forEach(a=>a.onclick=(ev)=>{ ev.stopPropagation(); cmdGo(i, a.dataset.bc||''); });  // Breadcrumb-Navigation
   box.querySelectorAll('.ccol[data-sort]').forEach(c=>c.onclick=()=>{
     const by=c.dataset.sort, cur=cmdSort();
     cmdSetSort(by, (cur.by===by && cur.dir==='asc')?'desc':'asc');
@@ -387,6 +388,14 @@ function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i);
 function cmdGo(i,path,focusName){ const t=tab(i); t.path=path; cmdLoad(i,focusName); }
 // Hoch ins Eltern-Verzeichnis, Cursor auf den Ordner setzen, aus dem man kam (kein Reset auf 0)
 function cmdGoUp(i){ const t=tab(i); if(!t.path) return; const cameFrom=t.path.split('/').pop(); cmdGo(i, t.parent||'', cameFrom); }
+// Klickbare Breadcrumb: jedes Segment springt zu seiner Ebene
+function cmdBreadcrumb(t){
+  const rootLbl=(CMD.roots.find(r=>r[0]===t.root)||[])[1]||t.root;
+  const segs=(t.path||'').split('/').filter(Boolean);
+  let acc=''; const parts=[`<a class="bc-seg bc-root" data-bc="">${esc(rootLbl.replace(/^\S+\s/,''))}</a>`];
+  segs.forEach(s=>{ acc = acc ? acc+'/'+s : s; parts.push(`<span class="bc-sep">/</span><a class="bc-seg" data-bc="${esc(acc)}">${esc(s)}</a>`); });
+  return parts.join('');
+}
 // Esc-Schließen für Custom-Overlays (orko-ask/agent-spawn/up-modal) — fokus-unabhängig, selbst-aufräumend
 function overlayEsc(el, closeFn){
   const h=(ev)=>{ if(ev.key==='Escape'){ ev.stopImmediatePropagation();

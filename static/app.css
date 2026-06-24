@@ -1119,3 +1119,11 @@ footer span{color:var(--gold)}
 .tg-nm{flex:1; line-height:1.2}
 .tg-tool.locked{opacity:.5; cursor:not-allowed}
 .tg-lock{position:absolute; top:6px; right:8px; font-size:11px}
+
+/* ── Breadcrumb-Pfad im Pane-Kopf (W6) ── */
+.cmd-path{display:flex; align-items:center; gap:1px}
+.bc-seg{color:var(--ash); cursor:pointer; padding:1px 4px; border-radius:4px; transition:.12s; white-space:nowrap}
+.bc-seg:hover{color:var(--cyan); background:var(--surface-2)}
+.bc-seg.bc-root{color:var(--cyan-dim); font-weight:600}
+.bc-seg:last-child{color:var(--parch)}
+.bc-sep{color:var(--ash); opacity:.5; flex-shrink:0}
