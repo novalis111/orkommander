@@ -1762,8 +1762,131 @@ async def fs_roots() -> JSONResponse:
     out = []
     for key, p in ROOTS.items():
         disp = str(p).replace(home, "~", 1)
-        out.append({"key": key, "path": disp, "exists": p.exists()})
+        # Mount-Roots kriegen ein lesbares Label (rclone-Remote-Name / USB-Label)
+        label = None
+        if key.startswith("mnt_rc_"):
+            label = "☁ " + key[len("mnt_rc_"):]
+        elif key.startswith("mnt_usb_"):
+            label = "🔌 " + p.name
+        out.append({"key": key, "path": disp, "exists": p.exists(), "label": label,
+                    "mount": key.startswith("mnt_")})
     return JSONResponse(out)
+
+
+# ── Mount-Orchestrierung: orkommander steuert NUR die Linux-Tools (rclone/udisksctl), mountet nie selbst ──
+MOUNTS_DIR = HOME / "mounts"
+RCLONE_CACHE = HOME / ".cache/rclone-vfs"
+_RNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")   # erlaubte rclone-Remote-Namen (injection-sicher)
+
+
+def _rclone_remotes() -> list[dict]:
+    import subprocess
+    try:
+        r = subprocess.run(["rclone", "listremotes", "--long"], capture_output=True, text=True, timeout=10)
+        out = []
+        for ln in r.stdout.splitlines():
+            if ":" in ln:
+                name, _, typ = ln.partition(":")
+                out.append({"name": name.strip(), "type": typ.strip()})
+        return out
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def _is_mounted(path: Path) -> bool:
+    import subprocess
+    return subprocess.run(["mountpoint", "-q", str(path)], capture_output=True).returncode == 0
+
+
+@app.get(f"{ROOT}/api/mounts/list")
+async def mounts_list() -> JSONResponse:
+    """rclone-Remotes (fertig konfiguriert) + USB-Wechseldatenträger + Mount-Status."""
+    import subprocess
+    remotes = []
+    for rm in _rclone_remotes():
+        mp = MOUNTS_DIR / f"rc_{rm['name']}"
+        remotes.append({**rm, "mounted": mp.exists() and _is_mounted(mp),
+                        "root_key": f"mnt_rc_{rm['name']}"})
+    # USB via lsblk (Wechseldatenträger, nicht gemountet)
+    usb = []
+    try:
+        lb = subprocess.run(["lsblk", "-J", "-o", "NAME,PATH,SIZE,TYPE,MOUNTPOINT,FSTYPE,LABEL,RM,HOTPLUG"],
+                            capture_output=True, text=True, timeout=10)
+        data = json.loads(lb.stdout)
+
+        def walk(nodes):
+            for n in nodes:
+                if n.get("type") == "part" and (n.get("rm") or n.get("hotplug")) and n.get("fstype"):
+                    usb.append({"dev": n["path"], "size": n.get("size"), "label": n.get("label") or n["name"],
+                                "mounted": bool(n.get("mountpoint")), "mountpoint": n.get("mountpoint")})
+                if n.get("children"):
+                    walk(n["children"])
+        walk(data.get("blockdevices", []))
+    except (OSError, json.JSONDecodeError, subprocess.SubprocessError):
+        pass
+    return JSONResponse({"remotes": remotes, "usb": usb, "rclone": bool(remotes) or True})
+
+
+@app.post(f"{ROOT}/api/mounts/mount")
+async def mounts_mount(kind: str = Form(...), name: str = Form("")) -> JSONResponse:
+    """kind=rclone (name=Remote) oder kind=usb (name=/dev/sdX1). Mountet via Linux-Tool, fügt Pfad zu ROOTS."""
+    name = name.strip()
+    if kind == "rclone":
+        if not _RNAME_RE.match(name) or name not in {r["name"] for r in _rclone_remotes()}:
+            raise HTTPException(400, "Unbekanntes rclone-Remote")
+        mp = MOUNTS_DIR / f"rc_{name}"
+        mp.mkdir(parents=True, exist_ok=True)
+        RCLONE_CACHE.mkdir(parents=True, exist_ok=True)
+        if _is_mounted(mp):
+            ROOTS[f"mnt_rc_{name}"] = mp
+            return JSONResponse({"ok": True, "already": True, "root_key": f"mnt_rc_{name}"})
+        proc = await asyncio.create_subprocess_exec(
+            "rclone", "mount", f"{name}:", str(mp), "--daemon", "--daemon-wait", "15s",
+            "--vfs-cache-mode", "full", "--dir-cache-time", "30s", "--poll-interval", "10s",
+            "--vfs-cache-max-age", "12h", "--vfs-cache-max-size", "10G",
+            "--cache-dir", str(RCLONE_CACHE),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        # Non-blocking: kurz auf Bereitschaft pollen statt auf den Daemon-Exit zu warten
+        for _ in range(24):
+            await asyncio.sleep(0.5)
+            if _is_mounted(mp):
+                ROOTS[f"mnt_rc_{name}"] = mp
+                return JSONResponse({"ok": True, "root_key": f"mnt_rc_{name}", "label": name})
+        # noch nicht fertig — Daemon läuft weiter, Mount erscheint gleich (kein Fehler)
+        ROOTS[f"mnt_rc_{name}"] = mp
+        return JSONResponse({"ok": True, "pending": True, "root_key": f"mnt_rc_{name}", "label": name})
+    elif kind == "usb":
+        if not name.startswith("/dev/"):
+            raise HTTPException(400, "Ungültiges Gerät")
+        import subprocess
+        r = subprocess.run(["udisksctl", "mount", "-b", name, "--no-user-interaction"],
+                           capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            raise HTTPException(500, f"USB-Mount fehlgeschlagen: {r.stderr[:200]}")
+        fm = subprocess.run(["findmnt", "-n", "-o", "TARGET", "--source", name], capture_output=True, text=True)
+        path = fm.stdout.strip()
+        if not path:
+            raise HTTPException(500, "Mount-Pfad nicht gefunden")
+        key = "mnt_usb_" + re.sub(r"[^a-z0-9]", "", name.lower())
+        ROOTS[key] = Path(path)
+        return JSONResponse({"ok": True, "root_key": key, "label": Path(path).name})
+    raise HTTPException(400, "Unbekannter Mount-Typ")
+
+
+@app.post(f"{ROOT}/api/mounts/unmount")
+async def mounts_unmount(root_key: str = Form(...)) -> JSONResponse:
+    import subprocess
+    p = ROOTS.get(root_key)
+    if not p:
+        raise HTTPException(404, "Mount unbekannt")
+    if root_key.startswith("mnt_rc_"):
+        subprocess.run(["fusermount3", "-u", str(p)], capture_output=True)
+        if _is_mounted(p):
+            subprocess.run(["fusermount3", "-u", "-z", str(p)], capture_output=True)  # lazy
+    elif root_key.startswith("mnt_usb_"):
+        subprocess.run(["udisksctl", "unmount", "-b", str(p), "--no-user-interaction"], capture_output=True)
+    ROOTS.pop(root_key, None)
+    return JSONResponse({"ok": True})
 
 
 @app.get(f"{ROOT}/api/fs/raw")

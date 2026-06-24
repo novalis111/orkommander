@@ -1425,8 +1425,11 @@ async function renderTree(){
   const at=tab(CMD.active);
   // SEKTION 1: Mountpoints (mit Pfad, .env-CRUD-Hinweis)
   const mounts=roots.map(r=>{
-    const lbl=CMD.roots.find(x=>x[0]===r.key); const nm=lbl?lbl[1]:r.key;
+    const lbl=CMD.roots.find(x=>x[0]===r.key); const nm=r.label || (lbl?lbl[1]:r.key);
     const active=at.root===r.key?'on':'';
+    if(r.mount) return `<div class="sb-row mount ${active}" data-mr="${r.key}" title="${esc(r.path)}">
+      <span class="sb-ic">${r.key.startsWith('mnt_rc_')?'☁':'🔌'}</span><span class="sb-nm">${esc(nm.replace(/^\S+\s/,''))}</span>
+      <span class="sb-act"><i data-umount="${esc(r.key)}" title="Aushängen">⏏</i></span></div>`;
     return `<div class="sb-row mount ${active}" data-mr="${r.key}" title="${esc(r.path)}">
       <span class="sb-ic">${ROOT_ICON[r.key]||'📁'}</span><span class="sb-nm">${esc(nm.replace(/^\S+\s/,''))}</span>
       <span class="sb-path">${esc(r.path)}</span></div>`;
@@ -1440,12 +1443,16 @@ async function renderTree(){
   // SEKTION 3: Baum (für aktive Wurzel)
   TREE.root = at.root;
   el.innerHTML=`
-    <div class="sb-sec"><div class="sb-h">📌 Mountpoints</div>${mounts}
-      <div class="sb-hint">CRUD via .env (ORKO_DATA_DIR …)</div></div>
+    <div class="sb-sec"><div class="sb-h">📌 Mountpoints <button class="sb-add" id="sb-mount" title="Cloud / USB / Netzwerk einbinden">＋</button></div>${mounts}
+      <div class="sb-hint">＋ = Cloud (GDrive/Dropbox/…) oder USB einbinden</div></div>
     <div class="sb-sec"><div class="sb-h">★ Favoriten <button class="sb-add" id="sb-favadd" title="aktuellen Ordner merken">＋</button></div>${favs_html}</div>
     <div class="sb-sec sb-treesec"><div class="sb-h">🌳 Baum · ${esc(TREE.root)}</div><div class="tree-body" id="tree-body"></div></div>`;
   // Mountpoint-Klick = aktiver Pane dorthin
-  el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=()=>sideGo(r.dataset.mr,''));
+  el.querySelectorAll('.sb-row.mount').forEach(r=>r.onclick=async(ev)=>{
+    if(ev.target.dataset.umount!=null){ ev.stopPropagation();   // ⏏ = aushängen statt navigieren
+      await fetch(`${ROOT}/api/mounts/unmount`,{method:'POST',body:new URLSearchParams({root_key:ev.target.dataset.umount})});
+      toast('⏏','Ausgehängt','',null,null,false); ROOTS_CACHE=null; renderTree(); return; }
+    sideGo(r.dataset.mr,''); });
   // Favoriten: navigieren + CRUD
   el.querySelectorAll('.fav-row').forEach(r=>r.onclick=(ev)=>{
     const idx=+r.dataset.fav;
@@ -1455,7 +1462,53 @@ async function renderTree(){
   });
   $('#sb-favadd').onclick=(ev)=>{ ev.stopPropagation(); const t=tab(CMD.active); const f=favs();
     f.push({root:t.root, path:t.path, label:(t.path.split('/').pop()||t.root)}); setFavs(f); renderTree(); };
+  const mb=$('#sb-mount'); if(mb) mb.onclick=(ev)=>{ ev.stopPropagation(); cmdMountManager(); };
   treeRenderLevel($('#tree-body'), '', 0);
+}
+// Mount-Manager: Cloud (rclone) + USB einbinden — orkommander orchestriert die Linux-Tools
+async function cmdMountManager(){
+  if($('#mnt-modal')) $('#mnt-modal').remove();
+  const el=document.createElement('div'); el.id='mnt-modal'; el.className='orko-ask';
+  el.innerHTML=`<div class="oa-box mnt-box">
+    <div class="oa-h"><span>🔌 Dateisystem einbinden</span><small>Cloud · USB · via Linux</small></div>
+    <div id="mnt-body"><div class="casting"><div class="ring"></div>lädt…</div></div>
+    <div class="oa-bar"><button class="oa-x" id="mnt-x">Schließen</button></div>
+  </div>`;
+  document.body.appendChild(el);
+  el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
+  overlayEsc(el, ()=>el.remove()); $('#mnt-x').onclick=()=>el.remove();
+  const refresh=async()=>{
+    let d; try{ d=await (await fetch(`${ROOT}/api/mounts/list`)).json(); }catch(e){ $('#mnt-body').innerHTML='<div class="errbox">Mount-Liste nicht ladbar</div>'; return; }
+    const body=$('#mnt-body'); if(!body) return;
+    const cloud=(d.remotes||[]).map(r=>`<div class="mnt-row">
+      <span class="mnt-ic">☁</span><span class="mnt-nm">${esc(r.name)}<small> · ${esc(r.type)}</small></span>
+      ${r.mounted?`<button class="qa" data-umount="${esc(r.root_key)}" title="Aushängen">⏏</button>`
+                 :`<button class="qa" data-mount-rc="${esc(r.name)}" title="Einbinden">▸ einbinden</button>`}</div>`).join('')
+      || '<div class="mnt-empty">Keine rclone-Remotes. Per CLI einrichten: <code>rclone config</code> (GDrive/Dropbox/OneDrive/S3/SFTP/…).</div>';
+    const usb=(d.usb||[]).map(u=>`<div class="mnt-row">
+      <span class="mnt-ic">🔌</span><span class="mnt-nm">${esc(u.label)}<small> · ${esc(u.size||'')}</small></span>
+      ${u.mounted?'<small class="mnt-on">aktiv</small>':`<button class="qa" data-mount-usb="${esc(u.dev)}" title="Einbinden">▸ einbinden</button>`}</div>`).join('')
+      || '<div class="mnt-empty">Kein Wechseldatenträger erkannt.</div>';
+    body.innerHTML=`<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
+      <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
+      <div class="mnt-hint">Neue Cloud per CLI: <code>rclone config</code> → erscheint hier. OAuth (GDrive/Dropbox) einmalig im Browser, danach Klick.</div>`;
+    body.querySelectorAll('[data-mount-rc]').forEach(b=>b.onclick=()=>doMount('rclone', b.dataset.mountRc, b));
+    body.querySelectorAll('[data-mount-usb]').forEach(b=>b.onclick=()=>doMount('usb', b.dataset.mountUsb, b));
+    body.querySelectorAll('[data-umount]').forEach(b=>b.onclick=async()=>{
+      await fetch(`${ROOT}/api/mounts/unmount`,{method:'POST',body:new URLSearchParams({root_key:b.dataset.umount})});
+      toast('⏏','Ausgehängt','',null,null,false); refresh(); cmdLoad(0); cmdLoad(1); });
+  };
+  const doMount=async(kind,name,btn)=>{
+    btn.textContent='…'; btn.disabled=true;
+    const fd=new FormData(); fd.append('kind',kind); fd.append('name',name);
+    const r=await fetch(`${ROOT}/api/mounts/mount`,{method:'POST',body:fd});
+    if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){} toast('⚠️','Mount fehlgeschlagen',''+m,null,null,true); refresh(); return; }
+    const d=await r.json();
+    toast('🔌','Eingebunden', (d.label||name)+(d.pending?' (erscheint gleich)':''), null,null,false);
+    refresh(); ROOTS_CACHE=null; renderTree();   // neuer Mountpoint in Sidebar
+    if(d.root_key) sideGo(d.root_key, '');        // direkt hinspringen
+  };
+  refresh();
 }
 async function treeRenderLevel(container, path, depth){
   if(!container) return;
