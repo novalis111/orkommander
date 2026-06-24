@@ -32,6 +32,26 @@ from fastapi.staticfiles import StaticFiles
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
 HOME = Path.home()
+
+
+def _load_env() -> None:
+    """Lädt BASE/.env in os.environ (SSOT für Provider-Keys: ORKOPROX, LV_*, …).
+    Eigener Parser → keine Dependency, funktioniert unter systemd UND beim Dev-Start.
+    Setzt nur Variablen, die nicht schon in der Umgebung stehen (Umgebung gewinnt)."""
+    envf = BASE / ".env"
+    if not envf.exists():
+        return
+    for line in envf.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        k, v = k.strip(), v.strip().strip('"').strip("'")
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
+_load_env()
 FLUX = HOME / "daten/Projekte/orko/tools/imagegen/flux_cli.py"
 VENV_PY = HOME / ".venvs/comfyui/bin/python"
 AGY = HOME / ".local/bin/agy"
@@ -1633,8 +1653,186 @@ def _kind(p: Path) -> str:
     return "binary"
 
 
+# ════════════ VIRTUAL PROVIDERS (generalistisch: SaaS/Cloud als Dateibaum) ════════════
+# Ein Provider übersetzt eine externe Quelle (Leitivo, später Notion/GitHub/…) in einen
+# virtuellen Verzeichnisbaum. Roots mit Präfix "prov_<name>" werden NICHT auf der Platte
+# aufgelöst, sondern an den registrierten Adapter dispatcht. Adapter liefern dieselbe
+# entries-Struktur wie fs_list (name/rel/dir/size/mtime/kind) → Frontend rendert ohne Änderung.
+#
+# Interface (Duck-Typing, alle Methoden async):
+#   list(path)  -> list[entry-dict]              (Pflicht)
+#   read(path)  -> (bytes, mime)                 (für Datei-Anzeige/Download)
+#   write(path, data, filename) -> dict          (optional — Upload)
+#   mkdir(path, name) -> dict                    (optional — neue Entität)
+#   delete(path) -> dict                         (optional)
+#   rename(path, newname) -> dict                (optional)
+# Fehlt eine optionale Methode, ist die Aktion im Frontend einfach nicht verfügbar.
+
+PROVIDERS: dict[str, object] = {}   # root_key "prov_<name>" -> Adapter-Instanz
+
+
+def _entry(name, rel, is_dir, size=0, mtime=0, kind=None, meta=None):
+    e = {"name": name, "rel": rel, "dir": is_dir, "size": size, "mtime": mtime,
+         "kind": "dir" if is_dir else (kind or "binary")}
+    if meta:
+        e["meta"] = meta
+    return e
+
+
+class LeitivoProvider:
+    """Leitivo-HQ als Dateibaum (nach Entität gruppiert). Direkt HTTP-API + Bearer-Key,
+    scope-robust (zeigt nur, wozu der Key berechtigt). Lizenz entkoppelt: nur öffentliche API."""
+
+    # Top-Level-„Ordner" → (API-Pfad, benötigter Scope, Icon-Hint)
+    SECTIONS = {
+        "Kontakte": ("contacts", "read:contacts"),
+        "Aufgaben": ("tasks", "read:tasks"),
+        "Rechnungen": ("invoices/open", "read:invoices"),
+    }
+
+    def __init__(self, base_url: str, api_key: str):
+        self.base = base_url.rstrip("/")
+        self.key = api_key
+        self._scopes: set[str] | None = None
+
+    def _req(self, method: str, path: str, *, body=None, raw=False):
+        import urllib.request
+        url = f"{self.base}/api/{path.lstrip('/')}"
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method,
+                                     headers={"Authorization": f"Bearer {self.key}",
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                blob = r.read()
+                return blob if raw else json.loads(blob or b"{}")
+        except urllib.error.HTTPError as e:
+            code = e.code
+            if code == 403:
+                raise PermissionError("scope")
+            if code in (401, 404):
+                raise FileNotFoundError(path)
+            raise
+
+    def _items(self, api_path: str) -> list[dict]:
+        d = self._req("GET", f"{api_path}?page_size=200")
+        if isinstance(d, list):
+            return d
+        return d.get("items") or d.get("data") or []
+
+    async def list(self, path: str) -> list[dict]:
+        import asyncio as _a
+        loop = _a.get_event_loop()
+        parts = [p for p in path.split("/") if p]
+        if not parts:
+            # Root: die Sektionen als Ordner
+            return [_entry(s, s, True) for s in self.SECTIONS]
+        section = parts[0]
+        if section not in self.SECTIONS:
+            raise FileNotFoundError(path)
+        api_path, _scope = self.SECTIONS[section]
+        if len(parts) == 1:
+            # Sektion: Einträge als Ordner (Kontakt/Aufgabe/Rechnung)
+            try:
+                items = await loop.run_in_executor(None, self._items, api_path)
+            except PermissionError:
+                return [_entry("⚠ kein Zugriff (Scope fehlt)", f"{section}/.noaccess", False, kind="text")]
+            out = []
+            for it in items:
+                label = it.get("name") or it.get("title") or it.get("number") or it.get("id", "?")
+                label = re.sub(r"[/\n]", "_", str(label))[:80]
+                out.append(_entry(label, f"{section}/{it['id']}", True,
+                                  mtime=_iso_ts(it.get("updated_at") or it.get("created_at")),
+                                  meta={"entity": section, "id": it["id"]}))
+            return out
+        # Detail eines Eintrags → dessen Felder als Dateien
+        eid = parts[1]
+        try:
+            obj = await loop.run_in_executor(None, lambda: self._req("GET", f"{api_path.split('/')[0]}/{eid}"))
+        except (FileNotFoundError, PermissionError):
+            obj = {"id": eid}
+        files = []
+        # Haupt-Datensatz als lesbares Markdown
+        files.append(_entry("_details.md", f"{section}/{eid}/_details.md", False,
+                            size=len(json.dumps(obj)), mtime=_iso_ts(obj.get("updated_at")), kind="text",
+                            meta={"entity": section, "id": eid, "view": "details"}))
+        # Notizen (falls vorhanden) als eigene Datei
+        if obj.get("notes"):
+            files.append(_entry("notizen.md", f"{section}/{eid}/notizen.md", False,
+                                size=len(str(obj["notes"])), kind="text",
+                                meta={"entity": section, "id": eid, "view": "notes"}))
+        return files
+
+    async def read(self, path: str):
+        import asyncio as _a
+        loop = _a.get_event_loop()
+        parts = [p for p in path.split("/") if p]
+        if len(parts) < 3:
+            raise FileNotFoundError(path)
+        section, eid, fname = parts[0], parts[1], parts[-1]
+        api_path = self.SECTIONS[section][0].split("/")[0]
+        obj = await loop.run_in_executor(None, lambda: self._req("GET", f"{api_path}/{eid}"))
+        if fname == "notizen.md":
+            return str(obj.get("notes", "")).encode(), "text/markdown"
+        # _details.md: alle Felder hübsch als Markdown
+        lines = [f"# {obj.get('name') or obj.get('title') or eid}", ""]
+        for k, v in obj.items():
+            if v is None or k in ("avatar_url",):
+                continue
+            lines.append(f"- **{k}:** {v}")
+        return ("\n".join(lines) + "\n").encode(), "text/markdown"
+
+    async def mkdir(self, path: str, name: str) -> dict:
+        """Neuer Ordner in einer Sektion = neue Entität (write-Scope nötig)."""
+        import asyncio as _a
+        parts = [p for p in path.split("/") if p]
+        if len(parts) != 1:
+            raise RuntimeError("Neue Einträge nur direkt in einer Sektion (z.B. Aufgaben/)")
+        section = parts[0]
+        loop = _a.get_event_loop()
+        if section == "Aufgaben":
+            await loop.run_in_executor(None, lambda: self._req("POST", "tasks", body={"title": name}))
+        elif section == "Kontakte":
+            await loop.run_in_executor(None, lambda: self._req("POST", "contacts", body={"name": name, "type": "person"}))
+        else:
+            raise RuntimeError(f"Anlegen in '{section}' nicht unterstützt (Scope/Endpunkt)")
+        return {"ok": True}
+
+
+def _iso_ts(s) -> int:
+    if not s:
+        return 0
+    try:
+        from datetime import datetime
+        return int(datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
+def _register_providers() -> None:
+    """Adapter aus .env aktivieren (Plugin: nur wenn Key da). Generalistisch erweiterbar."""
+    lv_key = os.environ.get("LV_API_KEY", "").strip()
+    lv_url = os.environ.get("LV_BASE_URL", "").strip()
+    if lv_key and lv_url:
+        PROVIDERS["prov_leitivo"] = LeitivoProvider(lv_url, lv_key)
+        ROOTS["prov_leitivo"] = Path("/")   # Platzhalter — wird nie auf Platte aufgelöst
+
+
+_register_providers()
+
+
 @app.get(f"{ROOT}/api/fs/list")
 async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
+    # Virtual Provider? → an Adapter dispatchen statt Dateisystem
+    if root.startswith("prov_") and root in PROVIDERS:
+        try:
+            entries = await PROVIDERS[root].list(path)
+        except (FileNotFoundError, PermissionError):
+            entries = []
+        except Exception as e:  # noqa: BLE001
+            entries = [_entry(f"⚠ Fehler: {str(e)[:60]}", path + "/.err", False, kind="text")]
+        parent = "/".join(path.split("/")[:-1]) if path else ""
+        return JSONResponse({"root": root, "path": path, "parent": parent, "entries": entries})
     target = _safe(root, path)
     # Robust: fehlt der Ordner (z.B. von Nextcloud-Sync entfernt), wieder anlegen
     # und leer zeigen — NIE 404, damit der Browser nicht ins Leere laeuft.
@@ -1819,12 +2017,15 @@ async def fs_roots() -> JSONResponse:
         disp = str(p).replace(home, "~", 1)
         # Mount-Roots kriegen ein lesbares Label (rclone-Remote-Name / USB-Label)
         label = None
-        if key.startswith("mnt_rc_"):
+        if key.startswith("prov_"):
+            label = "🔗 " + key[len("prov_"):].capitalize()   # SaaS-Provider (Leitivo etc.)
+        elif key.startswith("mnt_rc_"):
             label = "☁ " + key[len("mnt_rc_"):]
         elif key.startswith("mnt_usb_"):
             label = "🔌 " + p.name
-        out.append({"key": key, "path": disp, "exists": p.exists(), "label": label,
-                    "mount": key.startswith("mnt_")})
+        out.append({"key": key, "path": disp if not key.startswith("prov_") else "live",
+                    "exists": True if key.startswith("prov_") else p.exists(), "label": label,
+                    "mount": key.startswith(("mnt_", "prov_"))})
     return JSONResponse(out)
 
 
@@ -1996,7 +2197,18 @@ async def mounts_unmount(root_key: str = Form(...)) -> JSONResponse:
 
 
 @app.get(f"{ROOT}/api/fs/raw")
-async def fs_raw(root: str, path: str, download: int = 0) -> FileResponse:
+async def fs_raw(root: str, path: str, download: int = 0):
+    # Virtual Provider? → Bytes vom Adapter
+    if root.startswith("prov_") and root in PROVIDERS:
+        prov = PROVIDERS[root]
+        if not hasattr(prov, "read"):
+            raise HTTPException(404, "Nicht lesbar")
+        try:
+            data, mime = await prov.read(path)
+        except (FileNotFoundError, PermissionError):
+            raise HTTPException(404, "Nicht gefunden / kein Zugriff")
+        headers = {"Content-Disposition": f'attachment; filename="{Path(path).name}"'} if download else {}
+        return Response(content=data, media_type=mime, headers=headers)
     target = _safe(root, path)
     if not target.is_file():
         raise HTTPException(404, "Keine Datei")
@@ -2290,6 +2502,20 @@ async def fs_ai_rename(root: str = Form(...), paths: str = Form(...), instructio
 
 @app.post(f"{ROOT}/api/fs/mkdir")
 async def fs_mkdir(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
+    # Virtual Provider? → neuer Ordner = neue Entität (write-Scope nötig)
+    if root.startswith("prov_") and root in PROVIDERS:
+        prov = PROVIDERS[root]
+        if not hasattr(prov, "mkdir"):
+            raise HTTPException(400, "Anlegen wird von diesem Provider nicht unterstützt")
+        parent = "/".join(path.split("/")[:-1])
+        name = path.split("/")[-1]
+        try:
+            await prov.mkdir(parent, name)
+        except PermissionError:
+            raise HTTPException(403, "Kein Schreibrecht (Scope fehlt)")
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, str(e)[:120])
+        return JSONResponse({"ok": True})
     target = _safe(root, path)
     target.mkdir(parents=True, exist_ok=True)
     return JSONResponse({"ok": True})
