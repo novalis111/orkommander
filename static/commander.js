@@ -1871,7 +1871,7 @@ async function treeRenderLevel(container, path, depth){
   if(!container) return;
   const dirs=await treeChildren(TREE.root, path);
   for(const d of dirs){
-    const row=document.createElement('div'); row.style.paddingLeft=(depth*15)+'px'; row.dataset.rel=d.rel;
+    const row=document.createElement('div'); row.style.paddingLeft=(12+depth*15)+'px'; row.dataset.rel=d.rel;   // 12px Basis-Polster + Tiefe (sonst kleben Top-Level am Rand)
     const isCur = tab(CMD.active).root===TREE.root && tab(CMD.active).path===d.rel;
     const exp=TREE.expanded.has(TREE.root+':'+d.rel);
     row.className='tree-row'+(isCur?' cur':'')+(d.has_sub?'':' leaf')+(exp?' open':'');

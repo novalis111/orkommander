@@ -565,8 +565,9 @@ footer span{color:var(--gold)}
   border-bottom:1px solid var(--bd); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .tree-body{flex:1; overflow-y:auto; padding:var(--space-1) 0}
 /* ── Ordnerbaum — Icon führt, Name, Chevron prominent rechts (erwartete UX) ── */
-.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer; padding-left:14px;
+.tree-row{display:flex; align-items:center; min-height:32px; cursor:pointer;
   font-size:12.5px; color:var(--parch); white-space:nowrap; border-radius:var(--radius-sm)}
+/* padding-left kommt inline aus dem JS (12px Basis + Tiefe×15) — kein CSS-Padding hier (würde überschrieben) */
 .tree-row:hover{background:var(--surface-2)}
 /* Aktive Zeile: Glow startet ERST nach dem Icon-Bereich (verschluckt das Icon nicht mehr) */
 .tree-row.cur{background:linear-gradient(90deg,transparent 0 30px,#5fe3d81a 30px,transparent); box-shadow:inset 3px 0 0 var(--cyan)}
