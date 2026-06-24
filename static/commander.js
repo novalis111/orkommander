@@ -1025,18 +1025,32 @@ async function cmdRename(i, e){
   cmdLoad(i); toast('✎','Umbenannt', nn, null,null,false);
 }
 async function cmdDeleteSel(i){
-  const t=tab(i); const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
-  if(!confirm('Löschen?\n'+items.join('\n'))) return;
+  const t=tab(i); const sel=[...t.sel].map(idx=>t.entries[idx]); if(!sel.length) return;
+  const items=sel.map(e=>e.rel);
+  const isProv=t.root.startsWith('prov_');
+  // Provider-Entitäten: KEIN Papierkorb → unwiderruflich, harter Confirm mit Tippen
+  if(isProv){
+    const names=sel.map(e=>e.name).join(', ');
+    const ok=prompt(`⚠ UNWIDERRUFLICH in der externen Quelle löschen:\n${names}\n\nKein Papierkorb, kein Undo! Zum Bestätigen LÖSCHEN eintippen:`);
+    if(ok!=='LÖSCHEN') return toast('✋','Abgebrochen','Nicht bestätigt',null,null,false);
+  } else if(!confirm('Löschen?\n'+items.join('\n'))) return;
   try{ for(const rel of items) await _fsPost('delete', {root:t.root, path:rel}); }
   catch(err){ return toast('⚠️','Löschen fehlgeschlagen', ''+err, null,null,true); }
-  cmdLoad(i); toast('🗑','Gelöscht', `${items.length} Element(e)`, null,null,false);
+  cmdLoad(i); toast('🗑', isProv?'In Quelle gelöscht':'Gelöscht', `${items.length} Element(e)`, null,null,false);
 }
 async function cmdMkdir(i){
-  const n=prompt('Ordnername:'); if(!n) return;
   const t=tab(i);
+  // Provider: neuer „Ordner" = neue Entität (Sektion bestimmt was)
+  const isProv=t.root.startsWith('prov_');
+  const sect=isProv?(t.path.split('/')[0]||''):'';
+  const label=isProv ? (sect==='Aufgaben'?'Titel der neuen Aufgabe:'
+                       : sect==='Kontakte'?'Name des neuen Kontakts:'
+                       : `Neuer Eintrag in ${sect||'…'}:`)
+                     : 'Ordnername:';
+  const n=prompt(label); if(!n) return;
   try{ await _fsPost('mkdir', {root:t.root, path:(t.path?t.path+'/':'')+n}); }
-  catch(err){ return toast('⚠️','Ordner fehlgeschlagen', ''+err, null,null,true); }
-  cmdLoad(i); toast('📁','Ordner erstellt', n, null,null,false);
+  catch(err){ return toast('⚠️','Anlegen fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(i); toast(isProv?'✨':'📁', isProv?'In Quelle angelegt':'Ordner erstellt', n, null,null,false);
 }
 async function cmdNewFile(i){
   const n=prompt('Name der neuen Datei (Standard .md):'); if(!n) return;

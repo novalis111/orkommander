@@ -1761,6 +1761,10 @@ class LeitivoProvider:
             files.append(_entry("notizen.md", f"{section}/{eid}/notizen.md", False,
                                 size=len(str(obj["notes"])), kind="text",
                                 meta={"entity": section, "id": eid, "view": "notes"}))
+        # Kontakt-Verlauf (Timeline: Aktivitäten, Mails, Aufgaben) als Datei
+        if section == "Kontakte":
+            files.append(_entry("verlauf.md", f"{section}/{eid}/verlauf.md", False, kind="text",
+                                meta={"entity": section, "id": eid, "view": "timeline"}))
         return files
 
     async def read(self, path: str):
@@ -1771,6 +1775,22 @@ class LeitivoProvider:
             raise FileNotFoundError(path)
         section, eid, fname = parts[0], parts[1], parts[-1]
         api_path = self.SECTIONS[section][0].split("/")[0]
+        if fname == "verlauf.md":
+            # Kontakt-Timeline als lesbares Markdown
+            try:
+                tl = await loop.run_in_executor(None, lambda: self._req("GET", f"{api_path}/{eid}/timeline"))
+            except (FileNotFoundError, PermissionError):
+                return b"# Verlauf\n\n_(kein Zugriff / leer)_\n", "text/markdown"
+            events = tl if isinstance(tl, list) else (tl.get("items") or tl.get("events") or [])
+            lines = ["# Verlauf", ""]
+            for ev in events[:200]:
+                ts = ev.get("created_at") or ev.get("timestamp") or ""
+                typ = ev.get("type") or ev.get("kind") or "Ereignis"
+                txt = ev.get("title") or ev.get("summary") or ev.get("description") or ""
+                lines.append(f"- **{ts[:16]}** · _{typ}_ · {txt}")
+            if len(lines) == 2:
+                lines.append("_(noch keine Aktivitäten)_")
+            return ("\n".join(lines) + "\n").encode(), "text/markdown"
         obj = await loop.run_in_executor(None, lambda: self._req("GET", f"{api_path}/{eid}"))
         if fname == "notizen.md":
             return str(obj.get("notes", "")).encode(), "text/markdown"
@@ -1796,6 +1816,18 @@ class LeitivoProvider:
             await loop.run_in_executor(None, lambda: self._req("POST", "contacts", body={"name": name, "type": "person"}))
         else:
             raise RuntimeError(f"Anlegen in '{section}' nicht unterstützt (Scope/Endpunkt)")
+        return {"ok": True}
+
+    async def delete(self, path: str) -> dict:
+        """Entität löschen (nur ein Eintrag in einer Sektion, NICHT die Detail-Dateien)."""
+        import asyncio as _a
+        parts = [p for p in path.split("/") if p]
+        if len(parts) != 2:
+            raise RuntimeError("Nur ganze Einträge löschbar (Sektion/ID), nicht einzelne Detail-Dateien")
+        section, eid = parts
+        api_path = self.SECTIONS[section][0].split("/")[0]
+        await _a.get_event_loop().run_in_executor(
+            None, lambda: self._req("DELETE", f"{api_path}/{eid}"))
         return {"ok": True}
 
 
@@ -2310,6 +2342,18 @@ def _to_trash(target: Path) -> Path:
 
 @app.post(f"{ROOT}/api/fs/delete")
 async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONResponse:
+    # Virtual Provider? → Entität löschen (NICHT undoable — Frontend macht harten Confirm)
+    if root.startswith("prov_") and root in PROVIDERS:
+        prov = PROVIDERS[root]
+        if not hasattr(prov, "delete"):
+            raise HTTPException(400, "Löschen wird von diesem Provider nicht unterstützt")
+        try:
+            await prov.delete(path)
+        except PermissionError:
+            raise HTTPException(403, "Kein Löschrecht (Scope fehlt)")
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, str(e)[:120])
+        return JSONResponse({"deleted": True, "undoable": False})
     target = _safe(root, path)
     if target in (r.resolve() for r in ROOTS.values()):
         raise HTTPException(400, "Wurzel kann nicht geloescht werden")
