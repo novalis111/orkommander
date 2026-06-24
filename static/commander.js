@@ -1837,19 +1837,23 @@ function uploadOpen(root, path, files){
   if($('#up-modal')) $('#up-modal').remove();
   const el=document.createElement('div'); el.id='up-modal'; el.className='orko-ask';
   el.innerHTML=`<div class="oa-box up-box">
-    <div class="oa-h"><span class="oa-orb"></span><span>Upload</span><small>→ ${esc(root)}:/${esc(path||'')}</small></div>
-    <div class="up-drop" id="up-drop"><div class="up-drop-i">⬆</div>Dateien hierher ziehen<br><small>oder klicken zum Auswählen · viele + große Dateien ok</small>
+    <div class="oa-h"><span class="oa-orb"></span><span>Dateien hochladen</span><small>→ ${esc(root)}:/${esc(path||'')}</small></div>
+    <div class="up-drop" id="up-drop">
+      <div class="up-drop-i">⬆</div>
+      <div class="up-drop-t">Dateien & Bilder hierher ziehen</div>
+      <div class="up-drop-s">klicken zum Auswählen · oder <kbd>Strg</kbd>+<kbd>V</kbd> einfügen</div>
       <input type="file" id="up-file" multiple hidden></div>
     <div class="up-list" id="up-list"></div>
-    <details class="up-note-wrap"><summary>📝 Notiz / Kontext (optional)</summary>
-      <textarea class="oa-in up-note" id="up-note" rows="2" placeholder="Begleit-Notiz zu diesem Upload (landet als _upload_note.md)…"></textarea>
+    <div class="up-note-block">
+      <label class="up-note-lbl" for="up-note">📝 Notiz / Kontext <span>optional · landet als _upload_note.md</span></label>
+      <textarea class="up-note" id="up-note" rows="4" placeholder="Wofür sind diese Dateien? Kontext, Quelle, was Orko damit tun soll…"></textarea>
       <div class="up-orko-hint" id="up-orko-hint"></div>
-    </details>
+    </div>
     <div class="oa-bar">
       <button class="oa-x" id="up-close">Schließen</button>
       <span class="up-sum" id="up-sum"></span>
       <button class="oa-x" id="up-pause" style="display:none">⏸ Pause</button>
-      <button class="oa-send" id="up-start">▸ Hochladen</button>
+      <button class="oa-send" id="up-start">⬆ Hochladen</button>
     </div>
   </div>`;
   document.body.appendChild(el);
@@ -1861,6 +1865,24 @@ function uploadOpen(root, path, files){
   drop.ondragover=(e)=>{ e.preventDefault(); drop.classList.add('drag'); };
   drop.ondragleave=()=>drop.classList.remove('drag');
   drop.ondrop=(e)=>{ e.preventDefault(); drop.classList.remove('drag'); uploadAdd([...e.dataTransfer.files]); };
+  // Paste: Bilder/Dateien aus der Zwischenablage einfügen (Strg+V im Modal)
+  el.addEventListener('paste', (e)=>{
+    if(e.target===$('#up-note')) return;   // im Notiz-Feld normal Text einfügen
+    const items=[...(e.clipboardData?.items||[])];
+    const files=[];
+    for(const it of items){
+      if(it.kind==='file'){ const f=it.getAsFile(); if(f) files.push(f); }
+    }
+    if(files.length){
+      e.preventDefault();
+      // Screenshots heißen generisch 'image.png' → eindeutigen Namen mit Zeitstempel geben
+      const stamped=files.map(f=>{ if(/^image\.\w+$/i.test(f.name)){
+        const ext=(f.type.split('/')[1]||'png'); const ts=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+        return new File([f], `einfügen_${ts}.${ext}`, {type:f.type}); } return f; });
+      uploadAdd(stamped);
+      drop.classList.add('pasted'); setTimeout(()=>drop.classList.remove('pasted'), 500);
+    }
+  });
   $('#up-close').onclick=()=>{ if(UP.running && !confirm('Upload läuft — wirklich schließen?')) return; uploadCancelAll(); el.remove(); };
   $('#up-start').onclick=()=>uploadStart();
   $('#up-pause').onclick=()=>{ UP.paused=!UP.paused; $('#up-pause').textContent=UP.paused?'▶ Weiter':'⏸ Pause'; if(!UP.paused) uploadPump(); };
