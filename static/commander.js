@@ -102,7 +102,7 @@ function cmdOpen(){
       </div>
       <div class="qb-grp">
         <div class="qb-glabel">System</div>
-        <button class="qb-btn" id="act-basket" data-help="Dateien als Paket an Orko schicken (Auftrag + Notiz)."><span class="qb-i">${ICO.basket}</span><span class="qb-l">Korb</span></button>
+        <button class="qb-btn" id="act-upload" data-help="Dateien hochladen (Bulk, große Dateien, Notiz/_orko.md) in den aktiven Ordner."><span class="qb-i">${ICO.upload}</span><span class="qb-l">Upload</span></button>
         <button class="qb-btn" id="act-queue" data-help="Laufende & fertige Render-Jobs ansehen."><span class="qb-i">${ICO.queue}</span><span class="qb-l">Queue</span></button>
         <button class="qb-btn" id="act-settings" data-help="Einstellungen (ungefährliche Werte)"><span class="qb-i">${ICO.gear}</span><span class="qb-l">Einstellungen</span></button>
       </div>
@@ -153,7 +153,7 @@ function cmdOpen(){
   const avw=$('.qb-orko-wrap'); if(avw){ avw.title='Orko fragen'; avw.onclick=()=>orkoAsk(); }
   $('#act-txt2img').onclick=()=>{ const t=TOOLS.find(x=>x.id==='flux_txt2img'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
   $('#act-agy').onclick=()=>{ const t=TOOLS.find(x=>x.id==='agy_image'); if(t){ window.cmdOutTarget={root:tab(CMD.active).root, path:tab(CMD.active).path}; openTool(t);} };
-  $('#act-basket').onclick=()=>{ const t=TOOLS.find(x=>x.id==='orko_basket'); if(t) openTool(t); };
+  $('#act-upload').onclick=()=>{ const t=tab(CMD.active); uploadOpen(t.root, t.path); };   // SSOT-Upload
   $('#act-queue').onclick=()=>openQueue();
   $('#act-tree').onclick=()=>treeToggle();
   // Quickbar ein-/ausklappen (schmal=Icons, breit=Icon+Label), persistiert — Toggle UNTEN
@@ -345,11 +345,16 @@ function cmdRender(i){
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
 function cmdGo(i,path){ const t=tab(i); t.path=path; cmdLoad(i); }
+// Alle Bilder des Pane (in Anzeige-Reihenfolge) für die Diashow → [{root,rel}]
+function cmdImageList(i){
+  const t=tab(i);
+  return (t.entries||[]).filter(e=>!e.up && e.kind==='image').map(e=>({root:t.root, rel:e.rel}));
+}
 function cmdOpenEntry(i,e){
   const t=tab(i);
   if(e.up){ cmdGo(i, t.parent||''); return; }     // ".." = eine Ebene hoch
   if(e.dir){ cmdGo(i, e.rel); return; }
-  if(e.kind==='image'){ openLightbox(t.root, e.rel); }
+  if(e.kind==='image'){ openLightbox(t.root, e.rel, cmdImageList(i)); }   // Diashow: alle Bilder des Ordners
   else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // eigener Viewer, KEIN Fremd-Modal
   else { window.open(`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`,'_blank'); }
 }
@@ -580,7 +585,7 @@ function cmdMenu(ev, i, e){
     items.push(['🖼️ Bild aus Bild', ()=>cmdToTool('flux_img2img', i, e)]);
     items.push(['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)]);
     items.push(['🧑 Gesicht einsetzen', ()=>cmdToTool('face_swap', i, e)]);
-    items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel)]);
+    items.push(['👁 Ansehen', ()=>openLightbox(t.root, e.rel, cmdImageList(i))]);
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
     items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);

@@ -298,8 +298,8 @@ function updateDockVisibility(){ const d=$('#jobdock'); if(d) d.style.display = 
 let queueTimer=null;
 function openQueue(){
   $('#panel').classList.add('wide');
-  $('#panel-body').innerHTML=`<h2>⚙ Render-Queue</h2>
-    <div class="pst">Was läuft, was wartet, was fertig ist — ein Job nach dem anderen (GPU-schonend)</div>
+  $('#panel-body').innerHTML=`<h2>⚙ Render-Aufträge</h2>
+    <div class="pst">Deine Bild-Aufträge — laufend, wartend, fertig.</div>
     <div class="qlist" id="qlist">lädt…</div>`;
   $('#scrim').classList.add('open');
   refreshQueue();
@@ -586,7 +586,6 @@ function renderQuickLinks(){
     {t:'🗂️ Commander', fn:()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } }},
     {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'nextcloud',path:'outbox/flux_renders'};openBrowser();}},
     {t:'⚙ Queue', fn:()=>openQueue()},
-    {t:'🧺 Neuer Korb', fn:()=>{const b=TOOLS.find(t=>t.id==='orko_basket'); if(b)openTool(b);}},
   ];
   const box=$('#quicklinks'); box.innerHTML='';
   links.forEach(l=>{ const b=document.createElement('button'); b.className='ql'; b.textContent=l.t; b.onclick=l.fn; box.appendChild(b); });
