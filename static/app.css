@@ -1031,3 +1031,10 @@ footer span{color:var(--gold)}
 .as-cmd{background:#06100f; border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--parch);
   font-family:'JetBrains Mono',monospace; font-size:12px; padding:var(--space-2) var(--space-3); white-space:pre-wrap;
   word-break:break-all; box-shadow:0 0 12px #1d6e6e33; max-height:30vh; overflow:auto}
+
+/* ── Pane-zu-Pane Drag + Cut/Copy-Markierung ── */
+.cmd-row.dragging{opacity:.4}
+.cmd-row[draggable="true"]{cursor:grab}
+.cmd-row.clip-cut{opacity:.45}                                   /* ausgeschnitten = ausgegraut */
+.cmd-row.clip-copy .cn{color:var(--cyan)}                        /* kopiert = cyan markiert */
+.cmd-row.clip-cut .cn,.cmd-row.clip-copy .cn{font-style:italic}

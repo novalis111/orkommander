@@ -249,7 +249,8 @@ function cmdRender(i){
   const fq=(t.filter||'').toLowerCase();   // Quick-Filter (non-destruktiv: data-idx bleibt 1:1)
   const rows = t.entries.map((e,idx)=>{
     const hide = fq && !e.up && !(e.name||'').toLowerCase().includes(fq) ? ' style="display:none"' : '';
-    const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'');
+    const clip = (CMD.clip && CMD.clip.root===t.root && CMD.clip.items.includes(e.rel)) ? (CMD.clip.mode==='cut'?'clip-cut ':'clip-copy ') : '';
+    const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'')+clip;
     if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${fileIcon(e)}<span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ts = (cmdView_(t)==='galerie')?256:128;   // Galerie = größere Thumbs
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : fileIcon(e);
@@ -294,10 +295,18 @@ function cmdRender(i){
     CMD.panes.forEach(p=>p.tabs.forEach(tb=>{tb.cur=0; tb.sel=new Set();}));
     cmdResort();
   });
-  // Drop ÜBERALL in den Pane → Upload-Modal mit Zielordner + Dateien
-  box.addEventListener('dragover', (e)=>{ if(e.dataTransfer.types.includes('Files')){ e.preventDefault(); box.classList.add('pane-drag'); } });
+  // Drop in den Pane: OS-Dateien → Upload-Modal; interne Orko-Nutzlast → Move/Copy zwischen Panes
+  box.addEventListener('dragover', (e)=>{
+    const ty=e.dataTransfer.types;
+    if(ty.includes('Files')||ty.includes('application/x-orko')){ e.preventDefault(); box.classList.add('pane-drag');
+      e.dataTransfer.dropEffect=(e.ctrlKey||e.altKey)?'copy':'move'; } });
   box.addEventListener('dragleave', (e)=>{ if(e.target===box) box.classList.remove('pane-drag'); });
-  box.addEventListener('drop', (e)=>{ if(!e.dataTransfer.files.length) return; e.preventDefault(); box.classList.remove('pane-drag');
+  box.addEventListener('drop', (e)=>{ box.classList.remove('pane-drag');
+    const orko=e.dataTransfer.getData('application/x-orko');
+    if(orko){ e.preventDefault();                       // interner Pane-zu-Pane-Transfer
+      try{ const p=JSON.parse(orko); cmdDropTransfer(p, i, e.ctrlKey||e.altKey); }catch(_){ }
+      return; }
+    if(!e.dataTransfer.files.length) return; e.preventDefault();
     CMD.active=i; const t=tab(i); uploadOpen(t.root, t.path, [...e.dataTransfer.files]); });
   // Quick-Action-Buttons (Norton-Stil über dem Ordner)
   box.querySelectorAll('.qa[data-qa]').forEach(b=>b.onclick=(ev)=>{
@@ -335,6 +344,14 @@ function cmdRender(i){
       else { t.sel=new Set([idx]); } cmdRender(i); };
     row.ondblclick=()=>{ CMD.active=i; cmdOpenEntry(i, e); };
     row.oncontextmenu=(ev)=>{ if(e.up) return; ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
+    // Pane-zu-Pane Drag: ausgewählte (oder die unter dem Cursor) Datei(en) als interne Nutzlast
+    if(!e.up){ row.draggable=true;
+      row.ondragstart=(ev)=>{ CMD.active=i;
+        const rels = (t.sel.has(idx)&&t.sel.size) ? [...t.sel].map(ix=>t.entries[ix]?.rel).filter(Boolean) : [e.rel];
+        ev.dataTransfer.setData('application/x-orko', JSON.stringify({root:t.root, rels, fromPane:i}));
+        ev.dataTransfer.effectAllowed='copyMove'; row.classList.add('dragging'); };
+      row.ondragend=()=>row.classList.remove('dragging');
+    }
   });
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
@@ -643,6 +660,7 @@ function cmdClipboard(i, mode){
   const t=tab(i); const items=[...t.sel].map(idx=>t.entries[idx].rel);
   if(!items.length) return;
   CMD.clip={root:t.root, items, mode};
+  cmdRender(0); cmdRender(1);            // Cut/Copy-Markierung sofort sichtbar
   toast('📋', mode==='cut'?'Ausgeschnitten':'Kopiert', items.length+' Element(e)', null,null,false);
 }
 // Zentraler FS-POST-Helfer: prüft r.ok, gibt JSON ODER wirft mit Server-Meldung.
@@ -669,6 +687,19 @@ async function cmdPaste(i){
   if(wasCut) CMD.clip=null;
   cmdLoad(i); cmdLoad(1-i);
   toast('📋', wasCut?'Verschoben':'Eingefügt', t.root+'/'+t.path, null,null,false);
+}
+// Pane-zu-Pane Drag-Drop: Nutzlast {root,rels,fromPane} in Ziel-Pane i (copy bei Strg/Alt)
+async function cmdDropTransfer(payload, i, copy){
+  const dst=tab(i); const rels=(payload.rels||[]).filter(Boolean);
+  if(!rels.length) return;
+  if(payload.fromPane===i && payload.root===dst.root){ return; }   // Drop auf sich selbst = no-op
+  toast('⏳', copy?'Kopiere…':'Verschiebe…', rels.length+' Element(e)', null,null,true);
+  try{
+    for(const rel of rels)
+      await _fsPost('move', {src_root:payload.root, src_path:rel, dst_root:dst.root, dst_dir:dst.path, copy:copy?'1':'0'});
+  }catch(err){ return toast('⚠️',(copy?'Kopieren':'Verschieben')+' fehlgeschlagen', ''+err, null,null,true); }
+  cmdLoad(0); cmdLoad(1);
+  toast('🗂️', copy?'Kopiert':'Verschoben', `${rels.length} → ${dst.root}:/${dst.path}`, null,null,false);
 }
 async function cmdTransferSel(i, copy){
   const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
@@ -881,6 +912,8 @@ async function agentEdit(i, e, action){
     const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel);
     fd.append('content',d.proposal); fd.append('output',d.output); fd.append('suffix',d.suffix||'.md');
     const r=await fetch(`${ROOT}/api/agent/apply`,{method:'POST',body:fd});
+    if(!r.ok){ let m='HTTP '+r.status; try{ const d2=(await r.json()).detail; if(d2) m=typeof d2==='string'?d2:JSON.stringify(d2); }catch(e2){}
+      toast('⚠️','Übernehmen fehlgeschlagen', ''+m, null,null,true); return; }   // KEIN Erfolgs-Toast bei Fehler
     const res=await r.json();
     scrim.classList.remove('open'); cmdLoad(i);
     toast('🪄','Orko fertig', res.written||e.name, null,null,false);

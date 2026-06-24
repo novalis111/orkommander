@@ -1583,6 +1583,8 @@ async def fs_rename(root: str = Form(...), path: str = Form(...),
         raise HTTPException(404, "nicht gefunden")
     safe_name = Path(newname).name  # keine Pfad-Tricks
     dst = _safe(root, str(src.relative_to(ROOTS[root].resolve()).parent / safe_name))
+    if dst.exists() and dst != src:                 # kein stilles Überschreiben
+        raise HTTPException(409, f"'{safe_name}' existiert bereits")
     src.rename(dst)
     return JSONResponse({"ok": True, "name": dst.name})
 
