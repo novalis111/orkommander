@@ -823,6 +823,48 @@ function cmdFavAdd(root, path){
 function cmdBookmarkAdd(i){   // direktes Merken (Bar-Button / programmatisch)
   const t=tab(i); if(cmdFavAdd(t.root, t.path) && TREE.open) renderTree();
 }
+// OneTimeSecret: Datei-Inhalt als einmal-lesbaren Link teilen → ins Clipboard. Confirm-Dialog vorab.
+async function cmdShareSecret(i, e){
+  const t=tab(i);
+  document.querySelector('#ots-dlg')?.remove();
+  const m=document.createElement('div'); m.id='ots-dlg'; m.className='orko-ask';
+  m.innerHTML=`<div class="oa-box" style="width:min(480px,92vw)">
+    <div class="oa-h"><span>🔐 Per OneTimeSecret teilen</span></div>
+    <div style="padding:6px 4px 4px">
+      <div style="font-size:13px;color:var(--parch);margin-bottom:8px">📄 ${esc(e.name)} <span id="ots-size" style="color:var(--ash);font-size:11px"></span></div>
+      <div class="oa-ask-block"><label class="oa-ask-lbl">Passwort (optional)<span>schützt den Link zusätzlich</span></label>
+        <input id="ots-pass" type="text" autocomplete="off" placeholder="leer = ohne Passwort"
+          style="width:100%;box-sizing:border-box;background:#06100f;border:1px solid var(--bd);border-radius:6px;color:var(--parch);font-family:'JetBrains Mono',monospace;padding:9px 11px;outline:none"></div>
+      <div class="oa-ask-block" style="margin-top:10px"><label class="oa-ask-lbl">Gültig (Tage)</label>
+        <select id="ots-ttl" style="background:#06100f;border:1px solid var(--bd);border-radius:6px;color:var(--parch);font-family:'JetBrains Mono',monospace;padding:8px 11px;outline:none">
+          <option value="7">7 Tage</option><option value="1">1 Tag</option><option value="3">3 Tage</option><option value="14">14 Tage</option><option value="30">30 Tage</option></select></div>
+      <div id="ots-warn" class="oa-hint" style="margin-top:10px">⚠ Der Inhalt wird an <b>${esc((window.OTS_SERVICE||'den OTS-Dienst'))}</b> gesendet. Bei onetimesecret.com verlässt der Klartext diesen Rechner.</div>
+      <div id="ots-result"></div>
+    </div>
+    <div class="oa-bar"><button class="oa-x" id="ots-cancel">Abbrechen</button><span class="oa-sp"></span>
+      <button class="oa-send" id="ots-go">🔐 Link erstellen</button></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); }; $('#ots-cancel').onclick=()=>m.remove();
+  $('#ots-pass').focus();
+  // Zeichenzahl anzeigen
+  try{ const d=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json();
+    const n=(d.text||d.content||'').length; const sz=$('#ots-size'); if(sz) sz.textContent=`· ${n} Zeichen`;
+  }catch(err){}
+  $('#ots-go').onclick=async()=>{
+    $('#ots-go').disabled=true; $('#ots-result').innerHTML='<div class="casting"><div class="ring"></div>erstelle Link…</div>';
+    try{
+      const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel);
+      fd.append('passphrase',$('#ots-pass').value); fd.append('ttl_days',$('#ots-ttl').value);
+      const r=await fetch(`${ROOT}/api/secret/share`,{method:'POST',body:fd});
+      const d=await r.json(); if(!r.ok) throw new Error(d.detail||r.status);
+      window.OTS_SERVICE=d.service;
+      try{ await navigator.clipboard.writeText(d.link); }catch(ce){}   // direkt ins Clipboard
+      $('#ots-result').innerHTML=`<div class="ots-link">✓ Link im Clipboard${d.has_passphrase?' (passwortgeschützt)':''} · ${d.expires_days} Tage<br>
+        <input readonly value="${esc(d.link)}" onclick="this.select()" style="width:100%;box-sizing:border-box;margin-top:6px;background:#06100f;border:1px solid var(--cyan);border-radius:6px;color:var(--cyan);font-family:'JetBrains Mono',monospace;font-size:11px;padding:7px 9px"></div>`;
+      $('#ots-go').textContent='✓ kopiert'; toast('🔐','OneTimeSecret-Link im Clipboard', e.name, null,null,false);
+    }catch(err){ $('#ots-result').innerHTML=`<div class="errbox">${esc(''+err)}</div>`; $('#ots-go').disabled=false; }
+  };
+}
 // Killer-Feature: Datei → Handy ohne Cloud. QR-Code zeigt einen 10-Min-Token-Link (LAN).
 async function cmdShareQR(i, e){
   const t=tab(i);
@@ -1613,6 +1655,7 @@ function cmdMenu(ev, i, e){
     if(/\.he?ic$/.test(lname)) items.push(['📱 HEIC → JPG', ()=>cmdToTool('heic_to_jpg', i, e)]);
     if(/\.svg$/.test(lname)) items.push(['🖌️ SVG → PNG', ()=>cmdToTool('svg_to_png', i, e)]);
     if(/\.(md|docx|html|odt|rst|epub|txt)$/.test(lname)) items.push(['📑 Dokument umwandeln', ()=>cmdToTool('doc_convert', i, e)]);
+    if(/\.(md|txt|json|csv|log|ini|conf|cfg|yaml|yml|env)$/.test(lname)) items.push(['🔐 Per OneTimeSecret teilen', ()=>cmdShareSecret(i, e)]);
     items.push(['🗜️ Als ZIP packen', ()=> e.dir ? cmdDirTool('zip_file', i, e) : cmdToTool('zip_file', i, e)]);
     items.push(['📚 Als TAR packen', ()=> e.dir ? cmdDirTool('tar_compress', i, e) : cmdToTool('tar_compress', i, e)]);
     if(/\.enc$/.test(lname)) items.push(['🔓 Entschlüsseln', ()=>cmdToTool('decrypt_file', i, e)]);

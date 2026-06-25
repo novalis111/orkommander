@@ -88,6 +88,11 @@ _load_env_file(BASE / ".env")
 ORKOPROX_URL = os.environ.get("ORKOPROX_URL", "").rstrip("/")
 ORKOPROX_KEY = os.environ.get("ORKOPROX_API_KEY", "")
 ORKOPROX_MODEL = os.environ.get("ORKOPROX_MODEL", "chat")
+# OneTimeSecret: einmal-lesbarer Link für sensiblen Text. Default öffentlicher Dienst,
+# self-hosted via OTS_BASE_URL. Account-Auth optional (anonyme API geht ohne).
+OTS_BASE_URL = os.environ.get("OTS_BASE_URL", "https://onetimesecret.com").rstrip("/")
+OTS_USER = os.environ.get("OTS_USER", "")
+OTS_API_KEY = os.environ.get("OTS_API_KEY", "")
 
 
 def orkoprox_chat(messages: list[dict], model: str | None = None,
@@ -2856,6 +2861,56 @@ async def fs_raw(root: str, path: str, download: int = 0):
 
 
 _THUMB_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"}
+
+
+@app.post(f"{ROOT}/api/secret/share")
+async def secret_share(root: str = Form(...), path: str = Form(""),
+                       text: str = Form(""), passphrase: str = Form(""),
+                       ttl_days: int = Form(7)) -> JSONResponse:
+    """Datei-/Textinhalt als OneTimeSecret teilen → einmal-lesbarer Link.
+    Klartext geht an den OTS-Dienst (extern, wenn onetimesecret.com). Serverseitiger
+    Call (API-Key bleibt im Backend). stdlib-urllib, kein Extra-Dependency."""
+    # Inhalt: entweder direkt übergeben (text) oder aus einer Datei (root/path)
+    content = text
+    if not content and path:
+        target = _safe(root, path)
+        if not target.is_file():
+            raise HTTPException(404, "Keine Datei")
+        if target.stat().st_size > 200_000:   # OTS-Limit-Schutz (~100 KB Default)
+            raise HTTPException(400, "Datei zu groß für OneTimeSecret (max ~100 KB)")
+        content = target.read_text(errors="replace")
+    if not content.strip():
+        raise HTTPException(400, "Leerer Inhalt")
+    import urllib.request
+    import urllib.parse
+    import base64 as _b64
+    ttl = max(1, min(30, ttl_days)) * 86400
+    form = {"secret": content, "ttl": str(ttl)}
+    if passphrase:
+        form["passphrase"] = passphrase
+    data = urllib.parse.urlencode(form).encode()
+    req = urllib.request.Request(f"{OTS_BASE_URL}/api/v1/share", data=data, method="POST")
+    req.add_header("User-Agent", "orkommander")
+    if OTS_USER and OTS_API_KEY:   # optionale Account-Auth (anonyme API geht ohne)
+        token = _b64.b64encode(f"{OTS_USER}:{OTS_API_KEY}".encode()).decode()
+        req.add_header("Authorization", f"Basic {token}")
+
+    def _call() -> dict:
+        with urllib.request.urlopen(req, timeout=20) as resp:   # G2: Timeout
+            return json.loads(resp.read().decode())
+    try:
+        result = await asyncio.get_event_loop().run_in_executor(None, _call)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"OneTimeSecret-Fehler: {str(e)[:120]}")
+    key = result.get("secret_key")
+    if not key:
+        raise HTTPException(502, f"Kein secret_key in Antwort: {str(result)[:120]}")
+    return JSONResponse({
+        "link": f"{OTS_BASE_URL}/secret/{key}",
+        "service": OTS_BASE_URL,
+        "expires_days": ttl // 86400,
+        "has_passphrase": bool(passphrase),
+    })
 
 
 @app.get(f"{ROOT}/api/fs/preview")

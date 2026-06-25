@@ -1528,3 +1528,6 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
 .xfer-list{font-size:11.5px; color:var(--ash); line-height:1.7; max-height:160px; overflow-y:auto}
 
 
+
+/* OneTimeSecret-Link-Ergebnis */
+.ots-link{margin-top:12px; padding:10px; background:#0a1a1d; border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:12.5px}

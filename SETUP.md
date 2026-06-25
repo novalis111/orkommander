@@ -99,6 +99,10 @@ ORKO_DATA_DIR=/home/<user>/daten        # Standard-Heimat-Ordner (sonst ~/nextcl
 ORKOPROX_URL=https://dein-llm-endpunkt
 ORKOPROX_API_KEY=sk-...
 ORKOPROX_MODEL=chat
+# OneTimeSecret (optional, für "Per OneTimeSecret teilen"):
+# OTS_BASE_URL=https://onetimesecret.com   # oder eigene self-hosted Instanz
+# OTS_USER=...        # optional (Account-Auth; anonyme API geht ohne)
+# OTS_API_KEY=...
 # Passwort-Auth (optional, s. §5):
 # ORKO_USERS=name:pbkdf2hash,...
 # Mission-Control / tmux-Agent-Spawn (optional, RCE — nur vertrautes Netz):
