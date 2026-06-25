@@ -3825,6 +3825,59 @@ async def chat_resume(cid: str) -> JSONResponse:
     return JSONResponse({"ok": True, "resumed": True})
 
 
+@app.post(f"{ROOT}/api/folder/steckbrief")
+async def folder_steckbrief(root: str = Form(...), path: str = Form("")) -> JSONResponse:
+    """Killer-Feature: handlungsorientierter Ordner-Steckbrief. Magic-Bytes (file) = Wahrheit
+    über Dateitypen (gegen Endungs-Lügen), Größen, Diskrepanzen → KI macht knappe Analyse +
+    konkrete Vorschläge. Deterministische Fakten (Linux) + Synthese (KI), kein Halluzinieren."""
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(400, "Kein Ordner")
+    import subprocess
+    files = [p for p in sorted(base.iterdir()) if p.is_file()
+             and not _is_blocked(p.relative_to(ROOTS[root].resolve()))][:400]
+    by_type: dict[str, int] = {}
+    mismatches = []
+    total = 0
+    for p in files:
+        try:
+            st = p.stat(); total += st.st_size
+            mt = subprocess.run(["file", "--mime-type", "-b", str(p)],
+                                capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:  # noqa: BLE001
+            continue
+        cat = mt.split("/")[0] if "/" in mt else mt
+        by_type[cat] = by_type.get(cat, 0) + 1
+        # Endung-vs-echter-Typ-Diskrepanz (die "Linux-DNA")
+        ext = p.suffix.lower().lstrip(".")
+        ext_map = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png", "gif": "gif",
+                   "pdf": "pdf", "mp4": "mp4", "zip": "zip"}
+        if ext in ext_map and ext_map[ext] not in mt and mt and "octet" not in mt:
+            mismatches.append(f"{p.name}: heißt .{ext}, ist aber {mt}")
+    subdirs = [p.name for p in sorted(base.iterdir()) if p.is_dir()
+               and not _is_blocked(p.relative_to(ROOTS[root].resolve()))][:30]
+    facts = {"datei_anzahl": len(files), "gesamt_bytes": total,
+             "typen": by_type, "unterordner": subdirs,
+             "typ_diskrepanzen": mismatches[:15]}
+    if not ORKOPROX_URL:
+        return JSONResponse({"facts": facts, "steckbrief": "_(KI nicht konfiguriert — nur Fakten)_"})
+    sys_prompt = ("Du bist Orko, Datei-Analyst. Aus den FAKTEN (echte Magic-Byte-Typen via Linux `file`, "
+                  "nicht Endungen) schreibe einen KNAPPEN, handlungsorientierten Ordner-Steckbrief auf "
+                  "Deutsch: was liegt hier (1-2 Sätze), Auffälligkeiten (v.a. Typ-Diskrepanzen!), und "
+                  "2-4 konkrete VORSCHLÄGE als Liste (z.B. 'HEIC→JPG konvertieren', 'Duplikate prüfen', "
+                  "'verschlüsseltes Archiv'). Nur Markdown, keine Vorrede, KEINE erfundenen Fakten.")
+    try:
+        out = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: orkoprox_chat(
+                [{"role": "system", "content": sys_prompt},
+                 {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}],
+                model="reason", timeout=90, max_tokens=900))
+        out = _strip_llm_prose(out)
+    except Exception as e:  # noqa: BLE001
+        out = f"_(KI-Fehler: {str(e)[:80]})_"
+    return JSONResponse({"facts": facts, "steckbrief": out})
+
+
 @app.get(f"{ROOT}/api/share/qr")
 async def share_qr(root: str, path: str) -> JSONResponse:
     """Killer-Feature: Datei → Handy ohne Cloud. Erzeugt einen einmaligen Token-Link

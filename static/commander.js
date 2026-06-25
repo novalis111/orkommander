@@ -779,6 +779,31 @@ async function cmdProvSummarize(i, e){
       <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
   }
 }
+// Killer-Feature: Ordner-Steckbrief (Magic-Bytes + KI). Rechtsklick Ordner → Orko analysiert.
+async function cmdFolderSteckbrief(i, e){
+  const t=tab(i);
+  const scrim=$('#scrim'), body=$('#panel-body');
+  if(!scrim||!body){ toast('⚠️','Panel fehlt','',null,null,true); return; }
+  scrim.classList.add('open');
+  body.innerHTML=`<h2>🔮 Ordner-Steckbrief</h2><div class="pst">${esc(e.name)}</div>
+    <div class="casting"><div class="ring"></div>Orko liest die echten Dateitypen (Magic-Bytes)…</div>`;
+  try{
+    const fd=new FormData(); fd.append('root',t.root); fd.append('path',e.rel);
+    const r=await fetch(`${ROOT}/api/folder/steckbrief`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status);
+    const d=await r.json();
+    const f=d.facts||{};
+    const typen=Object.entries(f.typen||{}).map(([k,v])=>`${v}× ${k}`).join(' · ');
+    const md=(typeof mdToHtml==='function')?mdToHtml(d.steckbrief):esc(d.steckbrief).replace(/\n/g,'<br>');
+    body.innerHTML=`<h2>🔮 ${esc(e.name)}</h2>
+      <div class="oa-facts" style="margin-bottom:12px">📂 ${f.datei_anzahl||0} Dateien · ${esc(typen||'leer')}${f.typ_diskrepanzen&&f.typ_diskrepanzen.length?` · ⚠ ${f.typ_diskrepanzen.length} Typ-Diskrepanz(en)`:''}</div>
+      <div class="md-render">${md}</div>
+      <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
+  }catch(err){
+    body.innerHTML=`<h2>⚠️ Fehlgeschlagen</h2><div class="errbox">${esc(''+err)}</div>
+      <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
+  }
+}
 // Ordnergröße rekursiv berechnen (Total-Commander Strg+Space)
 async function cmdFolderSize(i, e){
   const t=tab(i);
@@ -1276,6 +1301,7 @@ function cmdMenu(ev, i, e){
       items.push(['🔮 Orko: zusammenfassen', ()=>cmdProvSummarize(i, e)]);
       items.push(['—', null]);
     } else {
+      items.push(['🔮 Ordner-Steckbrief (Orko)', ()=>cmdFolderSteckbrief(i, e)]);
       items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
       items.push(['—', null]);
     }
