@@ -173,7 +173,7 @@ function cmdOpen(){
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
   $('#act-agent').onclick=()=>cmdChatPicker(CMD.active);   // KI-Chat im aktiven Pane starten
-  $('#act-agent').oncontextmenu=(ev)=>{ ev.preventDefault(); missionList(); };   // Rechtsklick = laufende Missionen
+  $('#act-agent').oncontextmenu=(ev)=>{ ev.preventDefault(); cmdChatOverview(); };   // Rechtsklick = Chat-Übersicht (alle Sessions + Suche)
   const tb=$('#act-tools'); if(tb) tb.onclick=()=>toolGallery();
   $('#act-settings').onclick=()=>openSettings();
   // Orb = Toggle (Klick, oben verdrahtet); Rechtsklick/Status-Label → Modul-Detail-Toast
@@ -351,6 +351,51 @@ async function cmdEditorSave(i){ const t=tab(i); const val=t._mde?t._mde.value()
   }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
 }
 // Chat starten → chat-Tab im aktiven Pane (KI-Agent im Ordner-cwd, mitlesen/eingreifen)
+// Globale Chat-Übersicht: alle Sessions (laufend + vergangen, alle Ordner) + Suche → öffnen/resume.
+async function cmdChatOverview(){
+  document.querySelector('#chat-ov')?.remove();
+  const m=document.createElement('div'); m.id='chat-ov'; m.className='cmd-pal-ov';
+  m.innerHTML=`<div class="cp-box" style="width:min(640px,94vw);max-height:80vh;display:flex;flex-direction:column">
+    <div class="fm-head" style="padding:12px"><b style="color:var(--cyan);font-size:14px">💬 KI-Chats — Übersicht</b>
+      <input id="cov-q" placeholder="Verläufe durchsuchen…" autocomplete="off" style="margin-top:8px;width:100%;box-sizing:border-box;background:#06100f;border:1px solid var(--bd);border-radius:6px;color:var(--parch);font-family:'JetBrains Mono',monospace;padding:9px 11px;outline:none"></div>
+    <div class="fm-list" id="cov-list" style="flex:1;overflow-y:auto"><div class="casting"><div class="ring"></div>lädt…</div></div>
+    <div class="fm-actions"><div class="fm-row" data-cancel="1"><span class="fm-ic">✕</span><span class="fm-nm">Schließen</span></div></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  m.querySelector('[data-cancel]').onclick=()=>m.remove();
+  const render=(sessions)=>{
+    const L=$('#cov-list'); if(!L) return;
+    L.innerHTML=sessions.length? sessions.map(s=>{
+      const live=s.status==='running';
+      return `<div class="fm-row" data-open="${esc(s.id)}" data-root="${esc(s.root||'')}" data-path="${esc(s.path||'')}">
+        <span class="fm-ic">${live?'🟢':'💬'}</span>
+        <span class="fm-nm">${esc(s.title||s.agent||s.id)}</span>
+        <span class="fm-sub">${esc(s.agent||'')} · ${live?'aktiv':'beendet'}</span></div>`;
+    }).join('') : '<div class="fm-empty">— noch keine Chats —</div>';
+    L.querySelectorAll('.fm-row[data-open]').forEach(r=>r.onclick=()=>{
+      m.remove();
+      const cid=r.dataset.open, p=CMD.panes[CMD.active];
+      const ex=p.tabs.findIndex(tb=>tb.type==='chat' && tb.cid===cid);
+      if(ex>=0){ p.at=ex; cmdRender(CMD.active); return; }
+      // beendete Session als chat-Tab öffnen (Verlauf nachlesen; Resume-Button im View)
+      p.tabs.push({type:'chat', cid, agent:r.dataset.ag||'', title:r.querySelector('.fm-nm').textContent, _seen:0});
+      p.at=p.tabs.length-1; cmdRender(CMD.active);
+    });
+  };
+  try{ const d=await (await fetch(`${ROOT}/api/chat/sessions/all`)).json(); render(d.sessions||[]);
+    let allS=d.sessions||[];
+    $('#cov-q').oninput=async(ev)=>{ const q=ev.target.value.trim();
+      if(q.length<2){ render(allS); return; }
+      try{ const r=await (await fetch(`${ROOT}/api/chat/search?q=${encodeURIComponent(q)}`)).json();
+        const L=$('#cov-list'); L.innerHTML=(r.hits||[]).map(h=>`<div class="fm-row" data-open="${esc(h.id)}">
+          <span class="fm-ic">🔎</span><span class="fm-nm">${esc(h.title||h.id)}</span>
+          <span class="fm-sub">…${esc(h.snippet||'')}…</span></div>`).join('')||'<div class="fm-empty">— keine Treffer —</div>';
+        L.querySelectorAll('.fm-row[data-open]').forEach(rr=>rr.onclick=()=>{ m.remove();
+          const p=CMD.panes[CMD.active]; p.tabs.push({type:'chat',cid:rr.dataset.open,title:rr.querySelector('.fm-nm').textContent,_seen:0}); p.at=p.tabs.length-1; cmdRender(CMD.active); });
+      }catch(e){}
+    };
+  }catch(e){ $('#cov-list').innerHTML=`<div class="errbox">nicht ladbar: ${esc(''+e)}</div>`; }
+}
 // Chat-Picker: Agent wählen → Chat-Tab im aktiven Pane starten (im aktuellen Ordner-cwd)
 async function cmdChatPicker(i){
   const t=tab(i);
@@ -1787,6 +1832,8 @@ function cmdPalette(){
     {label:'Dateien hochladen', hint:'', run:()=>uploadOpen(t.root,t.path)},
     {label:'Gehe zu Pfad…', hint:'Strg+G', run:()=>cmdGotoPath(i)},
     {label:'Favoriten / Lesezeichen…', hint:'Strg+D', run:()=>cmdFavMenu(i)},
+    {label:'💬 KI-Chat starten…', hint:'', run:()=>cmdChatPicker(i)},
+    {label:'💬 Chat-Übersicht (alle Sessions)', hint:'', run:()=>cmdChatOverview()},
     {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
     {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
     {label:'Suchen (rekursiv, Inhalt)…', hint:'Strg+Shift+F', run:()=>cmdSearch(i)},
