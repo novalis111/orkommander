@@ -278,6 +278,28 @@ function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries);
 
 // (renderFavs entfernt — Favoriten leben vollständig in der Sidebar via renderTree, Audit 2026-06-24)
 
+// Affordance-Hint: hat dieser Eintrag eine orkommander-Spezial-Aktion? → kleines Token in der Zeile,
+// damit der User sieht "hier geht was". Single source für Zeile + (optional) Tooltip. Rein clientseitig.
+function _specialHint(e){
+  if(e.up) return null;
+  const n=(e.name||'').toLowerCase();
+  if(e.dir){
+    if(n==='.git') return {t:'⎇', tip:'Git-Repository — Rechtsklick: Git-Status'};
+    return null;   // normale Ordner: kein Token (Steckbrief/Tools gelten generisch, kein Hint nötig)
+  }
+  // Dateitypen, für die orkommander spezielle Aktionen kennt
+  if(/\.(zip|rar|7z|tar|gz|bz2|xz|tgz|tbz)$/.test(n)) return {t:'📦', tip:'Archiv — Rechtsklick: hier entpacken'};
+  if(/\.he?ic$/.test(n)) return {t:'📱', tip:'HEIC — Rechtsklick: → JPG'};
+  if(/\.svg$/.test(n)) return {t:'🖌', tip:'SVG — Rechtsklick: → PNG'};
+  if(/\.json$/.test(n)) return {t:'{}', tip:'JSON — Rechtsklick: formatieren/prüfen'};
+  if(/\.gif$/.test(n)) return {t:'🎞', tip:'GIF — Rechtsklick: optimieren'};
+  if(/\.(py|js|ts|sh|c|cpp|java|go|rs|rb|php|css|sql|yaml|yml)$/.test(n)) return {t:'‹›', tip:'Code — Rechtsklick: Syntax-HTML / Hex'};
+  if(/\.pdf$/.test(n)) return {t:'¶', tip:'PDF — Rechtsklick: OCR, Text, komprimieren …'};
+  if(e.kind==='image') return {t:'✦', tip:'Bild — Rechtsklick: KI-Edit, WebP, Metadaten …'};
+  if(e.kind==='video'||e.kind==='audio') return {t:'♪', tip:'Medien — Rechtsklick: transkribieren, umwandeln …'};
+  if(/\.(md|docx|html|odt|rst|epub)$/.test(n)) return {t:'⇄', tip:'Dokument — Rechtsklick: umwandeln'};
+  return null;
+}
 // Tab-Leiste verdrahten (DRY für alle Pane-Typen) — typ-bewusst: files lädt, editor/chat rendern nur.
 function cmdWireTabs(box, i, p){
   box.querySelectorAll('.cmd-tab').forEach(tb=>{
@@ -563,7 +585,9 @@ function cmdRender(i){
     const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : fileIcon(e);
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
-    return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
+    const h = _specialHint(e);   // dezenter Hinweis, dass hier ein Spezial-Tool greift
+    const hint = h ? `<span class="cn-hint" title="${esc(h.tip)}">${h.t}</span>` : '';
+    return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${hint}${dt}${sz}</div>`;
   }).join('');
   // Statuszeile: N markiert · Summe — sonst Ordner-Gesamt (Dirs + Dateien + Summe), Total-Commander-Stil
   const selArr=[...t.sel].filter(ix=>t.entries[ix]&&!t.entries[ix].dir);
