@@ -834,7 +834,8 @@ async def _auth_gate(request: Request, call_next):
         return await call_next(request)
     p = request.url.path
     allow = (f"{ROOT}/static/" in p or p == f"{ROOT}/login" or p == f"{ROOT}/api/login"
-             or p == f"{ROOT}/api/health" or p.endswith("/favicon.ico"))
+             or p == f"{ROOT}/api/health" or p.endswith("/favicon.ico")
+             or f"{ROOT}/api/share/get/" in p)   # QR-Bridge: Token IST die Auth (Handy hat kein Cookie)
     if not allow and not _verify_cookie(request.cookies.get(COOKIE)):
         if p.startswith(f"{ROOT}/api") or p.startswith(f"{ROOT}/ws"):
             return JSONResponse({"detail": "auth"}, status_code=401)
@@ -3518,6 +3519,7 @@ async def ws_terminal(ws: WebSocket):
 # Ordnergebundene Agenten-Chats. tmux = Engine (orkc_<id>), JSONL im Ordner = persistente Wahrheit.
 # Gate: ENABLE_TMUX_SPAWN + Auth (wie Mission Control). RAG bewusst NICHT hier (Backlog, entkoppelt).
 CHATS: dict[str, dict] = {}          # live-Registry (id -> meta), nach Restart aus Platte rehydrierbar
+SHARE_TOKENS: dict[str, dict] = {}   # QR-Bridge: einmalige Datei-Share-Token (10 Min, kein Account)
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r")
 
 
@@ -3821,6 +3823,47 @@ async def chat_resume(cid: str) -> JSONResponse:
     _chat_append(cid, {"role": "event", "kind": "resumed"})
     _chat_save_meta(m)
     return JSONResponse({"ok": True, "resumed": True})
+
+
+@app.get(f"{ROOT}/api/share/qr")
+async def share_qr(root: str, path: str) -> JSONResponse:
+    """Killer-Feature: Datei → Handy ohne Cloud. Erzeugt einen einmaligen Token-Link
+    auf die Datei (über DENSELBEN orkommander-Server, kein Extra-Port) + QR als data-URL.
+    Kein Upload, kein Account — Handy scannt, lädt direkt aus dem LAN."""
+    target = _safe(root, path)
+    if not target.is_file():
+        raise HTTPException(404, "Nur Dateien teilbar")
+    import shutil as _sh
+    if not _sh.which("qrencode"):
+        raise HTTPException(500, "qrencode nicht installiert")
+    token = uuid.uuid4().hex
+    SHARE_TOKENS[token] = {"path": str(target), "name": target.name,
+                           "expires": time.time() + 600}   # 10 Min gültig
+    # LAN-Host aus der Anfrage (Caddy reicht Host-Header durch); Fallback Hostname
+    host = os.environ.get("ORKO_LAN_HOST", "")
+    url_path = f"{ROOT}/api/share/get/{token}"
+    # QR auf die RELATIVE URL — das Handy nutzt denselben Host wie der Scan-Kontext
+    full = (host.rstrip("/") + url_path) if host else url_path
+    proc = await asyncio.create_subprocess_exec(
+        "qrencode", "-s", "8", "-o", "-", full,
+        stdout=asyncio.subprocess.PIPE)
+    png, _ = await proc.communicate()
+    import base64
+    return JSONResponse({"token": token, "url": url_path, "full_url": full,
+                         "name": target.name, "expires_in": 600,
+                         "qr": "data:image/png;base64," + base64.b64encode(png).decode()})
+
+
+@app.get(f"{ROOT}/api/share/get/{{token}}")
+async def share_get(token: str):
+    s = SHARE_TOKENS.get(token)
+    if not s or s["expires"] < time.time():
+        SHARE_TOKENS.pop(token, None)
+        raise HTTPException(404, "Link abgelaufen oder ungültig")
+    p = Path(s["path"])
+    if not p.is_file():
+        raise HTTPException(404, "Datei weg")
+    return FileResponse(p, filename=s["name"])
 
 
 @app.post(f"{ROOT}/api/agent/compose")

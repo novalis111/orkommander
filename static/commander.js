@@ -678,6 +678,28 @@ function cmdFavAdd(root, path){
 function cmdBookmarkAdd(i){   // direktes Merken (Bar-Button / programmatisch)
   const t=tab(i); if(cmdFavAdd(t.root, t.path) && TREE.open) renderTree();
 }
+// Killer-Feature: Datei → Handy ohne Cloud. QR-Code zeigt einen 10-Min-Token-Link (LAN).
+async function cmdShareQR(i, e){
+  const t=tab(i);
+  document.querySelector('#qr-share')?.remove();
+  const m=document.createElement('div'); m.id='qr-share'; m.className='orko-ask';
+  m.innerHTML=`<div class="oa-box" style="width:min(420px,92vw);text-align:center">
+    <div class="oa-h" style="justify-content:center"><span>📲 Ans Handy senden</span></div>
+    <div id="qr-body" style="padding:18px"><div class="casting"><div class="ring"></div>QR wird erzeugt…</div></div>
+    <div class="oa-bar" style="justify-content:center"><button class="oa-x" id="qr-x">Schließen</button></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  $('#qr-x').onclick=()=>m.remove();
+  try{
+    const d=await (await fetch(`${ROOT}/api/share/qr?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json();
+    if(d.detail) throw new Error(d.detail);
+    $('#qr-body').innerHTML=`
+      <img src="${d.qr}" alt="QR" style="width:240px;height:240px;border-radius:8px;background:#fff;padding:8px">
+      <div style="margin-top:12px;font-size:13px;color:var(--parch)">📄 ${esc(d.name)}</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--ash)">Handy-Kamera scannen · Link gilt 10 Min · kein Upload, direkt aus dem LAN</div>
+      <a href="${d.url}" target="_blank" style="display:inline-block;margin-top:10px;font-size:11px;color:var(--cyan)">${esc(d.url)}</a>`;
+  }catch(err){ $('#qr-body').innerHTML=`<div class="errbox">QR fehlgeschlagen: ${esc(''+err)}</div>`; }
+}
 // Favoriten-Quickselect-Popup (Strg+D): anspringen · aktuellen merken · neuen Ordner anlegen+merken.
 // Tastatur: ↑↓ wählen, Enter ausführen, Tippen filtert, Esc schließt.
 function cmdFavMenu(i){
@@ -1333,7 +1355,8 @@ function cmdMenu(ev, i, e){
   }
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
   items.push(['—', null]);
-  if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
+  if(!e.dir){ items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
+    if(!isProv) items.push(['📲 Ans Handy (QR)', ()=>cmdShareQR(i, e)]); }
   if(!isProv){
     items.push(['📋 Kopieren', ()=>cmdClipboard(i,'copy'), 'Strg+C']);
     items.push(['✂ Ausschneiden', ()=>cmdClipboard(i,'cut'), 'Strg+X']);
