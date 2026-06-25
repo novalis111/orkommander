@@ -361,6 +361,7 @@ function toast(icon,title,sub,img,onclick,isErr){
   el.onclick=()=>{ if(onclick)onclick(); el.remove(); };
   box.appendChild(el);
   if(!isErr) setTimeout(()=>el.remove(), 12000);
+  return el;   // Referenz für gezieltes Schließen (z.B. Progress-Toast nach Abschluss)
 }
 
 // ---- Datei-Browser ----

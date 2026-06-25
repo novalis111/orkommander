@@ -1677,14 +1677,45 @@ async function cmdDropTransfer(payload, i, copy){
 }
 async function cmdTransferSel(i, copy){
   const t=tab(i), other=CMD.panes[1-i].tabs[CMD.panes[1-i].at];
-  const items=[...t.sel].map(idx=>t.entries[idx].rel); if(!items.length) return;
-  if(items.length>1) toast('⏳', copy?'Kopiere…':'Verschiebe…', items.length+' Element(e)', null,null,true);
-  try{
-    for(const rel of items)
-      await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0'});
-  }catch(err){ return toast('⚠️',(copy?'Kopieren':'Verschieben')+' fehlgeschlagen', ''+err, null,null,true); }
-  cmdLoad(i); cmdLoad(1-i);
-  toast('🗂️', copy?'Kopiert':'Verschoben', `${items.length} → ${other.root}`, null,null,false);
+  // markierte ODER (wenn nichts markiert) die Cursor-Datei (Total-Commander-Verhalten)
+  let items=[...t.sel].map(idx=>t.entries[idx]?.rel).filter(Boolean);
+  if(!items.length && t.entries[t.cur] && !t.entries[t.cur].up) items=[t.entries[t.cur].rel];
+  if(!items.length) return;
+  if(other.root && other.root.startsWith('prov_')){ toast('🔗','Ziel ist eine externe Quelle','Dorthin kann nicht kopiert werden.',null,null,true); return; }
+  // TC-Bestätigungsdialog: Ziel zeigen, bestätigen vor dem Transfer
+  const verb = copy?'Kopieren':'Verschieben';
+  cmdConfirmTransfer(verb, items, other, async ()=>{
+    const prog=toast('⏳', copy?'Kopiere…':'Verschiebe…', `${items.length} → ${other.root}:/${other.path||''}`, null,null,false);
+    try{
+      for(const rel of items)
+        await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0'});
+    }catch(err){ prog?.remove(); toast('⚠️', verb+' fehlgeschlagen', ''+err, null,null,true); return; }
+    prog?.remove();
+    cmdLoad(i); cmdLoad(1-i);
+    toast('🗂️', copy?'Kopiert':'Verschoben', `${items.length} → ${other.root}`, null,null,false);
+  });
+}
+// TC-Kopier-/Verschiebe-Dialog: zeigt Ziel + Anzahl, Enter=OK / Esc=Abbruch.
+function cmdConfirmTransfer(verb, items, other, onOk){
+  document.querySelector('#xfer-dlg')?.remove();
+  const m=document.createElement('div'); m.id='xfer-dlg'; m.className='orko-ask';
+  const list = items.slice(0,8).map(r=>'• '+esc(r.split('/').pop())).join('<br>') + (items.length>8?`<br>… +${items.length-8} weitere`:'');
+  m.innerHTML=`<div class="oa-box" style="width:min(460px,92vw)">
+    <div class="oa-h"><span>${verb==='Kopieren'?'📋':'➡'} ${verb}</span></div>
+    <div style="padding:6px 4px 10px">
+      <div style="font-size:13px;color:var(--parch);margin-bottom:8px">${items.length} Element(e) ${verb.toLowerCase()} nach:</div>
+      <div class="xfer-tgt">📁 ${esc(other.root)}:/${esc(other.path||'')}</div>
+      <div class="xfer-list">${list}</div>
+    </div>
+    <div class="oa-bar"><button class="oa-x" id="xfer-cancel">Abbrechen</button><span class="oa-sp"></span>
+      <button class="oa-send" id="xfer-ok">${verb}</button></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  $('#xfer-cancel').onclick=()=>m.remove();
+  const go=()=>{ m.remove(); onOk(); };
+  $('#xfer-ok').onclick=go;
+  $('#xfer-ok').focus();
+  m.addEventListener('keydown',(ev)=>{ if(ev.key==='Enter'){ ev.preventDefault(); go(); } }, true);
 }
 async function cmdRename(i, e){
   if(tab(i).root.startsWith('prov_')){

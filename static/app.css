@@ -1521,3 +1521,8 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
   border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:11px;
   padding:6px 11px; font-family:'JetBrains Mono',monospace; cursor:pointer; box-shadow:0 0 12px #1d6e6e44}
 .cmd-fsbadge:hover{color:var(--gold-bright)}
+
+/* ── F5/F6 Kopier-/Verschiebe-Dialog (TC-Bestätigung) ── */
+.xfer-tgt{font-family:'JetBrains Mono',monospace; font-size:12.5px; color:var(--cyan); background:#0a1a1d;
+  border:1px solid var(--bd); border-radius:var(--radius-sm); padding:8px 11px; margin-bottom:10px}
+.xfer-list{font-size:11.5px; color:var(--ash); line-height:1.7; max-height:160px; overflow-y:auto}
