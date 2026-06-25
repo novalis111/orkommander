@@ -200,6 +200,8 @@ async function cast(e){
   const fd=new FormData(form); fd.append('tool',tool);
   // In-Place-Edit aus dem Commander: Ergebnis neben die Quelldatei
   if(window.cmdOutTarget){ fd.append('out_root',window.cmdOutTarget.root); fd.append('out_path',window.cmdOutTarget.path); window.cmdOutTarget=null; }
+  // Ordner-Tool (kein Upload): Ordner-Pfad als {input} mitgeben
+  if(window.cmdDirInput){ fd.append('src_root',window.cmdDirInput.root); fd.append('src_path',window.cmdDirInput.path); window.cmdDirInput=null; }
 
   if(kind==='basket'){
     res.innerHTML=`<div class="casting"><div class="ring"></div>Paket wird gepackt…</div>`;

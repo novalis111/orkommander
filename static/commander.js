@@ -910,6 +910,34 @@ async function cmdPipelineAsk(i, e){
   $('#pipe-go').onclick=plan;
   inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ ev.preventDefault(); plan(); } };
 }
+// Ordner-Tool: arbeitet auf dem Ordner-Pfad (kein Upload). Felder (außer Ordner) per Modal abfragen.
+async function cmdDirTool(toolId, i, e){
+  const t=tab(i); const tool=TOOLS.find(x=>x.id===toolId);
+  if(!tool){ toast('ℹ️','Nicht verfügbar', toolId, null,null,true); return; }
+  if(t.root.startsWith('prov_')){ toast('🔗','Nicht für externe Quellen','',null,null,true); return; }
+  const dirRel = e ? e.rel : t.path;
+  window.cmdOutTarget = {root:t.root, path:dirRel};
+  // Extra-Felder (ohne das 'image'/Datei-Feld)? → Modal; sonst direkt ausführen.
+  const extra=(tool.fields||[]).filter(f=>f.type!=='file');
+  if(extra.length){
+    openTool(tool, {});
+    // Ordner-Pfad als verstecktes src_root/src_path mitgeben (Modal sendet es mit)
+    window.cmdDirInput = {root:t.root, path:dirRel};
+    return;
+  }
+  // kein Feld → direkt mit Progress-Toast
+  const prog=toast('⏳', tool.title+'…', dirRel.split('/').pop()||t.root, null,null,false);
+  try{
+    const fd=new FormData(); fd.append('tool',toolId);
+    fd.append('src_root',t.root); fd.append('src_path',dirRel);
+    fd.append('out_root',t.root); fd.append('out_path',dirRel);
+    const r=await fetch(`${ROOT}/api/render`,{method:'POST',body:fd});
+    const d=await r.json(); prog?.remove();
+    if(d.job_id){ if(typeof trackJob==='function') trackJob(d.job_id, tool.title, null);
+      if(typeof addDockJob==='function') addDockJob(d.job_id, tool.icon||'🛠️', tool.title); }
+    else throw new Error(d.detail||'kein Job');
+  }catch(err){ prog?.remove(); toast('⚠️', tool.title+' fehlgeschlagen', ''+err, null,null,true); }
+}
 // Zwei Dateien vergleichen (TC-Idiom): {other} mit der Cursor-Datei des ANDEREN Panes vorbefüllen.
 async function cmdFileDiff(i, e){
   const t=tab(i), other=tab(1-i);
@@ -1449,9 +1477,11 @@ function cmdMenu(ev, i, e){
       items.push(['—', null]);
     } else {
       items.push(['🔮 Ordner-Steckbrief (Orko)', ()=>cmdFolderSteckbrief(i, e)]);
-      items.push(['🌲 Ordnerbaum', ()=>cmdToTool('folder_tree', i, e)]);
-      items.push(['📊 Größen-Report', ()=>cmdToTool('dir_size_report', i, e)]);
+      items.push(['🌲 Ordnerbaum', ()=>cmdDirTool('folder_tree', i, e)]);
+      items.push(['📊 Größen-Report', ()=>cmdDirTool('dir_size_report', i, e)]);
       items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
+      items.push(['👯 Duplikate finden', ()=>cmdDirTool('dupes_find', i, e)]);
+      items.push(['🧼 Dateinamen säubern', ()=>cmdDirTool('names_clean', i, e)]);
       items.push(['—', null]);
     }
   } else if(e.kind==='image'){
@@ -1526,8 +1556,8 @@ function cmdMenu(ev, i, e){
     if(/\.he?ic$/.test(lname)) items.push(['📱 HEIC → JPG', ()=>cmdToTool('heic_to_jpg', i, e)]);
     if(/\.svg$/.test(lname)) items.push(['🖌️ SVG → PNG', ()=>cmdToTool('svg_to_png', i, e)]);
     if(/\.(md|docx|html|odt|rst|epub|txt)$/.test(lname)) items.push(['📑 Dokument umwandeln', ()=>cmdToTool('doc_convert', i, e)]);
-    items.push(['🗜️ Als ZIP packen', ()=>cmdToTool('zip_file', i, e)]);
-    items.push(['📚 Als TAR packen', ()=>cmdToTool('tar_compress', i, e)]);
+    items.push(['🗜️ Als ZIP packen', ()=> e.dir ? cmdDirTool('zip_file', i, e) : cmdToTool('zip_file', i, e)]);
+    items.push(['📚 Als TAR packen', ()=> e.dir ? cmdDirTool('tar_compress', i, e) : cmdToTool('tar_compress', i, e)]);
     if(/\.enc$/.test(lname)) items.push(['🔓 Entschlüsseln', ()=>cmdToTool('decrypt_file', i, e)]);
     else if(!e.dir) items.push(['🔒 Verschlüsseln', ()=>cmdToTool('encrypt_file', i, e)]);
     if(!e.dir){
