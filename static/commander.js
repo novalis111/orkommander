@@ -379,7 +379,7 @@ async function cmdRenderEditor(i, box, tabbar){
   box.querySelectorAll('.pe-btn[data-pe]').forEach(b=>b.onclick=()=>{
     const act=b.dataset.pe.split('-')[0];
     if(act==='save') cmdEditorSave(i);
-    else if(act==='full'){ const e2={name:t.path.split('/').pop(), rel:t.path, kind:'text'}; cmdView(i, e2, 'edit'); }
+    else if(act==='full'){ cmdFullscreen(i); }   // Pane maximieren (Toggle), kein Modal
     else if(act==='voice'){ voiceToggle(b, {
       getCtx:()=>({root:t.root, path:t.path, selection:t._mde?t._mde.codemirror.getSelection():''}),
       insert:(txt)=>{ if(t._mde){ t._mde.codemirror.replaceSelection(txt); t.dirty=true; sync(); } } }); }
@@ -1788,6 +1788,7 @@ function cmdKeys(ev){
   if(k==='F5'){ ev.preventDefault(); cmdTransferSel(i,true); return; }
   if(k==='F6'){ ev.preventDefault(); cmdTransferSel(i,false); return; }
   if(k==='F7'){ ev.preventDefault(); cmdMkdir(i); return; }
+  if(k==='F11'){ ev.preventDefault(); cmdFullscreen(i); return; }   // aktiven Pane maximieren (Toggle)
   if(k==='F8'||k==='Delete'){ ev.preventDefault(); cmdDeleteSel(i); return; }
   // Type-ahead: druckbares Zeichen ohne Modifier → zur passenden Datei springen
   if(k.length===1 && !mod && !ev.altKey){
@@ -2067,6 +2068,19 @@ const TREE = { open:false, expanded:_treeLoadExpanded(), root:'orko_data' };
 function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree();
   const b=$('#act-tree'); if(b) b.classList.toggle('on', TREE.open);
   sbScrimSync(); }
+// Pane-Vollbild (F11): aktiven Pane maximieren, anderen ausblenden. Toggle.
+function cmdFullscreen(paneIdx){
+  const i = (paneIdx==null) ? CMD.active : paneIdx;
+  const cls='fs-pane-'+i, other='fs-pane-'+(1-i);
+  const on=document.body.classList.contains(cls);
+  document.body.classList.remove('fs-pane-0','fs-pane-1');
+  let badge=$('#cmd-fsbadge');
+  if(!on){ document.body.classList.add(cls);
+    if(!badge){ badge=document.createElement('div'); badge.id='cmd-fsbadge'; badge.className='cmd-fsbadge';
+      badge.onclick=()=>cmdFullscreen(i); document.body.appendChild(badge); }
+    badge.textContent='⛶ Vollbild verlassen (F11)'; badge.style.display='block';
+  } else if(badge){ badge.style.display='none'; }
+}
 // Mobiler Drawer-Backdrop: erscheint mit offener Sidebar, Tap schließt (Touch-tauglich)
 function sbScrimSync(){
   let sc=$('#sb-scrim');

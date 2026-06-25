@@ -1512,3 +1512,12 @@ footer span{color:var(--gold)}
 .pipe-t{font-size:13px; color:var(--parch); display:flex; flex-direction:column}
 .pipe-t small{color:var(--ash); font-size:10.5px; margin-top:1px}
 .pipe-arrow{text-align:center; color:var(--cyan-dim); font-size:13px; margin:2px 0}
+
+/* ── Pane-Vollbild (F11) — aktiven Pane maximieren, anderen ausblenden ──
+   .cmd-panes ist Grid (2 Spalten) → im Vollbild auf 1 Spalte + anderen Pane ausblenden. */
+body.fs-pane-0 .cmd-panes, body.fs-pane-1 .cmd-panes{grid-template-columns:1fr !important; grid-template-rows:1fr !important}
+body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-child(1){display:none !important}
+.cmd-fsbadge{position:fixed; bottom:74px; right:18px; z-index:60; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+  border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:11px;
+  padding:6px 11px; font-family:'JetBrains Mono',monospace; cursor:pointer; box-shadow:0 0 12px #1d6e6e44}
+.cmd-fsbadge:hover{color:var(--gold-bright)}
