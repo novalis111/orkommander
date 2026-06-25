@@ -1563,6 +1563,13 @@ function cmdMenu(ev, i, e){
     if(!e.dir){
       items.push(['🔑 Prüfsumme', ()=>cmdToTool('checksum_make', i, e)]);
       items.push(['🔀 Vergleichen mit…', ()=>cmdFileDiff(i, e)]);
+      items.push(['🔢 Hex-Ansicht', ()=>cmdToTool('hex_dump', i, e)]);
+      if(/\.json$/.test(lname)) items.push(['📋 JSON formatieren', ()=>cmdToTool('json_pretty', i, e)]);
+      if(/\.(txt|md|csv|log|ini|conf|cfg)$/.test(lname)) items.push(['🔤 Zeichensatz → UTF-8', ()=>cmdToTool('encoding_convert', i, e)]);
+      if(/\.(py|js|ts|sh|c|cpp|java|go|rs|rb|php|html|css|json|yaml|yml|sql|md)$/.test(lname)) items.push(['🌈 Code → HTML', ()=>cmdToTool('code_highlight', i, e)]);
+      if(/\.gif$/.test(lname)) items.push(['🎞️ GIF optimieren', ()=>cmdToTool('gif_optimize', i, e)]);
+    } else {
+      items.push(['🔧 Git-Status', ()=>cmdDirTool('git_status', i, e)]);
     }
   }
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──

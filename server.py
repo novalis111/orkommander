@@ -724,6 +724,63 @@ TOOLS = [
         "cmd": ["bash", "-c", "{ echo 'GESAMT:'; du -sh -- {input}; echo; echo 'PRO EINTRAG (groesste zuerst):'; du -h --max-depth=1 -- {input} 2>/dev/null | sort -rh; } > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Ordner"}],
     },
+    # ── Welle-2b (sane selection: Daten/Dev/Web — generische Feld-Subst, kein Subst-Dict-Edit) ──
+    {
+        "id": "json_pretty", "icon": "📋", "title": "JSON formatieren / prüfen",
+        "subtitle": "Einrücken + Syntax-Check → JSON · jq",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "json", "timeout": 120,
+        "cmd": ["bash", "-c", "jq . -- {input} > {outfile} 2>&1 || jq . {input} > {outfile} 2>&1 || echo 'ungültiges JSON' > {outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "JSON-Datei"}],
+    },
+    {
+        "id": "hex_dump", "icon": "🔢", "title": "Hex-Ansicht",
+        "subtitle": "Bytes hexadezimal → Text · xxd",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "xxd {input} | head -2000 > {outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Datei"}],
+    },
+    {
+        "id": "encoding_convert", "icon": "🔤", "title": "Zeichensatz → UTF-8",
+        "subtitle": "Encoding-Reparatur (Latin-1/CP1252→UTF-8) · iconv",
+        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 120,
+        "cmd": ["bash", "-c", "iconv -f {from_enc} -t UTF-8//TRANSLIT {input} > {out}/utf8_\"$(basename -- {input})\" 2>{out}/err.txt || mv {out}/err.txt {out}/fehler.txt"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Textdatei"},
+            {"name": "from_enc", "type": "select", "label": "Quell-Encoding", "options": ["LATIN1", "CP1252", "ISO-8859-15", "UTF-16"]},
+        ],
+    },
+    {
+        "id": "code_highlight", "icon": "🌈", "title": "Code → HTML (Syntax)",
+        "subtitle": "Quellcode farbig als HTML · bat",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "html", "timeout": 120,
+        "cmd": ["bash", "-c", "batcat --color=always --style=numbers -- {input} 2>/dev/null | aha 2>/dev/null > {outfile} || batcat --style=plain -- {input} > {outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Code-/Textdatei"}],
+    },
+    {
+        "id": "git_status", "icon": "🔧", "title": "Git-Status",
+        "subtitle": "Status + letzte Commits eines Repos → Text · git",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "if git -C {input} rev-parse --git-dir >/dev/null 2>&1; then { echo '=== STATUS ==='; git -C {input} status -sb; echo; echo '=== LETZTE 15 COMMITS ==='; git -C {input} log --oneline -15; } > {outfile} 2>&1; else echo 'Kein Git-Repository in diesem Ordner.' > {outfile}; fi"],
+        "fields": [{"name": "image", "type": "file", "label": "Git-Ordner"}],
+    },
+    {
+        "id": "gif_optimize", "icon": "🎞️", "title": "GIF optimieren",
+        "subtitle": "Animiertes GIF verkleinern · gifsicle",
+        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 300,
+        "cmd": ["bash", "-c", "gifsicle -O3 --lossy=80 {input} -o {out}/opt.gif"],
+        "fields": [{"name": "image", "type": "file", "label": "GIF-Datei"}],
+    },
+    {
+        "id": "url_download", "icon": "⬇️", "title": "Video/Audio von URL laden",
+        "subtitle": "YouTube & 1000+ Seiten · yt-dlp",
+        "kind": "render", "engine": "cli", "needs_input": False, "timeout": 1800,
+        "cmd": ["bash", "-c", "cd {out} && yt-dlp -f {dl_format} --no-playlist -o '%(title)s.%(ext)s' {prompt}"],
+        "fields": [
+            {"name": "prompt", "type": "text", "label": "Video-/Audio-URL", "placeholder": "https://…"},
+            {"name": "dl_format", "type": "select", "label": "Format",
+             "options": ["best", "bestaudio/best", "bestvideo[height<=1080]+bestaudio"]},
+        ],
+    },
     {
         "id": "video_to_gif",
         "icon": "🎞️",
@@ -824,6 +881,8 @@ TOOL_GROUP = {
     "qr_make": "create", "qr_read": "media",
     "checksum_make": "data", "encrypt_file": "data", "decrypt_file": "data", "file_diff": "data",
     "tar_compress": "manage", "folder_tree": "manage", "dir_size_report": "manage",
+    "json_pretty": "data", "hex_dump": "data", "encoding_convert": "data", "code_highlight": "data",
+    "git_status": "dev", "gif_optimize": "edit", "url_download": "create",
     "controlnet": "edit",
     "file_browser": "manage", "orko_basket": "manage",
 }
@@ -1550,7 +1609,14 @@ async def _process(job_id: str, params: dict, upload: Path | None) -> None:
         elif engine == "upscale":
             paths = await _job_upscale(job, params, upload)
         elif engine == "cli":
-            paths = await _job_cli(job, params, upload)
+            # Ordner-Tools (folder_tree/dupes/…) ohne Upload: {input} = sicherer Server-Pfad
+            cli_input = upload
+            if cli_input is None and params.get("src_root") in ROOTS:
+                try:
+                    cli_input = _safe(params["src_root"], params.get("src_path", ""))
+                except Exception:  # noqa: BLE001
+                    cli_input = None
+            paths = await _job_cli(job, params, cli_input)
         elif engine == "rembg":
             paths = await _job_rembg(job, params, upload)
         elif engine in ("inpaint", "face_swap", "supir", "controlnet", "outpaint", "kontext", "reactor"):
