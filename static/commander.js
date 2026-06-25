@@ -278,6 +278,93 @@ function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries);
 
 // (renderFavs entfernt — Favoriten leben vollständig in der Sidebar via renderTree, Audit 2026-06-24)
 
+// Tab-Leiste verdrahten (DRY für alle Pane-Typen) — typ-bewusst: files lädt, editor/chat rendern nur.
+function cmdWireTabs(box, i, p){
+  box.querySelectorAll('.cmd-tab').forEach(tb=>{
+    if(tb.dataset.newtab){ tb.onclick=()=>{ const cur=tab(i);
+      p.tabs.push({type:'files', root:cur.root||'orko_data', path:cur.type==='files'?cur.path:'', sel:new Set(), cur:0, entries:[], parent:''});
+      p.at=p.tabs.length-1; cmdLoad(i); }; return; }
+    tb.onclick=(ev)=>{
+      if(ev.target.dataset.ct!=null){ cmdCloseTab(i, +ev.target.dataset.ct); return; }
+      p.at=+tb.dataset.t; cmdActivateTab(i);
+    };
+  });
+}
+function cmdActivateTab(i){ const t=tab(i);
+  if(!t.type || t.type==='files') cmdLoad(i); else cmdRender(i);   // editor/chat: kein Laden
+}
+// Markdown als editor-Tab IM Pane öffnen (Default statt Modal). focus=true → diesen Pane aktiv.
+async function cmdOpenEditorTab(i, root, path){
+  const p=CMD.panes[i];
+  const ex=p.tabs.findIndex(tb=>tb.type==='editor' && tb.root===root && tb.path===path);
+  if(ex>=0){ p.at=ex; cmdRender(i); return; }                     // schon offen → aktivieren
+  p.tabs.push({type:'editor', root, path, dirty:false, _mde:null}); p.at=p.tabs.length-1;
+  cmdRender(i);
+}
+// Pane-Render: Markdown-Editor (Split Edit|Vorschau), Speichern/Vollbild/Diktieren.
+async function cmdRenderEditor(i, box, tabbar){
+  const p=CMD.panes[i], t=tab(i);
+  box.className='cmd-panewrap'+(i===CMD.active?' active':'')+' pane-editor';
+  box.innerHTML=`<div class="cmd-tabs">${tabbar}</div>
+    <div class="pe-bar">
+      <span class="pe-title">📝 ${esc(t.path.split('/').pop()||'Editor')}<span class="pe-dirty" id="pe-dirty-${i}"></span></span>
+      <span class="pe-sp"></span>
+      <button class="pe-btn" data-pe="voice-${i}" title="Diktieren">🎙</button>
+      <button class="pe-btn" data-pe="full-${i}" title="Vollbild (F11)">⛶</button>
+      <button class="pe-btn pe-save" data-pe="save-${i}" title="Speichern (Strg+S)">💾 Speichern</button>
+    </div>
+    <div class="pe-body"><div class="pe-edit"><textarea id="pe-ta-${i}"></textarea></div>
+      <div class="pe-prev markdown" id="pe-prev-${i}"></div></div>`;
+  cmdWireTabs(box, i, p);
+  box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
+  // Inhalt laden
+  let content='';
+  try{ content=await (await fetch(`${ROOT}/api/fs/text?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json().then(d=>d.text||d.content||''); }
+  catch(e){ content='(konnte nicht laden: '+e+')'; }
+  const ta=$(`#pe-ta-${i}`); if(!ta) return; ta.value=content;
+  const prev=$(`#pe-prev-${i}`);
+  const sync=()=>{ prev.innerHTML = window.marked? marked.parse(t._mde?t._mde.value():ta.value) : esc(ta.value); };
+  if(window.EasyMDE){
+    t._mde=new EasyMDE({element:ta, spellChecker:false, status:false, autoDownloadFontAwesome:false,
+      toolbar:["heading","bold","italic","|","quote","unordered-list","ordered-list","|","link","code","|","preview"],
+      shortcuts:{toggleSideBySide:null,togglePreview:null,toggleFullScreen:null}, minHeight:"100%"});
+    const cm=t._mde.codemirror;
+    cm.on('change', ()=>{ t.dirty=true; $(`#pe-dirty-${i}`)?.classList.add('on'); sync(); });
+    cm.setOption('extraKeys',{'Cmd-S':()=>cmdEditorSave(i),'Ctrl-S':()=>cmdEditorSave(i)});
+    sync();
+  } else { ta.oninput=()=>{ t.dirty=true; sync(); }; sync(); }
+  // Bar-Buttons
+  box.querySelectorAll('.pe-btn[data-pe]').forEach(b=>b.onclick=()=>{
+    const act=b.dataset.pe.split('-')[0];
+    if(act==='save') cmdEditorSave(i);
+    else if(act==='full'){ const e2={name:t.path.split('/').pop(), rel:t.path, kind:'text'}; cmdView(i, e2, 'edit'); }
+    else if(act==='voice'){ voiceToggle(b, {
+      getCtx:()=>({root:t.root, path:t.path, selection:t._mde?t._mde.codemirror.getSelection():''}),
+      insert:(txt)=>{ if(t._mde){ t._mde.codemirror.replaceSelection(txt); t.dirty=true; sync(); } } }); }
+  });
+}
+async function cmdEditorSave(i){ const t=tab(i); const val=t._mde?t._mde.value():$(`#pe-ta-${i}`)?.value;
+  try{ const fd=new FormData(); fd.append('root',t.root); fd.append('path',t.path); fd.append('content',val);
+    await fetch(`${ROOT}/api/fs/save`,{method:'POST',body:fd});
+    t.dirty=false; $(`#pe-dirty-${i}`)?.classList.remove('on');
+    toast('💾','Gespeichert', t.path.split('/').pop(), null,null,false);
+  }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
+}
+// Chat-Tab (W2 baut den vollen Chat-View; hier Grundgerüst, damit der Tab-Typ rendert)
+function cmdRenderChat(i, box, tabbar){
+  const p=CMD.panes[i], t=tab(i);
+  box.className='cmd-panewrap'+(i===CMD.active?' active':'')+' pane-chat';
+  box.innerHTML=`<div class="cmd-tabs">${tabbar}</div><div class="pc-placeholder">💬 Chat „${esc(t.title||'')}" — wird geladen…</div>`;
+  cmdWireTabs(box, i, p);
+  box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
+  if(typeof cmdChatView==='function') cmdChatView(i, box, tabbar);   // W2
+}
+function cmdCloseTab(i, ti){ const p=CMD.panes[i];
+  if(p.tabs.length<=1){ p.tabs[0]={type:'files', root:tab(i).root||'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}; cmdLoad(i); return; }
+  const closing=p.tabs[ti];
+  if(closing && closing.type==='chat' && closing._ws){ try{ closing._ws.close(); }catch(e){} }   // WS sauber schließen
+  p.tabs.splice(ti,1); p.at=Math.min(p.at, p.tabs.length-1); cmdActivateTab(i);
+}
 function cmdRender(i){
   const p=CMD.panes[i], t=tab(i); const box=$('#pane-'+p.id); if(!box) return;
   // Scroll-Position der Liste über den innerHTML-Re-Render hinweg ERHALTEN
@@ -285,8 +372,15 @@ function cmdRender(i){
   const prevList=box.querySelector('.cmd-list'); const prevScroll=prevList?prevList.scrollTop:0;
   const rootSel=CMD.roots.map(([k,l])=>`<option value="${k}" ${k===t.root?'selected':''}>${l}</option>`).join('');
   // Tab-Leiste
-  const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab ${ti===p.at?'on':''}" data-t="${ti}">${esc(tb.path.split('/').pop()||tb.root)}<i data-ct="${ti}">×</i></span>`).join('')
-    +`<span class="cmd-tab add" data-newtab="1">+</span>`;
+  const tabIcon=(tb)=> tb.type==='editor'?'📝':tb.type==='chat'?'💬':'📁';
+  const tabLabel=(tb)=> tb.type==='editor'?(tb.path.split('/').pop()||'Editor')
+                      : tb.type==='chat'?(tb.title||'Chat')
+                      : (tb.path.split('/').pop()||tb.root);
+  const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab t-${tb.type||'files'} ${ti===p.at?'on':''}" data-t="${ti}"><span class="ct-ic">${tabIcon(tb)}</span>${esc(tabLabel(tb))}<i data-ct="${ti}" title="Tab schließen">×</i></span>`).join('')
+    +`<span class="cmd-tab add" data-newtab="1" title="Neuer Tab (Strg+T)">+</span>`;
+  // ── Polymorphe Panes: editor-/chat-Tabs haben eigenen Render-Pfad (nicht die Datei-Liste) ──
+  if(t.type==='editor'){ return cmdRenderEditor(i, box, tabbar); }
+  if(t.type==='chat'){ return cmdRenderChat(i, box, tabbar); }
   // t.entries IST bereits sortiert (cmdSortEntries beim Laden) -> direkt iterieren,
   // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
   const s = cmdSort(t);
@@ -407,11 +501,7 @@ function cmdRender(i){
     ev.preventDefault(); CMD.active=i; cmdEmptyMenu(ev, i);
   };
   box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
-  // Tab-Events
-  box.querySelectorAll('.cmd-tab').forEach(tb=>{
-    if(tb.dataset.newtab){ tb.onclick=()=>{ p.tabs.push({root:t.root,path:t.path,sel:new Set(),cur:0,entries:[],parent:''}); p.at=p.tabs.length-1; cmdLoad(i); }; return; }
-    tb.onclick=(ev)=>{ if(ev.target.dataset.ct!=null){ if(p.tabs.length>1){ p.tabs.splice(+ev.target.dataset.ct,1); p.at=Math.min(p.at,p.tabs.length-1);} cmdLoad(i); return;} p.at=+tb.dataset.t; cmdLoad(i); };
-  });
+  cmdWireTabs(box, i, p);
   // Zeilen-Events (".." ist jetzt regulärer entries[0] mit e.up)
   box.querySelectorAll('.cmd-row').forEach(row=>{
     const idx=+row.dataset.idx, e=t.entries[idx];
@@ -714,7 +804,9 @@ function cmdOpenEntry(i,e){
   if(e.up){ cmdGoUp(i); return; }     // ".." = eine Ebene hoch, Cursor auf den Herkunfts-Ordner
   if(e.dir){ cmdGo(i, e.rel); return; }
   if(e.kind==='image'){ openLightbox(t.root, e.rel, cmdImageList(i)); }   // Diashow: alle Bilder des Ordners
-  else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // eigener Viewer, KEIN Fremd-Modal
+  // Markdown → editor-Tab IM Pane (Default, weiterarbeiten im anderen Pane). Provider=read-only→Modal.
+  else if(e.name.toLowerCase().endsWith('.md') && !t.root.startsWith('prov_')){ cmdOpenEditorTab(i, t.root, e.rel); }
+  else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // anderer Text/PDF: Viewer-Modal
   else { window.open(`${ROOT}/api/fs/raw?root=${t.root}&path=${encodeURIComponent(e.rel)}`,'_blank'); }
 }
 
