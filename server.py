@@ -408,6 +408,99 @@ TOOLS = [
         "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
     },
     {
+        "id": "pdf_text",
+        "icon": "🔤",
+        "title": "PDF → Text",
+        "subtitle": "Text extrahieren · poppler (Layout erhalten)",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "txt", "timeout": 300,
+        "cmd": ["pdftotext", "-layout", "{input}", "{outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
+    },
+    {
+        "id": "pdf_ocr",
+        "icon": "👁",
+        "title": "PDF durchsuchbar machen (OCR)",
+        "subtitle": "Scan → durchsuchbares PDF · ocrmypdf+tesseract",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "pdf", "timeout": 1800,
+        "cmd": ["ocrmypdf", "-l", "{lang}", "--skip-text", "{input}", "{outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "PDF (Scan)"},
+            {"name": "lang", "type": "select", "label": "Sprache",
+             "options": ["deu", "eng", "deu+eng", "fra", "spa", "ita"]},
+        ],
+    },
+    {
+        "id": "pdf_compress",
+        "icon": "🗜️",
+        "title": "PDF verkleinern",
+        "subtitle": "Dateigröße reduzieren · Ghostscript",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "pdf", "timeout": 900,
+        "cmd": ["gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4",
+                "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dQUIET", "-dBATCH",
+                "-sOutputFile={outfile}", "{input}"],
+        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
+    },
+    {
+        "id": "pdf_pages",
+        "icon": "✂️",
+        "title": "PDF-Seiten extrahieren",
+        "subtitle": "Seitenbereich rausziehen · qpdf (z.B. 1-3,5)",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "pdf", "timeout": 300,
+        "cmd": ["qpdf", "{input}", "--pages", "{input}", "{pages}", "--", "{outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "PDF-Datei"},
+            {"name": "pages", "type": "text", "label": "Seiten (z.B. 1-3,5,8-)", "default": "1-z"},
+        ],
+    },
+    {
+        "id": "pdf_rotate",
+        "icon": "🔄",
+        "title": "PDF drehen",
+        "subtitle": "Alle Seiten drehen · qpdf",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "pdf", "timeout": 300,
+        "cmd": ["qpdf", "{input}", "--rotate=+{rotate}", "--", "{outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "PDF-Datei"},
+            {"name": "rotate", "type": "select", "label": "Drehung",
+             "options": ["90", "180", "270"]},
+        ],
+    },
+    {
+        "id": "pdf_info",
+        "icon": "ℹ️",
+        "title": "PDF-Info",
+        "subtitle": "Seitenzahl, Größe, Metadaten · poppler",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "pdfinfo '{input}' > '{outfile}'"],
+        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
+    },
+    {
+        "id": "pdf_extract_images",
+        "icon": "🎞️",
+        "title": "PDF: Bilder extrahieren",
+        "subtitle": "Eingebettete Bilder rausziehen · poppler",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "timeout": 600,
+        "cmd": ["pdfimages", "-png", "{input}", "{out}/bild"],
+        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
+    },
+    {
+        "id": "images_to_pdf",
+        "icon": "📄",
+        "title": "Bilder → PDF",
+        "subtitle": "Bild(er) in ein PDF · img2pdf",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "pdf", "timeout": 300,
+        "cmd": ["bash", "-c", "img2pdf '{input}' -o '{outfile}'"],
+        "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG)"}],
+    },
+    {
         "id": "video_to_gif",
         "icon": "🎞️",
         "title": "Video → GIF",
@@ -497,6 +590,8 @@ TOOL_GROUP = {
     "transcribe": "media", "diarize": "media", "ocr": "media", "md2pdf": "media",
     "pdf_to_images": "media", "video_to_gif": "media", "video_extract_frames": "media",
     "video_convert": "media", "video_trim": "media",
+    "pdf_text": "media", "pdf_ocr": "media", "pdf_compress": "media", "pdf_pages": "media",
+    "pdf_rotate": "media", "pdf_info": "media", "pdf_extract_images": "media", "images_to_pdf": "media",
     "controlnet": "edit",
     "file_browser": "manage", "orko_basket": "manage",
 }
@@ -838,6 +933,13 @@ async def _job_rembg(job: dict, params: dict, upload: Path | None) -> list[Path]
     return [out]
 
 
+def _pagespec(v) -> str:
+    """PDF-Seitenbereich injection-sicher: nur Ziffern/Bindestrich/Komma (z.B. '1-3,5,8-').
+    Leer/ungültig → '1-z' (qpdf: alle Seiten). Verhindert Shell-/Arg-Tricks."""
+    s = re.sub(r"[^0-9,\-z]", "", str(v or "").strip())
+    return s or "1-z"
+
+
 async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
     """DRY-Engine fuer beliebige CLI-Tools auf orko-host.
 
@@ -882,6 +984,9 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
         "{start}": _num(params.get("start"), 0),        # Video-Trim: Startsekunde
         "{duration}": _num(params.get("duration"), 5),  # Video-Trim: Dauer in Sek
         "{fps}": _num(params.get("fps"), 12),           # GIF/Frame-Extraktion
+        "{pages}": _pagespec(params.get("pages")),      # PDF-Seitenbereich, z.B. 1-3,5 (validiert)
+        "{rotate}": _num(params.get("rotate"), 90),     # PDF drehen (Grad)
+        "{lang}": (params.get("lang") or "deu").replace("/", "")[:24],   # OCR-Sprache (tesseract-Code)
     }
     cmd = []
     extra_env = {}

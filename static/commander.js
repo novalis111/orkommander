@@ -1114,8 +1114,18 @@ function cmdMenu(ev, i, e){
     }
     items.push(['▶ Abspielen', ()=>window.open(raw,'_blank')]);
   } else if(!e.dir && e.name.toLowerCase().endsWith('.pdf')){
-    items.push(['🖼️ In Bilder umwandeln', ()=>cmdToTool('pdf_to_images', i, e)]);
-    items.push(['👁 Ansehen', ()=>window.open(raw,'_blank')]);
+    items.push(['👁 Ansehen', ()=>cmdView(i, e)]);
+    items.push(['🔤 Text auslesen', ()=>cmdToTool('pdf_text', i, e)]);
+    items.push(['—', null]);
+    items.push(['📄 PDF-Werkzeuge', [
+      ['🖼️ In Bilder umwandeln', ()=>cmdToTool('pdf_to_images', i, e)],
+      ['👁 Durchsuchbar machen (OCR)', ()=>cmdToTool('pdf_ocr', i, e)],
+      ['🗜️ Verkleinern', ()=>cmdToTool('pdf_compress', i, e)],
+      ['✂️ Seiten extrahieren', ()=>cmdToTool('pdf_pages', i, e)],
+      ['🔄 Drehen', ()=>cmdToTool('pdf_rotate', i, e)],
+      ['🎞️ Bilder extrahieren', ()=>cmdToTool('pdf_extract_images', i, e)],
+      ['ℹ️ Info / Metadaten', ()=>cmdToTool('pdf_info', i, e)],
+    ]]);
   } else if(!e.dir && (e.name.toLowerCase().endsWith('.md') || e.kind==='text')){
     if(t.root.startsWith('prov_')){
       items.push(['👁 Ansehen', ()=>cmdView(i, e)]);   // Provider-Text: read-only
