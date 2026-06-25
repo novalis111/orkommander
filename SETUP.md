@@ -18,10 +18,39 @@ Das hält es schlank, sicher und DRY.
 | USB-Mounts | `udisksctl` (udisks2) | optional |
 | Netzwerk-Mounts (SMB) | `gio` (gvfs) + Linger (s.u.) | optional |
 | Bild-Gen / Edit (FLUX) | ComfyUI auf `:8188` + FLUX-Modelle | optional |
-| OCR / Video / PDF | `tesseract`, `ffmpeg`, `poppler-utils` | optional |
-| LLM-Aktionen (Umformulieren, KI-Rename) | OpenAI-kompatibler LLM-Endpunkt | optional |
+| Audio/Video → Text | `ffmpeg` (+ lokal: faster-whisper · oder OVH-Proxy) | optional |
+| Bild-OCR | `tesseract-ocr` + Sprachpakete (`tesseract-ocr-deu`) | optional |
+| **PDF-Werkzeuge** | `poppler-utils` · `qpdf` · `ghostscript` · `ocrmypdf` · `img2pdf` | optional |
+| Voice-Diktat | Mikrofon im Browser + LLM-Endpunkt (Whisper) | optional |
+| Agenten-Chats (Mission Control) | `tmux` + `ENABLE_TMUX_SPAWN=true` + Auth | optional |
+| LLM-Aktionen (Umformulieren, KI-Rename, Diktat-Veredelung) | OpenAI-kompatibler LLM-Endpunkt | optional |
 
 Fehlt ein optionales Tool, ist nur das jeweilige Feature inaktiv — der Rest läuft.
+Welches Tool fehlt, zeigt orkommander pro Aktion mit klarem Hinweis (kein stiller Fehler).
+
+### Schnell-Install aller optionalen CLI-Tools (Debian/Ubuntu)
+```bash
+sudo apt-get install -y \
+  poppler-utils qpdf ghostscript ocrmypdf img2pdf \
+  tesseract-ocr tesseract-ocr-deu \
+  ffmpeg rclone fuse3 udisks2 gvfs gvfs-backends tmux
+# Cloud-Mounts: danach einmalig `rclone config` pro Dienst (s. §6)
+# Bild-Generierung (FLUX) ist separat: ComfyUI auf :8188 (s. eigene ComfyUI-Doku)
+```
+
+**Tool ↔ Feature-Mapping** (welches Tool schaltet was frei):
+| Tool | Schaltet frei (Rechtsklick-Aktionen) |
+|---|---|
+| `poppler-utils` | PDF → Bilder · PDF → Text · PDF-Info · PDF: Bilder extrahieren |
+| `qpdf` | PDF-Seiten extrahieren · PDF drehen |
+| `ghostscript` | PDF verkleinern (komprimieren) |
+| `ocrmypdf` + `tesseract-ocr-*` | PDF durchsuchbar machen (OCR) |
+| `img2pdf` | Bilder → PDF |
+| `tesseract-ocr` | Text aus Bild (OCR) |
+| `ffmpeg` | Video → GIF/MP4/Frames · Video schneiden |
+| `rclone`/`fuse3` | Cloud-Mounts (GDrive/Dropbox/OneDrive/S3/…) |
+| `udisks2` | USB-Mounts · `gvfs` | SMB/Netzwerk-Mounts |
+| `tmux` | Agenten-Chats / Mission Control (gegated) |
 
 ## 2. Installation
 
@@ -148,3 +177,8 @@ Tree, Suche und Kontextmenüs funktionieren ohne weitere Änderung.
 `Strg+Z` rückgängig · `Strg+G` gehe-zu-Pfad · `Strg+D` Lesezeichen · `Strg++/-` Auswahl per Muster ·
 `F2` umbenennen · `Shift+F2` Multi-Rename (Muster ODER KI nach Bildinhalt) · `Strg+Space` Ordnergröße ·
 `F3` ansehen · `F5/F6` kopieren/verschieben · `Alt+←/→` Verlauf · `G` Werkzeug-Galerie · `T` Baum.
+
+## 9. Packaging / Deployment (Backlog für GitHub-Release)
+
+- **Docker** (geplant): ein Image mit allen CLI-Tools (poppler/qpdf/gs/ocrmypdf/img2pdf/tesseract/ffmpeg/rclone/tmux) + Python-venv. Dann startet orkommander mit `docker run` ohne manuelle Tool-Installation. ComfyUI/FLUX bleibt extern (GPU). Dockerfile + compose folgen vor dem OSS-Release.
+- **Bis dahin:** Schnell-Install-Block (§1) + `git clone` + venv (§2).
