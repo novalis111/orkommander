@@ -2218,7 +2218,7 @@ function uploadOpen(root, path, files){
   const el=document.createElement('div'); el.id='up-modal'; el.className='orko-ask';
   el.innerHTML=`<div class="oa-box up-box">
     <div class="oa-h"><span class="oa-orb"></span><span>Dateien hochladen</span><small>→ ${esc(root)}:/${esc(path||'')}</small></div>
-    <div class="up-drop" id="up-drop">
+    <div class="up-drop" id="up-drop" tabindex="0">
       <div class="up-drop-i">⬆</div>
       <div class="up-drop-t">Dateien & Bilder hierher ziehen</div>
       <div class="up-drop-s">klicken zum Auswählen · oder <kbd>Strg</kbd>+<kbd>V</kbd> einfügen</div>
@@ -2240,6 +2240,7 @@ function uploadOpen(root, path, files){
   el.onclick=(ev)=>{ if(ev.target===el && !UP.running) el.remove(); };
   overlayEsc(el, ()=>{ if(UP.running){ if(!confirm('Upload läuft — wirklich schließen?')) return false; uploadCancelAll(); } el.remove(); });
   const drop=$('#up-drop'), inp=$('#up-file');
+  setTimeout(()=>drop.focus(), 50);   // Drop-Zone fokussieren → Strg+V kommt hier an (nicht nur im Notizfeld)
   drop.onclick=()=>inp.click();
   inp.onchange=()=>{ uploadAdd([...inp.files]); inp.value=''; };
   drop.ondragover=(e)=>{ e.preventDefault(); drop.classList.add('drag'); };

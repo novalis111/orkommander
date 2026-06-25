@@ -593,7 +593,9 @@ footer span{color:var(--gold)}
 
 /* ── SIDEBAR (Mountpoints + Favoriten + Baum), navigiert aktiven Pane ── */
 .cmd-tree.open{width:264px}
-.cmd-tree{display:flex; flex-direction:column; overflow-y:auto}
+/* Container scrollt NICHT (sonst drückt langer Baum die Header raus) — nur der tree-body scrollt.
+   Flex-Kette mit min-height:0, damit die Baum-Sektion schrumpfen darf statt Geschwister rauszuschieben. */
+.cmd-tree{display:flex; flex-direction:column; overflow:hidden; min-height:0}
 /* ══ Sidebar — Clean Matrix: Exklusiv-Akkordeon, Cyan-Glow-Header, sanftes Gleiten ══ */
 .sb-sec{display:flex; flex-direction:column; min-height:0}
 .sb-treesec{flex:1 1 auto; min-height:0}            /* offener Baum füllt den Rest */
