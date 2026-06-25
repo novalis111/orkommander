@@ -280,6 +280,12 @@ function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries);
 
 // Affordance-Hint: hat dieser Eintrag eine orkommander-Spezial-Aktion? → kleines Token in der Zeile,
 // damit der User sieht "hier geht was". Single source für Zeile + (optional) Tooltip. Rein clientseitig.
+// Bereichs-Auswahl (Shift): markiert alle Einträge vom Anker bis idx (inkl., ohne ".."). DRY für Klick+Tastatur.
+function _rangeSel(t, anchor, idx){
+  const a=Math.min(anchor, idx), b=Math.max(anchor, idx);
+  t.sel=new Set();
+  for(let n=a; n<=b; n++){ const e=t.entries[n]; if(e && !e.up) t.sel.add(n); }
+}
 // Dateitypen mit Vorschau-Rendering (PDF/Video) — nur wenn Setting CMD.previews aktiv
 function _canPreview(e){
   if(e.dir||e.up) return false;
@@ -728,8 +734,16 @@ function cmdRender(i){
         return;
       }
       _lastClick={idx, t:now};
-      if(ev.ctrlKey||ev.metaKey){ t.sel.has(idx)?t.sel.delete(idx):t.sel.add(idx); }
-      else { t.sel=new Set([idx]); } cmdRender(i); };
+      if(ev.shiftKey){
+        // Bereich vom Anker (letzte Einzelauswahl) bis hier — Standard-Dateimanager-Verhalten
+        const anchor = (t._anchor!=null && t.entries[t._anchor] && !t.entries[t._anchor].up) ? t._anchor : idx;
+        _rangeSel(t, anchor, idx);   // Anker bleibt für weitere Shift-Klicks
+      } else if(ev.ctrlKey||ev.metaKey){
+        t.sel.has(idx)?t.sel.delete(idx):t.sel.add(idx); t._anchor=idx;   // einzeln toggeln, neuer Anker
+      } else {
+        t.sel=new Set([idx]); t._anchor=idx;   // nur dieses, Anker setzen
+      }
+      cmdRender(i); };
     row.ondblclick=()=>{ clearTimeout(_renameTimer); _lastClick={idx:-1,t:0}; CMD.active=i; cmdOpenEntry(i, e); };
     row.oncontextmenu=(ev)=>{ if(e.up) return; ev.preventDefault(); CMD.active=i; if(!t.sel.has(idx)){t.sel=new Set([idx]); t.cur=idx;} cmdRender(i); cmdMenu(ev, i, e); };
     // Pane-zu-Pane Drag: ausgewählte (oder die unter dem Cursor) Datei(en) als interne Nutzlast
@@ -1884,10 +1898,15 @@ function cmdKeys(ev){
   if(mod && (k==='g'||k==='G')){ ev.preventDefault(); cmdGotoPath(i); return; }       // Gehe zu Pfad
   if(mod && (k==='d'||k==='D')){ ev.preventDefault(); cmdFavMenu(i); return; }     // Favoriten-Quickselect-Popup
   if(mod && (k==='+'||k==='=')){ ev.preventDefault(); cmdSelectPattern(i, true); return; }   // Muster markieren
-  if(mod && k==='-'){ ev.preventDefault(); cmdSelectPattern(i, false); return; }              // Muster demarkieren
+  if(mod && (k==='a'||k==='A')){ ev.preventDefault();   // Strg+A = alles markieren / Strg+Shift+A = abwählen
+    if(ev.shiftKey){ t.sel=new Set(); }
+    else { t.sel=new Set(); t.entries.forEach((en,ix)=>{ if(!en.up) t.sel.add(ix); }); }
+    cmdRender(i); return; }
+  if(mod && k==='-'){ ev.preventDefault(); cmdSelectPattern(i, false); return; }              //Muster demarkieren
   // Esc im Hauptfenster: NICHT den Commander schließen (er IST die App → sonst schwarzer Screen).
   // Overlays (Lightbox/Modal/Filter/Hilfe) haben eigene Esc-Handler; hier nur ein offenes Filter-Feld schließen.
-  if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); } return; }
+  if(k==='Escape'){ if(t.filter!=null){ t.filter=null; cmdRender(i); return; }
+    if(t.sel.size>1){ t.sel=new Set(t.cur!=null?[t.cur]:[]); cmdRender(i); } return; }   // Mehrfachauswahl aufheben
   if(k==='?'){ ev.preventDefault(); cmdHelpOverlay(); return; }
   if(k==='G' && !mod){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie (Shift+G; g bleibt Type-ahead frei)
   if(k==='F2' && ev.shiftKey){ ev.preventDefault(); cmdMultiRename(i); return; }   // Shift+F2 = Multi-Rename
@@ -1905,10 +1924,16 @@ function cmdKeys(ev){
   if(mod && (k==='v'||k==='V')){ ev.preventDefault(); cmdPaste(i); return; }
   if(k==='Enter' && e){ ev.preventDefault(); cmdOpenEntry(i, e); return; }
   if(k===' ' && e && !e.up){ ev.preventDefault(); t.sel.has(t.cur)?t.sel.delete(t.cur):t.sel.add(t.cur);
-    t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); return; }
+    t._anchor=t.cur; t.cur=Math.min(t.entries.length-1, t.cur+1); cmdRender(i); cmdScrollToCur(i); return; }
   // Cursor-Bewegung: Pfeile (Grid-aware) / Home / End / PageUp/Down
   const moveTo=(idx)=>{ t.cur=Math.max(0,Math.min(t.entries.length-1,idx)); const ce=t.entries[t.cur];
-    if(ev.shiftKey && ce && !ce.up) t.sel.add(t.cur); else if(!ev.shiftKey) t.sel=(ce&&ce.up)?new Set():new Set([t.cur]);
+    if(ev.shiftKey){
+      // Bereich vom Anker bis zum neuen Cursor (ersetzt → Richtungswechsel verkleinert sauber, kein Kleben)
+      if(t._anchor==null || !t.entries[t._anchor] || t.entries[t._anchor].up) t._anchor=t.cur;
+      _rangeSel(t, t._anchor, t.cur);
+    } else {
+      t.sel=(ce&&ce.up)?new Set():new Set([t.cur]); t._anchor=t.cur;   // einzeln + Anker folgt dem Cursor
+    }
     cmdRender(i); cmdScrollToCur(i); };
   if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-cols:t.cur)+cols); return; }
   if(k==='ArrowUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?cols:t.cur)-cols); return; }
