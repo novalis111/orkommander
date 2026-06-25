@@ -296,14 +296,16 @@ function cmdActivateTab(i){ const t=tab(i);
 // Freier Speicher in die Statuszeile (async, leise — Provider/Fehler = nichts anzeigen)
 const _diskCache={};
 async function cmdDiskFree(i, t){
-  if(!t || t.type!=='files' || (t.root||'').startsWith('prov_')) return;
+  if(!t || (t.type && t.type!=='files') || (t.root||'').startsWith('prov_')) return;   // undefined=files
   const el=$(`#cs-disk-${i}`); if(!el) return;
   const key=t.root+':'+t.path;
   const show=(d)=>{ if(!d || d.free==null) return; el.textContent=`💾 ${fmtSize(d.free)} frei`;
     el.classList.toggle('low', d.pct>=90); };
   if(_diskCache[key]){ show(_diskCache[key]); return; }   // Cache: kein Flackern bei Re-Render
   try{ const d=await (await fetch(`${ROOT}/api/fs/diskfree?root=${t.root}&path=${encodeURIComponent(t.path||'')}`)).json();
-    _diskCache[key]=d; if(tab(i)===t) show(d);
+    _diskCache[key]=d;
+    const cur=tab(i);   // Pane zeigt noch denselben Pfad? (Objekt-Identität ist nach Re-Render unzuverlässig)
+    if(cur && (!cur.type || cur.type==='files') && (cur.root+':'+cur.path)===key) show(d);
     setTimeout(()=>delete _diskCache[key], 15000);   // 15s frisch genug
   }catch(e){}
 }
