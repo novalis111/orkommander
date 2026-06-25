@@ -1461,3 +1461,23 @@ footer span{color:var(--gold)}
 .pe-prev{flex:1; min-width:0; overflow:auto; padding:16px 20px; background:var(--abyss); font-size:14px; line-height:1.6}
 .pc-placeholder{flex:1; display:flex; align-items:center; justify-content:center; color:var(--ash); font-size:14px}
 @media(max-width:720px){ .pe-prev{display:none} .pe-edit{border-right:0} }
+
+/* ══ Chat-Tab (KI-Agent im Pane) ══ */
+.pc-bar{display:flex; align-items:center; gap:8px; padding:7px 12px; border-bottom:1px solid var(--bd);
+  background:linear-gradient(180deg,#0c1a1f,#0a141a)}
+.pc-title{font-size:13px; color:var(--cyan); font-weight:600; display:flex; align-items:center; gap:8px}
+.pc-status{font-size:10.5px; color:var(--ash); font-family:'JetBrains Mono',monospace}
+.pc-status.on{color:var(--cyan); text-shadow:0 0 8px #5fe3d855}
+.pc-log{flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; background:var(--abyss)}
+.pc-msg{max-width:82%; padding:9px 13px; border-radius:12px; font-size:13px; line-height:1.55; white-space:pre-wrap; word-break:break-word}
+.pc-msg.user{align-self:flex-end; background:linear-gradient(180deg,#13474a,#0d3033); border:1px solid var(--cyan); color:var(--parch); border-bottom-right-radius:3px}
+.pc-msg.agent{align-self:flex-start; background:#0c1a1f; border:1px solid var(--bd); color:var(--parch); border-bottom-left-radius:3px; font-family:'JetBrains Mono',monospace; font-size:12px}
+.pc-msg.agent pre, .pc-msg.agent code{background:#040a0b; border-radius:4px; padding:1px 4px}
+.pc-ev{align-self:center; font-size:10.5px; color:var(--ash); font-style:italic; letter-spacing:.05em}
+.pc-input{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--bd); background:#0a141a}
+.pc-input textarea{flex:1; box-sizing:border-box; resize:none; max-height:120px; background:#06100f; border:1px solid var(--bd);
+  border-radius:var(--radius-sm); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px; padding:10px 12px; outline:none}
+.pc-input textarea:focus{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e44}
+.pc-send{flex-shrink:0; width:44px; background:linear-gradient(180deg,#13474a,#0d3033); border:1px solid var(--cyan);
+  color:var(--cyan); border-radius:var(--radius-sm); cursor:pointer; font-size:18px; transition:.15s}
+.pc-send:hover{box-shadow:0 0 12px #1d6e6e88; color:var(--gold-bright)}

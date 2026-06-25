@@ -172,7 +172,7 @@ function cmdOpen(){
     localStorage.setItem('orkoQb', qb.classList.contains('wide')?'wide':'slim'); setTgl(); };
   setTgl();
   // Settings-Dialog (ungefährliche Werte)
-  $('#act-agent').onclick=()=>{ const t=tab(CMD.active); agentSpawn(t.root, t.path); };
+  $('#act-agent').onclick=()=>cmdChatPicker(CMD.active);   // KI-Chat im aktiven Pane starten
   $('#act-agent').oncontextmenu=(ev)=>{ ev.preventDefault(); missionList(); };   // Rechtsklick = laufende Missionen
   const tb=$('#act-tools'); if(tb) tb.onclick=()=>toolGallery();
   $('#act-settings').onclick=()=>openSettings();
@@ -350,14 +350,95 @@ async function cmdEditorSave(i){ const t=tab(i); const val=t._mde?t._mde.value()
     toast('💾','Gespeichert', t.path.split('/').pop(), null,null,false);
   }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
 }
-// Chat-Tab (W2 baut den vollen Chat-View; hier Grundgerüst, damit der Tab-Typ rendert)
+// Chat starten → chat-Tab im aktiven Pane (KI-Agent im Ordner-cwd, mitlesen/eingreifen)
+// Chat-Picker: Agent wählen → Chat-Tab im aktiven Pane starten (im aktuellen Ordner-cwd)
+async function cmdChatPicker(i){
+  const t=tab(i);
+  const ctxRoot = t.type==='files'?t.root:'orko_data';
+  const ctxPath = t.type==='files'?t.path:'';
+  let reg; try{ reg=await (await fetch(`${ROOT}/api/agents`)).json(); }catch(e){ toast('⚠️','Agenten nicht ladbar',''+e,null,null,true); return; }
+  const agents=(reg.agents||reg||[]);
+  // tmux-Gate prüfen via chat/sessions (enabled-Flag)
+  let enabled=true; try{ enabled=(await (await fetch(`${ROOT}/api/chat/sessions?root=${ctxRoot}&path=`)).json()).enabled!==false; }catch(e){}
+  if(!enabled){ toast('🔒','Chats deaktiviert','ENABLE_TMUX_SPAWN=true in .env setzen (RCE-Pfad, nur vertrautes Netz).',null,null,true); return; }
+  document.querySelector('#chat-pick')?.remove();
+  const m=document.createElement('div'); m.id='chat-pick'; m.className='cmd-pal-ov';
+  m.innerHTML=`<div class="cp-box fm-box">
+    <div class="fm-head" style="padding:12px 12px 4px"><b style="color:var(--cyan);font-size:13px">💬 KI-Chat starten</b>
+      <div style="font-size:11px;color:var(--ash);margin-top:3px">im Ordner: ${esc(ctxRoot)}/${esc(ctxPath||'')}</div></div>
+    <div class="fm-list">${agents.map(a=>`<div class="fm-row" data-ag="${esc(a.id)}"><span class="fm-ic">🤖</span><span class="fm-nm">${esc(a.label||a.id)}</span></div>`).join('')}</div>
+    <div class="fm-actions"><div class="fm-row" data-cancel="1"><span class="fm-ic">✕</span><span class="fm-nm">Abbrechen</span></div></div>
+  </div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  m.querySelectorAll('.fm-row').forEach(r=>r.onclick=()=>{
+    if(r.dataset.cancel){ m.remove(); return; }
+    m.remove(); cmdChatStart(i, ctxRoot, ctxPath, r.dataset.ag);
+  });
+}
+async function cmdChatStart(i, root, path, agentId){
+  try{
+    const fd=new FormData(); fd.append('root',root); fd.append('path',path||''); fd.append('agent_id',agentId);
+    const r=await fetch(`${ROOT}/api/chat/start`,{method:'POST',body:fd});
+    if(!r.ok) throw new Error((await r.json()).detail||r.status);
+    const d=await r.json();
+    const p=CMD.panes[i];
+    p.tabs.push({type:'chat', cid:d.id, agent:agentId, title:d.title, _seen:0, _ws:null});
+    p.at=p.tabs.length-1; cmdRender(i);
+  }catch(e){ toast('⚠️','Chat-Start fehlgeschlagen', ''+e, null,null,true); }
+}
 function cmdRenderChat(i, box, tabbar){
   const p=CMD.panes[i], t=tab(i);
   box.className='cmd-panewrap'+(i===CMD.active?' active':'')+' pane-chat';
-  box.innerHTML=`<div class="cmd-tabs">${tabbar}</div><div class="pc-placeholder">💬 Chat „${esc(t.title||'')}" — wird geladen…</div>`;
+  box.innerHTML=`<div class="cmd-tabs">${tabbar}</div>
+    <div class="pc-bar">
+      <span class="pc-title">💬 ${esc(t.title||t.agent||'Chat')}<span class="pc-status" id="pc-st-${i}">…</span></span>
+      <span class="pe-sp"></span>
+      <button class="pe-btn" data-pcact="term-${i}" title="Live-Terminal (direkt eingreifen)">🖥</button>
+      <button class="pe-btn" data-pcact="md-${i}" title="Auswahl → Markdown-Datei">↧ .md</button>
+      <button class="pe-btn" data-pcact="stop-${i}" title="Session beenden">⏹</button>
+    </div>
+    <div class="pc-log" id="pc-log-${i}"><div class="casting"><div class="ring"></div>lädt…</div></div>
+    <div class="pc-input"><textarea id="pc-in-${i}" placeholder="Nachricht an ${esc(t.agent||'Orko')}…  ·  Enter sendet, Shift+Enter = Zeile" rows="1"></textarea>
+      <button class="pc-send" id="pc-send-${i}" title="Senden">▸</button></div>`;
   cmdWireTabs(box, i, p);
   box.onmousedown=()=>{ if(CMD.active!==i){ CMD.active=i; cmdRender(0); cmdRender(1); } };
-  if(typeof cmdChatView==='function') cmdChatView(i, box, tabbar);   // W2
+  const inp=$(`#pc-in-${i}`);
+  const send=async()=>{ const v=inp.value.trim(); if(!v) return; inp.value='';
+    try{ const fd=new FormData(); fd.append('text',v);
+      await fetch(`${ROOT}/api/chat/${t.cid}/send`,{method:'POST',body:fd}); cmdChatPoll(i,true);
+    }catch(e){ toast('⚠️','Senden fehlgeschlagen',''+e,null,null,true); } };
+  $(`#pc-send-${i}`).onclick=send;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); send(); } };
+  box.querySelectorAll('.pe-btn[data-pcact]').forEach(b=>b.onclick=()=>{
+    const act=b.dataset.pcact.split('-')[0];
+    if(act==='stop'){ fetch(`${ROOT}/api/chat/${t.cid}/stop`,{method:'POST'}).then(()=>cmdChatPoll(i)); }
+    else if(act==='term'){ if(typeof missionTerminal==='function') missionTerminal(t.cid, 'orkc_'+t.cid); else window.open(`${ROOT}/#term=${t.cid}`,'_blank'); }
+    else if(act==='md'){ const sel=window.getSelection().toString().trim() || $(`#pc-log-${i}`).innerText;
+      const fd=new FormData(); fd.append('content',sel); fd.append('name','chat_notiz');
+      fetch(`${ROOT}/api/chat/${t.cid}/to-md`,{method:'POST',body:fd}).then(r=>r.json()).then(d=>toast('↧','Als Markdown gespeichert',d.file||'',null,null,false)); }
+  });
+  cmdChatPoll(i, true);
+}
+let _chatPollTimer=null;
+async function cmdChatPoll(i, immediate){
+  const t=tab(i); if(!t || t.type!=='chat') return;
+  try{
+    const d=await (await fetch(`${ROOT}/api/chat/${t.cid}`)).json();
+    const log=$(`#pc-log-${i}`); if(!log) return;
+    log.innerHTML=(d.turns||[]).map(tn=>{
+      if(tn.role==='event') return `<div class="pc-ev">— ${esc(tn.kind||'')} —</div>`;
+      const cls=tn.role==='user'?'pc-msg user':'pc-msg agent';
+      const body=window.marked?marked.parse(tn.text||''):esc(tn.text||'');
+      return `<div class="${cls}">${body}</div>`;
+    }).join('') || '<div class="pc-ev">— noch keine Nachrichten —</div>';
+    log.scrollTop=log.scrollHeight;
+    const st=$(`#pc-st-${i}`); if(st){ st.textContent=d.status==='running'?'● aktiv':'○ '+d.status;
+      st.className='pc-status '+(d.status==='running'?'on':''); }
+    // weiter pollen solange dieser chat-Tab aktiv + running
+    clearTimeout(_chatPollTimer);
+    if(tab(i)===t && d.status==='running') _chatPollTimer=setTimeout(()=>cmdChatPoll(i), 2200);
+  }catch(e){ const log=$(`#pc-log-${i}`); if(log) log.innerHTML=`<div class="errbox">Chat nicht ladbar: ${esc(''+e)}</div>`; }
 }
 function cmdCloseTab(i, ti){ const p=CMD.panes[i];
   if(p.tabs.length<=1){ p.tabs[0]={type:'files', root:tab(i).root||'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}; cmdLoad(i); return; }
