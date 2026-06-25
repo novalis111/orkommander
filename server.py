@@ -501,6 +501,66 @@ TOOLS = [
         "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG)"}],
     },
     {
+        "id": "zip_file",
+        "icon": "🗜️",
+        "title": "Als ZIP packen",
+        "subtitle": "Datei/Ordner → ZIP-Archiv · zip",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "zip", "timeout": 600,
+        "cmd": ["bash", "-c", "cd \"$(dirname '{input}')\" && zip -r -q '{outfile}' \"$(basename '{input}')\""],
+        "fields": [{"name": "image", "type": "file", "label": "Datei oder Ordner"}],
+    },
+    {
+        "id": "exif_info",
+        "icon": "🏷️",
+        "title": "Metadaten anzeigen",
+        "subtitle": "EXIF/GPS/Kamera · exiftool",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "exiftool '{input}' > '{outfile}'"],
+        "fields": [{"name": "image", "type": "file", "label": "Bild / Datei mit Metadaten"}],
+    },
+    {
+        "id": "exif_strip",
+        "icon": "🧹",
+        "title": "Metadaten entfernen",
+        "subtitle": "EXIF/GPS löschen (Datenschutz) · exiftool",
+        "kind": "render", "engine": "cli", "image_out": True,
+        "needs_input": True, "timeout": 120,
+        "cmd": ["bash", "-c", "cp '{input}' '{out}/clean_$(basename \"{input}\")' && exiftool -all= -overwrite_original '{out}/clean_$(basename \"{input}\")'"],
+        "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG/…)"}],
+    },
+    {
+        "id": "img_convert",
+        "icon": "🔁",
+        "title": "Bild umwandeln/verkleinern",
+        "subtitle": "Format + max. Kantenlänge · ImageMagick",
+        "kind": "render", "engine": "cli", "image_out": True,
+        "needs_input": True, "timeout": 300,
+        "cmd": ["bash", "-c", "convert '{input}' -resize '{maxpx}x{maxpx}>' '{out}/konv.{imgfmt}'"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Bild"},
+            {"name": "imgfmt", "type": "select", "label": "Zielformat",
+             "options": ["jpg", "png", "webp", "avif", "gif", "bmp", "tiff"]},
+            {"name": "maxpx", "type": "select", "label": "Max. Kantenlänge",
+             "options": ["10000", "2048", "1024", "512", "256"]},
+        ],
+    },
+    {
+        "id": "doc_convert",
+        "icon": "📑",
+        "title": "Dokument umwandeln",
+        "subtitle": "MD/DOCX/HTML/EPUB/… · pandoc",
+        "kind": "render", "engine": "cli",
+        "needs_input": True, "timeout": 300,
+        "cmd": ["bash", "-c", "pandoc '{input}' -o '{out}/konv.{docfmt}'"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Dokument (md/docx/html/…)"},
+            {"name": "docfmt", "type": "select", "label": "Zielformat",
+             "options": ["docx", "html", "md", "epub", "odt", "rst", "pptx"]},
+        ],
+    },
+    {
         "id": "video_to_gif",
         "icon": "🎞️",
         "title": "Video → GIF",
@@ -592,6 +652,8 @@ TOOL_GROUP = {
     "video_convert": "media", "video_trim": "media",
     "pdf_text": "media", "pdf_ocr": "media", "pdf_compress": "media", "pdf_pages": "media",
     "pdf_rotate": "media", "pdf_info": "media", "pdf_extract_images": "media", "images_to_pdf": "media",
+    "zip_file": "manage", "exif_info": "media", "exif_strip": "edit", "img_convert": "edit",
+    "doc_convert": "media",
     "controlnet": "edit",
     "file_browser": "manage", "orko_basket": "manage",
 }
@@ -987,6 +1049,9 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
         "{pages}": _pagespec(params.get("pages")),      # PDF-Seitenbereich, z.B. 1-3,5 (validiert)
         "{rotate}": _num(params.get("rotate"), 90),     # PDF drehen (Grad)
         "{lang}": (params.get("lang") or "deu").replace("/", "")[:24],   # OCR-Sprache (tesseract-Code)
+        "{maxpx}": _num(params.get("maxpx"), 2048),     # ImageMagick max. Kantenlänge
+        "{imgfmt}": re.sub(r"[^a-z0-9]", "", str(params.get("imgfmt") or "jpg").lower())[:5],   # Bild-Zielformat
+        "{docfmt}": re.sub(r"[^a-z0-9]", "", str(params.get("docfmt") or "docx").lower())[:5],  # Doc-Zielformat
     }
     cmd = []
     extra_env = {}
@@ -1406,6 +1471,9 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  seed: str = Form(""),
                  faces_target: str = Form("0"), faces_source: str = Form("0"),
                  scale_by: float = Form(1.0), cn_strength: float = Form(0.7), cn_end: float = Form(0.8),
+                 fps: str = Form("12"), start: str = Form("0"), duration: str = Form("5"),
+                 pages: str = Form("1-z"), rotate: str = Form("90"), lang: str = Form("deu"),
+                 maxpx: str = Form("2048"), imgfmt: str = Form("jpg"), docfmt: str = Form("docx"),
                  out_root: str = Form(""), out_path: str = Form(""),
                  image: UploadFile | None = File(None),
                  mask: UploadFile | None = File(None)) -> JSONResponse:
@@ -1446,6 +1514,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
               "quality": quality, "aspect": aspect, "_mask_server": mask_server,
               "faces_target": faces_target, "faces_source": faces_source,
               "scale_by": scale_by, "cn_strength": cn_strength, "cn_end": cn_end,
+              "fps": fps, "start": start, "duration": duration, "pages": pages,
+              "rotate": rotate, "lang": lang, "maxpx": maxpx, "imgfmt": imgfmt, "docfmt": docfmt,
               "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None}
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
