@@ -1931,8 +1931,11 @@ function cmdKeys(ev){
       // Bereich vom Anker bis zum neuen Cursor (ersetzt → Richtungswechsel verkleinert sauber, kein Kleben)
       if(t._anchor==null || !t.entries[t._anchor] || t.entries[t._anchor].up) t._anchor=t.cur;
       _rangeSel(t, t._anchor, t.cur);
+    } else if(t.sel.size>1){
+      // Mehrfachauswahl bleibt erhalten (Total-Commander): Pfeil bewegt NUR den Cursor, Esc deselektiert
+      t._anchor=t.cur;
     } else {
-      t.sel=(ce&&ce.up)?new Set():new Set([t.cur]); t._anchor=t.cur;   // einzeln + Anker folgt dem Cursor
+      t.sel=(ce&&ce.up)?new Set():new Set([t.cur]); t._anchor=t.cur;   // Einzelauswahl folgt dem Cursor
     }
     cmdRender(i); cmdScrollToCur(i); };
   if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-cols:t.cur)+cols); return; }
