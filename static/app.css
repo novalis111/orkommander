@@ -1356,12 +1356,13 @@ footer span{color:var(--gold)}
 /* ── Mobile: Sidebar als Overlay-Drawer (frisst keine Pane-Breite) ── */
 @media(max-width:720px){
   .cmd-main{position:relative}
-  .cmd-tree.open{position:absolute; top:0; bottom:0; left:0; z-index:40; width:min(82vw,300px);
+  .cmd-tree.open{position:absolute; top:0; bottom:0; left:0; z-index:41; width:min(82vw,300px);
     box-shadow:6px 0 24px #000a; border-right:1px solid var(--bd-active)}
-  .cmd-tree.open::after{content:""; position:fixed; top:0; right:0; bottom:0; left:min(82vw,300px);
-    background:#0008; z-index:-1}   /* Backdrop (Klick fängt der Pane-Bereich ab) */
   .cmd-panes{width:100%}            /* Panes bleiben voll breit, Sidebar liegt drüber */
 }
+/* Echter klickbarer Backdrop für den mobilen Sidebar-Drawer (Tap außerhalb = schließen) */
+.sb-scrim{display:none; position:fixed; inset:0; background:#0009; z-index:40; backdrop-filter:blur(1px)}
+@media(max-width:720px){ .sb-scrim.on{display:block} }
 
 /* ══ Voice → Text (Diktier-Button + Popup) ══ */
 .cv-voice.rec{color:var(--ember); border-color:var(--ember); animation:voice-pulse 1.2s ease-in-out infinite}

@@ -2065,7 +2065,15 @@ function _treeLoadExpanded(){ try{ return new Set(JSON.parse(localStorage.getIte
 function _treeSaveExpanded(){ try{ localStorage.setItem('orkoTreeExp', JSON.stringify([...TREE.expanded])); }catch(e){} }
 const TREE = { open:false, expanded:_treeLoadExpanded(), root:'orko_data' };
 function treeToggle(){ TREE.open=!TREE.open; localStorage.setItem('orkoTree', TREE.open?'1':'0'); renderTree();
-  const b=$('#act-tree'); if(b) b.classList.toggle('on', TREE.open); }
+  const b=$('#act-tree'); if(b) b.classList.toggle('on', TREE.open);
+  sbScrimSync(); }
+// Mobiler Drawer-Backdrop: erscheint mit offener Sidebar, Tap schließt (Touch-tauglich)
+function sbScrimSync(){
+  let sc=$('#sb-scrim');
+  if(!sc){ sc=document.createElement('div'); sc.id='sb-scrim'; sc.className='sb-scrim';
+    sc.onclick=()=>{ if(TREE.open) treeToggle(); }; document.body.appendChild(sc); }
+  sc.classList.toggle('on', TREE.open);
+}
 async function treeChildren(root, path){
   try{ return (await (await fetch(`${ROOT}/api/fs/tree?root=${root}&path=${encodeURIComponent(path)}`)).json()).dirs||[]; }
   catch(e){ return []; }
@@ -2704,6 +2712,7 @@ async function cmdLoadRoots(){
 }
 async function cmdInit(){
   TREE.open = localStorage.getItem('orkoTree')==='1';
+  sbScrimSync();
   await cmdLoadRoots();                                       // erst dynamische Roots, dann rendern
   cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();
 }
