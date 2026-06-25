@@ -656,6 +656,74 @@ TOOLS = [
         "cmd": ["bash", "-c", "detox -v {input} > {outfile} 2>&1 || echo 'fertig' > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Ordner (säubert Inhalt)"}],
     },
+    # ── Welle-2 (sane selection aus AUDIT_welle2_tools): Integrität, Krypto, Vergleich, Archiv, Struktur ──
+    {
+        "id": "checksum_make", "icon": "🔑", "title": "Prüfsumme berechnen",
+        "subtitle": "SHA-256 / MD5 / BLAKE3 → Text · Integrität",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 300,
+        "cmd": ["bash", "-c", "case {algo} in sha256) sha256sum -- {input};; md5) md5sum -- {input};; b3) b3sum -- {input};; esac > {outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Datei"},
+            {"name": "algo", "type": "select", "label": "Algorithmus", "options": ["sha256", "md5", "b3"]},
+        ],
+    },
+    {
+        "id": "encrypt_file", "icon": "🔒", "title": "Verschlüsseln (Passwort)",
+        "subtitle": "AES-256 + PBKDF2 · überall entschlüsselbar · openssl",
+        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 300,
+        "cmd": ["bash", "-c", "openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass pass:{pass} -in {input} -out {out}/\"$(basename -- {input})\".enc"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Datei"},
+            {"name": "pass", "type": "text", "label": "Passwort"},
+        ],
+    },
+    {
+        "id": "decrypt_file", "icon": "🔓", "title": "Entschlüsseln (Passwort)",
+        "subtitle": ".enc mit Passwort öffnen · openssl AES-256",
+        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 300,
+        "cmd": ["bash", "-c", "n=$(basename -- {input}); n=${n%.enc}; openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass pass:{pass} -in {input} -out {out}/\"$n\""],
+        "fields": [
+            {"name": "image", "type": "file", "label": ".enc-Datei"},
+            {"name": "pass", "type": "text", "label": "Passwort"},
+        ],
+    },
+    {
+        "id": "file_diff", "icon": "🔀", "title": "Zwei Dateien vergleichen",
+        "subtitle": "Unterschiede zeilenweise → Text · diff",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "diff -u -- {input} {other} > {outfile}; [ -s {outfile} ] || echo 'identisch — keine Unterschiede' > {outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Erste Datei"},
+            {"name": "other", "type": "file", "label": "Zweite Datei (root:pfad)"},
+        ],
+    },
+    {
+        "id": "tar_compress", "icon": "📚", "title": "Als TAR-Archiv packen",
+        "subtitle": "Ordner/Datei → .tar.gz oder .tar.xz · tar",
+        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 900,
+        "cmd": ["bash", "-c", "cd \"$(dirname -- {input})\" && case {format} in gz) tar czf {out}/\"$(basename -- {input})\".tar.gz -- \"$(basename -- {input})\";; xz) tar cJf {out}/\"$(basename -- {input})\".tar.xz -- \"$(basename -- {input})\";; esac"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Datei oder Ordner"},
+            {"name": "format", "type": "select", "label": "Kompression", "options": ["gz", "xz"]},
+        ],
+    },
+    {
+        "id": "folder_tree", "icon": "🌲", "title": "Ordnerbaum anzeigen",
+        "subtitle": "Verzeichnisstruktur als Baum → Text · tree",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
+        "cmd": ["bash", "-c", "tree -a -L {depth} --dirsfirst -- {input} > {outfile} 2>&1 || echo '(leer)' > {outfile}"],
+        "fields": [
+            {"name": "image", "type": "file", "label": "Ordner"},
+            {"name": "depth", "type": "select", "label": "Tiefe", "options": ["3", "1", "2", "5", "99"]},
+        ],
+    },
+    {
+        "id": "dir_size_report", "icon": "📊", "title": "Größen-Report",
+        "subtitle": "Belegung pro Unterordner, größte zuerst → Text · du",
+        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 300,
+        "cmd": ["bash", "-c", "{ echo 'GESAMT:'; du -sh -- {input}; echo; echo 'PRO EINTRAG (groesste zuerst):'; du -h --max-depth=1 -- {input} 2>/dev/null | sort -rh; } > {outfile}"],
+        "fields": [{"name": "image", "type": "file", "label": "Ordner"}],
+    },
     {
         "id": "video_to_gif",
         "icon": "🎞️",
@@ -754,6 +822,8 @@ TOOL_GROUP = {
     "heic_to_jpg": "edit", "img_webp": "edit", "img_optimize": "edit", "svg_to_png": "edit",
     "media_info": "media", "video_transcode": "media", "audio_convert": "media",
     "qr_make": "create", "qr_read": "media",
+    "checksum_make": "data", "encrypt_file": "data", "decrypt_file": "data", "file_diff": "data",
+    "tar_compress": "manage", "folder_tree": "manage", "dir_size_report": "manage",
     "controlnet": "edit",
     "file_browser": "manage", "orko_basket": "manage",
 }
@@ -1161,6 +1231,27 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
         "{imgfmt}": re.sub(r"[^a-z0-9]", "", str(params.get("imgfmt") or "jpg").lower())[:5],   # Bild-Zielformat
         "{docfmt}": re.sub(r"[^a-z0-9]", "", str(params.get("docfmt") or "docx").lower())[:5],  # Doc-Zielformat
     }
+    # Generische Feld-Substitution (Erweiterbarkeit): jedes deklarierte Tool-Feld wird zu {name}.
+    # select → gegen opts validiert (Whitelist, Audit R3); file → _safe-Pfad; sonst geshq'ter Freitext (R1).
+    for fld in tooldef.get("fields", []):
+        name = fld.get("name", "")
+        if not name or f"{{{name}}}" in subst:
+            continue   # schon ein fester Platzhalter (z.B. imgfmt) → nicht überschreiben
+        raw = params.get(name, "")
+        ftype = fld.get("type", "text")
+        if ftype == "select":
+            opts = fld.get("options", [])
+            val = raw if raw in opts else (opts[0] if opts else "")   # nur erlaubte Optionen
+            subst[f"{{{name}}}"] = shlex.quote(str(val))
+        elif ftype == "file":
+            # zweite Datei (z.B. Vergleich): root:relpath → _safe, sonst leer
+            try:
+                r2, p2 = str(raw).split(":", 1) if ":" in str(raw) else (job.get("out_root", ""), str(raw))
+                subst[f"{{{name}}}"] = _shq(str(_safe(r2, p2))) if r2 in ROOTS else "''"
+            except Exception:  # noqa: BLE001
+                subst[f"{{{name}}}"] = "''"
+        else:
+            subst[f"{{{name}}}"] = _shq(str(raw))   # text/textarea → shell-sicher
     cmd = []
     extra_env = {}
     for part in cmd_tmpl:
@@ -1584,7 +1675,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
                  maxpx: str = Form("2048"), imgfmt: str = Form("jpg"), docfmt: str = Form("docx"),
                  out_root: str = Form(""), out_path: str = Form(""),
                  image: UploadFile | None = File(None),
-                 mask: UploadFile | None = File(None)) -> JSONResponse:
+                 mask: UploadFile | None = File(None),
+                 request: Request = None) -> JSONResponse:
     import sys
     print(f"[render] tool={tool!r} prompt={prompt[:30]!r} "
           f"img={'ja' if image and image.filename else 'nein'} "
@@ -1625,6 +1717,16 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
               "fps": fps, "start": start, "duration": duration, "pages": pages,
               "rotate": rotate, "lang": lang, "maxpx": maxpx, "imgfmt": imgfmt, "docfmt": docfmt,
               "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None}
+    # Generisch ALLE weiteren Form-Felder einlesen (Erweiterbarkeit: neue Tool-Felder
+    # brauchen KEINE Signatur-Änderung — _job_cli substituiert sie über tooldef.fields).
+    if request is not None:
+        try:
+            form = await request.form()
+            for fk, fv in form.items():
+                if fk not in params and not hasattr(fv, "filename"):   # keine Datei-Uploads
+                    params[fk] = fv
+        except Exception:  # noqa: BLE001
+            pass
     _ensure_worker()
     await JOB_QUEUE.put((job_id, params, upload_path))
     JOBS[job_id]["queue_pos"] = JOB_QUEUE.qsize()
