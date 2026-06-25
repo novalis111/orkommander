@@ -1488,3 +1488,16 @@ footer span{color:var(--gold)}
 /* Upload-Erfolgs-Bestätigung (vor Auto-Close) */
 .up-success{padding:24px; text-align:center; color:var(--cyan); font-size:15px; font-weight:600;
   text-shadow:0 0 12px #5fe3d855; animation:fadein .2s}
+
+/* ── Disk-Free in Statuszeile + System-Panel ── */
+.cs-disk{font-size:10.5px; color:var(--cyan-dim); font-family:'JetBrains Mono',monospace; margin:0 auto 0 14px}
+.cs-disk.low{color:var(--ember)}
+.cmd-status{display:flex; align-items:center; gap:6px}
+.cmd-status .cs-r{margin-left:auto}
+.sys-sec{font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--gold); margin:14px 6px 6px; font-weight:700}
+.sys-row{padding:6px 8px}
+.sys-mt{font-size:12.5px; color:var(--parch); font-family:'JetBrains Mono',monospace}
+.sys-info{float:right; font-size:11px; color:var(--ash); font-family:'JetBrains Mono',monospace}
+.sys-bar{height:6px; background:#06100f; border:1px solid var(--bd); border-radius:4px; margin-top:5px; overflow:hidden}
+.sys-fill{height:100%; transition:width .4s}
+.sys-up{margin:14px 8px 4px; font-size:11px; color:var(--ash); font-style:italic}

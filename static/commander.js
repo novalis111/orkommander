@@ -293,6 +293,46 @@ function cmdWireTabs(box, i, p){
 function cmdActivateTab(i){ const t=tab(i);
   if(!t.type || t.type==='files') cmdLoad(i); else cmdRender(i);   // editor/chat: kein Laden
 }
+// Freier Speicher in die Statuszeile (async, leise — Provider/Fehler = nichts anzeigen)
+const _diskCache={};
+async function cmdDiskFree(i, t){
+  if(!t || t.type!=='files' || (t.root||'').startsWith('prov_')) return;
+  const el=$(`#cs-disk-${i}`); if(!el) return;
+  const key=t.root+':'+t.path;
+  const show=(d)=>{ if(!d || d.free==null) return; el.textContent=`💾 ${fmtSize(d.free)} frei`;
+    el.classList.toggle('low', d.pct>=90); };
+  if(_diskCache[key]){ show(_diskCache[key]); return; }   // Cache: kein Flackern bei Re-Render
+  try{ const d=await (await fetch(`${ROOT}/api/fs/diskfree?root=${t.root}&path=${encodeURIComponent(t.path||'')}`)).json();
+    _diskCache[key]=d; if(tab(i)===t) show(d);
+    setTimeout(()=>delete _diskCache[key], 15000);   // 15s frisch genug
+  }catch(e){}
+}
+// 💾 Speicher-Panel: alle Laufwerke + RAM (Cockpit-Übersicht)
+async function cmdSystemPanel(){
+  document.querySelector('#sys-panel')?.remove();
+  const m=document.createElement('div'); m.id='sys-panel'; m.className='orko-ask';
+  m.innerHTML=`<div class="oa-box" style="width:min(540px,94vw)">
+    <div class="oa-h"><span>💾 System &amp; Speicher</span></div>
+    <div id="sys-body" style="padding:6px 2px"><div class="casting"><div class="ring"></div>lädt…</div></div>
+    <div class="oa-bar"><button class="oa-x" id="sys-x">Schließen</button></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); }; $('#sys-x').onclick=()=>m.remove();
+  try{
+    const d=await (await fetch(`${ROOT}/api/system`)).json();
+    const bar=(pct)=>{ const p=parseInt(pct)||0; const col=p>=90?'var(--ember)':p>=75?'var(--gold)':'var(--cyan)';
+      return `<div class="sys-bar"><div class="sys-fill" style="width:${p}%;background:${col}"></div></div>`; };
+    const disks=(d.disks||[]).map(dk=>`<div class="sys-row">
+      <span class="sys-mt">${esc(dk.mount)}</span>
+      <span class="sys-info">${fmtSize(dk.avail)} frei / ${fmtSize(dk.size)} · ${esc(dk.pct)}</span>
+      ${bar(dk.pct)}</div>`).join('');
+    const r=d.ram||{};
+    const ramRow=r.total?`<div class="sys-row"><span class="sys-mt">RAM</span>
+      <span class="sys-info">${fmtSize(r.avail)} frei / ${fmtSize(r.total)} · ${r.pct}%</span>${bar(r.pct+'%')}</div>`:'';
+    $('#sys-body').innerHTML=`<div class="sys-sec">Laufwerke</div>${disks}
+      <div class="sys-sec">Arbeitsspeicher</div>${ramRow}
+      ${d.uptime?`<div class="sys-up">⏱ ${esc(d.uptime)}</div>`:''}`;
+  }catch(e){ $('#sys-body').innerHTML=`<div class="errbox">nicht ladbar: ${esc(''+e)}</div>`; }
+}
 // Markdown als editor-Tab IM Pane öffnen (Default statt Modal). focus=true → diesen Pane aktiv.
 async function cmdOpenEditorTab(i, root, path){
   const p=CMD.panes[i];
@@ -562,8 +602,9 @@ function cmdRender(i){
       <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
     </div>`:''}
     <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
-    <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
+    <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-disk" id="cs-disk-${i}" title="Speicherplatz"></span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
+  cmdDiskFree(i, t);   // freier Speicher async in die Statuszeile
   // Verzeichnis-Historie-Buttons
   box.querySelectorAll('.cmd-hist .hb').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation(); CMD.active=i;
     const d=b.dataset.hist; if(d==='up') cmdGoUp(i); else histGo(i, +d); });
@@ -1834,6 +1875,7 @@ function cmdPalette(){
     {label:'Favoriten / Lesezeichen…', hint:'Strg+D', run:()=>cmdFavMenu(i)},
     {label:'💬 KI-Chat starten…', hint:'', run:()=>cmdChatPicker(i)},
     {label:'💬 Chat-Übersicht (alle Sessions)', hint:'', run:()=>cmdChatOverview()},
+    {label:'💾 System & Speicher', hint:'', run:()=>cmdSystemPanel()},
     {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
     {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
     {label:'Suchen (rekursiv, Inhalt)…', hint:'Strg+Shift+F', run:()=>cmdSearch(i)},

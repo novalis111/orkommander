@@ -3825,6 +3825,56 @@ async def chat_resume(cid: str) -> JSONResponse:
     return JSONResponse({"ok": True, "resumed": True})
 
 
+@app.get(f"{ROOT}/api/fs/diskfree")
+async def fs_diskfree(root: str, path: str = "") -> JSONResponse:
+    """Freier Speicher auf dem Laufwerk des Ordners (stdlib, kein CLI) — für die Statuszeile."""
+    if root.startswith("prov_"):
+        return JSONResponse({"free": None})
+    try:
+        import shutil as _sh
+        target = _safe(root, path)
+        if not target.exists():
+            target = ROOTS[root]
+        du = _sh.disk_usage(str(target))
+        return JSONResponse({"free": du.free, "total": du.total, "used": du.used,
+                             "pct": round(du.used / du.total * 100) if du.total else 0})
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"free": None})
+
+
+@app.get(f"{ROOT}/api/system")
+async def api_system() -> JSONResponse:
+    """System-/Speicher-Übersicht fürs Cockpit-Panel: Laufwerke (df) + RAM + Uptime."""
+    import subprocess, shutil as _sh
+    disks = []
+    try:
+        r = subprocess.run(["df", "-B1", "--output=target,fstype,size,used,avail,pcent",
+                            "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs"],
+                           capture_output=True, text=True, timeout=8)
+        for line in r.stdout.splitlines()[1:]:
+            parts = line.split()
+            if len(parts) >= 6 and not parts[0].startswith("/snap"):
+                disks.append({"mount": parts[0], "fstype": parts[1],
+                              "size": int(parts[2]), "used": int(parts[3]),
+                              "avail": int(parts[4]), "pct": parts[5]})
+    except Exception:  # noqa: BLE001
+        pass
+    ram = {}
+    try:
+        mem = Path("/proc/meminfo").read_text()
+        tot = int(re.search(r"MemTotal:\s+(\d+)", mem).group(1)) * 1024
+        av = int(re.search(r"MemAvailable:\s+(\d+)", mem).group(1)) * 1024
+        ram = {"total": tot, "avail": av, "used": tot - av, "pct": round((tot - av) / tot * 100)}
+    except Exception:  # noqa: BLE001
+        pass
+    up = ""
+    try:
+        up = subprocess.run(["uptime", "-p"], capture_output=True, text=True, timeout=4).stdout.strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return JSONResponse({"disks": disks, "ram": ram, "uptime": up})
+
+
 @app.post(f"{ROOT}/api/folder/steckbrief")
 async def folder_steckbrief(root: str = Form(...), path: str = Form("")) -> JSONResponse:
     """Killer-Feature: handlungsorientierter Ordner-Steckbrief. Magic-Bytes (file) = Wahrheit
