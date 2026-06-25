@@ -33,7 +33,12 @@ Welches Tool fehlt, zeigt orkommander pro Aktion mit klarem Hinweis (kein stille
 sudo apt-get install -y \
   poppler-utils qpdf ghostscript ocrmypdf img2pdf \
   tesseract-ocr tesseract-ocr-deu \
-  ffmpeg rclone fuse3 udisks2 gvfs gvfs-backends tmux
+  ffmpeg rclone fuse3 udisks2 gvfs gvfs-backends tmux \
+  zip p7zip-full libimage-exiftool-perl imagemagick pandoc \
+  unar unrar rdfind trash-cli detox libheif-examples webp pngquant jpegoptim \
+  librsvg2-bin mediainfo exiv2 handbrake-cli sox qrencode zbar-tools bat \
+  b3sum colordiff tree
+# gpg/openssl/diff/tar/du/split/sha256sum sind in jeder Debian/Ubuntu-Basis
 # Cloud-Mounts: danach einmalig `rclone config` pro Dienst (s. §6)
 # Bild-Generierung (FLUX) ist separat: ComfyUI auf :8188 (s. eigene ComfyUI-Doku)
 ```
