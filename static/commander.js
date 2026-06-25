@@ -280,6 +280,18 @@ function cmdResort(){ CMD.panes.forEach((p,i)=>{ p.tabs.forEach(cmdSortEntries);
 
 // Affordance-Hint: hat dieser Eintrag eine orkommander-Spezial-Aktion? → kleines Token in der Zeile,
 // damit der User sieht "hier geht was". Single source für Zeile + (optional) Tooltip. Rein clientseitig.
+// Dateitypen mit Vorschau-Rendering (PDF/Video) — nur wenn Setting CMD.previews aktiv
+function _canPreview(e){
+  if(e.dir||e.up) return false;
+  return /\.(pdf|mp4|mkv|mov|avi|webm|m4v)$/i.test(e.name||'');
+}
+// Vorschauen an/aus (default AUS — I/O-schonend). Persistiert in localStorage.
+function cmdTogglePreviews(){
+  CMD.previews=!CMD.previews;
+  localStorage.setItem('orkoPreviews', CMD.previews?'1':'0');
+  toast('🖼️', 'Datei-Vorschauen '+(CMD.previews?'AN':'AUS'), CMD.previews?'PDF/Video als Thumbnail':'nur Icons', null,null,false);
+  cmdRender(0); cmdRender(1);
+}
 function _specialHint(e){
   if(e.up) return null;
   const n=(e.name||'').toLowerCase();
@@ -582,12 +594,19 @@ function cmdRender(i){
     const cls = (t.sel.has(idx)?'mark ':'')+(t.cur===idx?'cur ':'')+(e.up?'up ':'')+clip;
     if(e.up) return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${fileIcon(e)}<span class="cn">..</span><small class="cdt"></small><small class="csz"></small></div>`;
     const ts = (cmdView_(t)==='galerie')?256:128;   // Galerie = größere Thumbs
-    const thumb = e.kind==='image' ? `<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">` : fileIcon(e);
+    let thumb;
+    if(e.kind==='image'){
+      thumb=`<img class="ct" src="${ROOT}/api/fs/thumb?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async">`;
+    } else if(CMD.previews && _canPreview(e)){
+      // konfigurierbare PDF/Video-Vorschau (default AUS) — onerror fällt auf das Icon zurück
+      thumb=`<img class="ct ct-pv" src="${ROOT}/api/fs/preview?root=${t.root}&path=${encodeURIComponent(e.rel)}&s=${ts}" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ci',innerHTML:'${(FICO[e.kind]||FICO.file)}'}))">`;
+    } else { thumb=fileIcon(e); }
     const sz = e.dir?'<small class="csz"></small>':`<small class="csz">${fmtSize(e.size)}</small>`;
     const dt = `<small class="cdt">${e.mtime?fmtDate(e.mtime):''}</small>`;
-    const h = _specialHint(e);   // dezenter Hinweis, dass hier ein Spezial-Tool greift
-    const hint = h ? `<span class="cn-hint" title="${esc(h.tip)}">${h.t}</span>` : '';
-    return `<div class="cmd-row ${cls}" data-idx="${idx}"${hide}>${thumb}<span class="cn">${esc(e.name)}</span>${hint}${dt}${sz}</div>`;
+    const h = _specialHint(e);   // Datei mit nutzbarem orkommander-Kontext → Icon hebt sich ab (kein Extra-Token)
+    const act = h ? ' has-action' : '';
+    const tt = h ? ` title="${esc(h.tip)}"` : '';
+    return `<div class="cmd-row ${cls}${act}" data-idx="${idx}"${hide}${tt}>${thumb}<span class="cn">${esc(e.name)}</span>${dt}${sz}</div>`;
   }).join('');
   // Statuszeile: N markiert · Summe — sonst Ordner-Gesamt (Dirs + Dateien + Summe), Total-Commander-Stil
   const selArr=[...t.sel].filter(ix=>t.entries[ix]&&!t.entries[ix].dir);
@@ -2040,6 +2059,7 @@ function cmdPalette(){
     {label:'💬 KI-Chat starten…', hint:'', run:()=>cmdChatPicker(i)},
     {label:'💬 Chat-Übersicht (alle Sessions)', hint:'', run:()=>cmdChatOverview()},
     {label:'💾 System & Speicher', hint:'', run:()=>cmdSystemPanel()},
+    {label:'🖼️ Datei-Vorschauen umschalten (PDF/Video)', hint:'', run:()=>cmdTogglePreviews()},
     {label:'Mehrfach umbenennen…', hint:'Shift+F2', run:()=>cmdMultiRename(i)},
     {label:'Auswahl per Muster…', hint:'Strg++', run:()=>cmdSelectPattern(i,true)},
     {label:'Suchen (rekursiv, Inhalt)…', hint:'Strg+Shift+F', run:()=>cmdSearch(i)},
@@ -2367,7 +2387,7 @@ async function cmdMountManager(){
       <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
       <div class="mnt-sec"><div class="mnt-h">🖧 Netzwerk-Freigabe (SMB)</div>
         <div class="mnt-smb">
-          <input id="smb-url" placeholder="smb://nas.example.lan/share">
+          <input id="smb-url" placeholder="smb://nas.local/share">
           <div class="mnt-smb-cred"><input id="smb-user" placeholder="Benutzer (leer = anonym)"><input id="smb-pass" type="password" placeholder="Passwort"></div>
           <button class="mnt-btn" id="smb-go">einbinden</button>
         </div></div>
@@ -2843,6 +2863,7 @@ async function cmdLoadRoots(){
 }
 async function cmdInit(){
   TREE.open = localStorage.getItem('orkoTree')==='1';
+  CMD.previews = localStorage.getItem('orkoPreviews')==='1';   // Datei-Vorschauen (default AUS)
   sbScrimSync();
   await cmdLoadRoots();                                       // erst dynamische Roots, dann rendern
   cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();

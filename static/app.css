@@ -1527,8 +1527,4 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
   border:1px solid var(--bd); border-radius:var(--radius-sm); padding:8px 11px; margin-bottom:10px}
 .xfer-list{font-size:11.5px; color:var(--ash); line-height:1.7; max-height:160px; overflow-y:auto}
 
-/* ── Affordance-Hint: kleines Token bei Einträgen mit Spezial-Tool (dezent, Hover hebt hervor) ── */
-.cn-hint{flex-shrink:0; margin-left:7px; font-size:10px; line-height:1; color:var(--cyan-dim,#3a8a82);
-  opacity:.45; font-family:'JetBrains Mono',monospace; transition:opacity .15s, color .15s; cursor:help; user-select:none}
-.cmd-row:hover .cn-hint{opacity:.9; color:var(--cyan)}
-.cmd-row.cur .cn-hint, .cmd-row.mark .cn-hint{opacity:.8; color:var(--gold)}
+

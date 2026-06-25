@@ -9,7 +9,7 @@ Nur lokales Netz, KEIN Auth (bewusst, Heimnetz). Bild-Jobs sind asynchron
 (60-80s) — Frontend pollt /api/job/{id}.
 
 Start:  ~/.venvs/orko-web/bin/python server.py   (oder via systemd)
-Proxy:  Caddy -> http://orko.example.lan/orko/
+Proxy:  Caddy/nginx -> http://127.0.0.1:7860/  (Pfad-Präfix optional, z.B. /orko/)
 """
 from __future__ import annotations
 
@@ -1240,7 +1240,7 @@ def _shq(value: str) -> str:
 
 
 async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
-    """DRY-Engine fuer beliebige CLI-Tools auf orko-host.
+    """DRY-Engine fuer beliebige CLI-Tools (lokale Linux-CLIs).
 
     Das Tool definiert in der Registry ein `cmd`-Template (Liste). Platzhalter
     werden sicher substituiert (Whitelist, keine Shell-Interpolation, args bleibt
@@ -2856,6 +2856,56 @@ async def fs_raw(root: str, path: str, download: int = 0):
 
 
 _THUMB_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff"}
+
+
+@app.get(f"{ROOT}/api/fs/preview")
+async def fs_preview(root: str, path: str, request: Request, s: int = 256) -> Response:
+    """Vorschau-Thumbnail für PDF (erste Seite, poppler) + Video (ein Frame, ffmpeg).
+    Gerendert in regenerierbaren Cache (~/.cache/orkommander/previews/, NICHT im Sync).
+    Default im Frontend AUS (I/O) — nur angefragt wenn Setting aktiv. Browser-ETag-Cache."""
+    target = _safe(root, path)
+    if not target.is_file():
+        raise HTTPException(404, "Keine Datei")
+    ext = target.suffix.lower()
+    is_pdf = ext == ".pdf"
+    is_video = ext in {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+    if not (is_pdf or is_video):
+        raise HTTPException(404, "Keine Vorschau für diesen Typ")
+    s = max(64, min(512, s))
+    st = target.stat()
+    etag = f'"{abs(hash((str(target), int(st.st_mtime), st.st_size, s))):x}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "max-age=86400"})
+    import io, hashlib, subprocess
+    from PIL import Image
+    cache_dir = Path.home() / ".cache" / "orkommander" / "previews"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(f"{target}:{int(st.st_mtime)}:{st.st_size}:{s}".encode()).hexdigest()[:24]
+    cached = cache_dir / f"{key}.jpg"
+
+    def _render() -> bytes:
+        if not cached.exists():
+            tmp = cache_dir / f"{key}_src.png"
+            try:
+                if is_pdf:
+                    subprocess.run(["pdftoppm", "-png", "-singlefile", "-scale-to", str(s),
+                                    str(target), str(tmp.with_suffix(""))],
+                                   check=True, capture_output=True, timeout=30)
+                else:
+                    subprocess.run(["ffmpeg", "-y", "-ss", "1", "-i", str(target),
+                                    "-frames:v", "1", "-vf", f"scale={s}:-1", str(tmp)],
+                                   check=True, capture_output=True, timeout=30)
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(500, f"Vorschau fehlgeschlagen: {str(e)[:60]}")
+            with Image.open(tmp) as im:
+                im = im.convert("RGB"); im.thumbnail((s, s), Image.LANCZOS)
+                im.save(cached, "JPEG", quality=72, optimize=True)
+            tmp.unlink(missing_ok=True)
+        return cached.read_bytes()
+
+    data = await asyncio.get_event_loop().run_in_executor(None, _render)
+    return Response(content=data, media_type="image/jpeg",
+                    headers={"ETag": etag, "Cache-Control": "max-age=86400"})
 
 
 @app.get(f"{ROOT}/api/fs/thumb")
