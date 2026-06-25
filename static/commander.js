@@ -1274,6 +1274,11 @@ function cmdMenu(ev, i, e){
     items.push(['🔧 Umwandeln', [
       ['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)],
       ['🔤 Text auslesen (OCR)', ()=>cmdToTool('ocr', i, e)],
+      ['🔁 Format / verkleinern', ()=>cmdToTool('img_convert', i, e)],
+      ['📄 Als PDF', ()=>cmdToTool('images_to_pdf', i, e)],
+      ['—', null],
+      ['🏷️ Metadaten anzeigen', ()=>cmdToTool('exif_info', i, e)],
+      ['🧹 Metadaten entfernen', ()=>cmdToTool('exif_strip', i, e)],
     ]]);
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
@@ -1311,6 +1316,12 @@ function cmdMenu(ev, i, e){
     }
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
   const isProv=t.root.startsWith('prov_');
+  const lname=(e.name||'').toLowerCase();
+  // ── Konvertieren/Packen (echtes Dateisystem) ──
+  if(!isProv){
+    if(/\.(md|docx|html|odt|rst|epub|txt)$/.test(lname)) items.push(['📑 Dokument umwandeln', ()=>cmdToTool('doc_convert', i, e)]);
+    items.push(['🗜️ Als ZIP packen', ()=>cmdToTool('zip_file', i, e)]);
+  }
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
   items.push(['—', null]);
   if(!e.dir) items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
