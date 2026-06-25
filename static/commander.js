@@ -1275,15 +1275,21 @@ function cmdMenu(ev, i, e){
       ['✂️ Hintergrund weg', ()=>cmdToTool('rembg', i, e)],
       ['🔤 Text auslesen (OCR)', ()=>cmdToTool('ocr', i, e)],
       ['🔁 Format / verkleinern', ()=>cmdToTool('img_convert', i, e)],
+      ['🌐 Als WebP (web-klein)', ()=>cmdToTool('img_webp', i, e)],
+      ['🪶 Verlustfrei optimieren', ()=>cmdToTool('img_optimize', i, e)],
       ['📄 Als PDF', ()=>cmdToTool('images_to_pdf', i, e)],
       ['—', null],
+      ['🔳 QR/Barcode lesen', ()=>cmdToTool('qr_read', i, e)],
       ['🏷️ Metadaten anzeigen', ()=>cmdToTool('exif_info', i, e)],
       ['🧹 Metadaten entfernen', ()=>cmdToTool('exif_strip', i, e)],
     ]]);
   } else if(!e.dir && (e.kind==='video'||e.kind==='audio')){
     items.push(['🎤 Transkribieren', ()=>cmdToTool('transcribe', i, e)]);
     items.push(['🗣️ Diarisierung', ()=>cmdToTool('diarize', i, e)]);
+    items.push(['🎬 Medien-Info', ()=>cmdToTool('media_info', i, e)]);
+    if(e.kind==='audio') items.push(['🔊 Audio umwandeln', ()=>cmdToTool('audio_convert', i, e)]);
     if(e.kind==='video'){
+      items.push(['🎞️ Komprimieren (HandBrake)', ()=>cmdToTool('video_transcode', i, e)]);
       items.push(['—', null]);
       items.push(['🎞️ Als GIF', ()=>cmdToTool('video_to_gif', i, e)]);
       items.push(['🎬 Einzelbilder extrahieren', ()=>cmdToTool('video_extract_frames', i, e)]);
@@ -1317,8 +1323,11 @@ function cmdMenu(ev, i, e){
   } else if(!e.dir && e.kind==='pdf'){ items.push(['📖 Öffnen', ()=>window.open(raw,'_blank')]); }
   const isProv=t.root.startsWith('prov_');
   const lname=(e.name||'').toLowerCase();
-  // ── Konvertieren/Packen (echtes Dateisystem) ──
+  // ── Konvertieren/Packen/Entpacken (echtes Dateisystem) ──
   if(!isProv){
+    if(/\.(zip|rar|7z|tar|gz|bz2|xz|tgz|tbz)$/.test(lname)) items.push(['📦 Hier entpacken', ()=>cmdToTool('archive_extract', i, e)]);
+    if(/\.he?ic$/.test(lname)) items.push(['📱 HEIC → JPG', ()=>cmdToTool('heic_to_jpg', i, e)]);
+    if(/\.svg$/.test(lname)) items.push(['🖌️ SVG → PNG', ()=>cmdToTool('svg_to_png', i, e)]);
     if(/\.(md|docx|html|odt|rst|epub|txt)$/.test(lname)) items.push(['📑 Dokument umwandeln', ()=>cmdToTool('doc_convert', i, e)]);
     items.push(['🗜️ Als ZIP packen', ()=>cmdToTool('zip_file', i, e)]);
   }
