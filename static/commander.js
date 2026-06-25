@@ -2311,8 +2311,20 @@ function uploadPump(){
   // fertig?
   if(UP.running===0 && !UP.items.some(i=>i.state==='queued')){
     const ok=UP.items.filter(i=>i.state==='done').length;
-    if(ok){ toast('⬆','Upload fertig', `${ok} Datei(en) → ${UP.target.root}:/${UP.target.path}`, null,null,false);
-      cmdLoad(CMD.active); cmdLoad(1-CMD.active); }
+    const failed=UP.items.filter(i=>i.state==='error').length;
+    if(ok){ cmdLoad(CMD.active); cmdLoad(1-CMD.active); }
+    const el=$('#up-modal');
+    if(el && !failed && ok){
+      // Voll-Erfolg → kurze Bestätigung IM Modal, dann auto-schließen (Dateien sind oben sichtbar)
+      const body=$('#up-list');
+      if(body) body.innerHTML=`<div class="up-success">✓ ${ok} Datei(en) hochgeladen → ${esc(UP.target.path||UP.target.root)}</div>`;
+      const note=$('#up-note')?.value?.trim();
+      if(note){ const fd=new FormData(); fd.append('root',UP.target.root); fd.append('path',UP.target.path); fd.append('note',note);
+        fetch(`${ROOT}/api/fs/upload-note`,{method:'POST',body:fd}).catch(()=>{}); }
+      setTimeout(()=>{ $('#up-modal')?.remove(); toast('⬆','Upload fertig', `${ok} Datei(en) → ${UP.target.path||UP.target.root}`, null,null,false); }, 1100);
+    } else if(failed){
+      toast('⚠️','Upload teils fehlgeschlagen', `${ok} ok · ${failed} Fehler — Modal bleibt offen`, null,null,true);
+    }
   }
 }
 function uploadOne(it){
