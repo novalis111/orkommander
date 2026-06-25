@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import re
 import time
 import uuid
@@ -477,7 +478,7 @@ TOOLS = [
         "subtitle": "Seitenzahl, Größe, Metadaten · poppler",
         "kind": "render", "engine": "cli",
         "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "pdfinfo '{input}' > '{outfile}'"],
+        "cmd": ["bash", "-c", "pdfinfo {input} > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
     },
     {
@@ -497,7 +498,7 @@ TOOLS = [
         "subtitle": "Bild(er) in ein PDF · img2pdf",
         "kind": "render", "engine": "cli",
         "needs_input": True, "out_ext": "pdf", "timeout": 300,
-        "cmd": ["bash", "-c", "img2pdf '{input}' -o '{outfile}'"],
+        "cmd": ["bash", "-c", "img2pdf {input} -o {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG)"}],
     },
     {
@@ -507,7 +508,7 @@ TOOLS = [
         "subtitle": "Datei/Ordner → ZIP-Archiv · zip",
         "kind": "render", "engine": "cli",
         "needs_input": True, "out_ext": "zip", "timeout": 600,
-        "cmd": ["bash", "-c", "cd \"$(dirname '{input}')\" && zip -r -q '{outfile}' \"$(basename '{input}')\""],
+        "cmd": ["bash", "-c", "cd \"$(dirname {input})\" && zip -r -q {outfile} \"$(basename {input})\""],
         "fields": [{"name": "image", "type": "file", "label": "Datei oder Ordner"}],
     },
     {
@@ -517,7 +518,7 @@ TOOLS = [
         "subtitle": "EXIF/GPS/Kamera · exiftool",
         "kind": "render", "engine": "cli",
         "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "exiftool '{input}' > '{outfile}'"],
+        "cmd": ["bash", "-c", "exiftool {input} > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Bild / Datei mit Metadaten"}],
     },
     {
@@ -527,7 +528,7 @@ TOOLS = [
         "subtitle": "EXIF/GPS löschen (Datenschutz) · exiftool",
         "kind": "render", "engine": "cli", "image_out": True,
         "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "cp '{input}' '{out}/clean_$(basename \"{input}\")' && exiftool -all= -overwrite_original '{out}/clean_$(basename \"{input}\")'"],
+        "cmd": ["bash", "-c", "cp {input} '{out}/clean_$(basename \"{input}\")' && exiftool -all= -overwrite_original '{out}/clean_$(basename \"{input}\")'"],
         "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG/…)"}],
     },
     {
@@ -537,7 +538,7 @@ TOOLS = [
         "subtitle": "Format + max. Kantenlänge · ImageMagick",
         "kind": "render", "engine": "cli", "image_out": True,
         "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "convert '{input}' -resize '{maxpx}x{maxpx}>' '{out}/konv.{imgfmt}'"],
+        "cmd": ["bash", "-c", "convert {input} -resize '{maxpx}x{maxpx}>' '{out}/konv.{imgfmt}'"],
         "fields": [
             {"name": "image", "type": "file", "label": "Bild"},
             {"name": "imgfmt", "type": "select", "label": "Zielformat",
@@ -553,7 +554,7 @@ TOOLS = [
         "subtitle": "MD/DOCX/HTML/EPUB/… · pandoc",
         "kind": "render", "engine": "cli",
         "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "pandoc '{input}' -o '{out}/konv.{docfmt}'"],
+        "cmd": ["bash", "-c", "pandoc {input} -o '{out}/konv.{docfmt}'"],
         "fields": [
             {"name": "image", "type": "file", "label": "Dokument (md/docx/html/…)"},
             {"name": "docfmt", "type": "select", "label": "Zielformat",
@@ -565,28 +566,28 @@ TOOLS = [
         "id": "archive_extract", "icon": "📦", "title": "Hier entpacken",
         "subtitle": "ZIP/RAR/7z/tar/… universal · unar",
         "kind": "render", "engine": "cli", "needs_input": True, "timeout": 900,
-        "cmd": ["bash", "-c", "unar -D -f -o '{out}' '{input}'"],
+        "cmd": ["bash", "-c", "unar -D -f -o {out} {input}"],
         "fields": [{"name": "image", "type": "file", "label": "Archiv (zip/rar/7z/tar.gz/…)"}],
     },
     {
         "id": "dupes_find", "icon": "👯", "title": "Duplikate finden",
         "subtitle": "Doppelte Dateien im Ordner · rdfind",
         "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 600,
-        "cmd": ["bash", "-c", "rdfind -dryrun true -outputname '{out}/dupes.txt' '{input}' >/dev/null 2>&1; cat '{out}/dupes.txt' 2>/dev/null | grep -v '^#' | head -300 > '{outfile}' || echo 'keine Duplikate' > '{outfile}'"],
+        "cmd": ["bash", "-c", "rdfind -dryrun true -outputname '{out}/dupes.txt' {input} >/dev/null 2>&1; cat '{out}/dupes.txt' 2>/dev/null | grep -v '^#' | head -300 > {outfile} || echo 'keine Duplikate' > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Ordner"}],
     },
     {
         "id": "heic_to_jpg", "icon": "📱", "title": "HEIC → JPG",
         "subtitle": "iPhone-Foto in JPG · libheif",
         "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "heif-convert -q 92 '{input}' '{out}/konv.jpg'"],
+        "cmd": ["bash", "-c", "heif-convert -q 92 {input} '{out}/konv.jpg'"],
         "fields": [{"name": "image", "type": "file", "label": "HEIC-Datei"}],
     },
     {
         "id": "img_webp", "icon": "🌐", "title": "Bild → WebP",
         "subtitle": "Web-optimiert, klein · cwebp",
         "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "cwebp -q {maxpx} '{input}' -o '{out}/konv.webp' 2>/dev/null || cwebp -q 82 '{input}' -o '{out}/konv.webp'"],
+        "cmd": ["bash", "-c", "cwebp -q {maxpx} {input} -o '{out}/konv.webp' 2>/dev/null || cwebp -q 82 {input} -o '{out}/konv.webp'"],
         "fields": [
             {"name": "image", "type": "file", "label": "Bild"},
             {"name": "maxpx", "type": "select", "label": "Qualität", "options": ["82", "92", "70", "60"]},
@@ -596,14 +597,14 @@ TOOLS = [
         "id": "img_optimize", "icon": "🪶", "title": "Bild verlustfrei optimieren",
         "subtitle": "PNG/JPG kleiner ohne Qualitätsverlust · pngquant/jpegoptim",
         "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 180,
-        "cmd": ["bash", "-c", "f='{input}'; o='{out}/opt_'$(basename \"$f\"); cp \"$f\" \"$o\"; case \"${f,,}\" in *.png) pngquant --quality=65-90 --force --output \"$o\" \"$f\" 2>/dev/null || true;; *.jpg|*.jpeg) jpegoptim --strip-all --max=85 \"$o\" 2>/dev/null || true;; esac"],
+        "cmd": ["bash", "-c", "f={input}; o='{out}/opt_'$(basename \"$f\"); cp \"$f\" \"$o\"; case \"${f,,}\" in *.png) pngquant --quality=65-90 --force --output \"$o\" \"$f\" 2>/dev/null || true;; *.jpg|*.jpeg) jpegoptim --strip-all --max=85 \"$o\" 2>/dev/null || true;; esac"],
         "fields": [{"name": "image", "type": "file", "label": "PNG oder JPG"}],
     },
     {
         "id": "svg_to_png", "icon": "🖌️", "title": "SVG → PNG",
         "subtitle": "Vektor rastern · rsvg",
         "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "rsvg-convert -w {maxpx} '{input}' -o '{out}/konv.png'"],
+        "cmd": ["bash", "-c", "rsvg-convert -w {maxpx} {input} -o '{out}/konv.png'"],
         "fields": [
             {"name": "image", "type": "file", "label": "SVG-Datei"},
             {"name": "maxpx", "type": "select", "label": "Breite (px)", "options": ["1024", "2048", "512", "4096"]},
@@ -613,21 +614,21 @@ TOOLS = [
         "id": "media_info", "icon": "🎬", "title": "Medien-Info",
         "subtitle": "Codec/Auflösung/Dauer · mediainfo",
         "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "mediainfo '{input}' > '{outfile}'"],
+        "cmd": ["bash", "-c", "mediainfo {input} > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Audio/Video/Bild"}],
     },
     {
         "id": "video_transcode", "icon": "🎞️", "title": "Video komprimieren (HandBrake)",
         "subtitle": "Kleiner bei guter Qualität · HandBrakeCLI",
         "kind": "render", "engine": "cli", "out_ext": "mp4", "needs_input": True, "timeout": 3600,
-        "cmd": ["bash", "-c", "HandBrakeCLI --preset 'Fast 1080p30' -i '{input}' -o '{outfile}' 2>/dev/null"],
+        "cmd": ["bash", "-c", "HandBrakeCLI --preset 'Fast 1080p30' -i {input} -o {outfile} 2>/dev/null"],
         "fields": [{"name": "image", "type": "file", "label": "Video-Datei"}],
     },
     {
         "id": "audio_convert", "icon": "🔊", "title": "Audio umwandeln/normalisieren",
         "subtitle": "Format + Lautstärke-Normalisierung · sox",
         "kind": "render", "engine": "cli", "needs_input": True, "timeout": 600,
-        "cmd": ["bash", "-c", "sox '{input}' '{out}/konv.{imgfmt}' norm 2>/dev/null || sox '{input}' '{out}/konv.{imgfmt}'"],
+        "cmd": ["bash", "-c", "sox {input} '{out}/konv.{imgfmt}' norm 2>/dev/null || sox {input} '{out}/konv.{imgfmt}'"],
         "fields": [
             {"name": "image", "type": "file", "label": "Audio-Datei"},
             {"name": "imgfmt", "type": "select", "label": "Zielformat", "options": ["mp3", "wav", "ogg", "flac"]},
@@ -637,7 +638,7 @@ TOOLS = [
         "id": "qr_make", "icon": "🔳", "title": "QR-Code erzeugen",
         "subtitle": "Text/URL → QR-Bild · qrencode",
         "kind": "render", "engine": "cli", "image_out": True, "needs_input": False, "timeout": 60,
-        "cmd": ["bash", "-c", "qrencode -s 8 -o '{out}/qr.png' '{prompt}'"],
+        "cmd": ["bash", "-c", "qrencode -s 8 -o '{out}/qr.png' {prompt}"],
         "fields": [{"name": "prompt", "type": "textarea", "label": "Text oder URL für den QR-Code",
                     "placeholder": "https://… oder beliebiger Text"}],
     },
@@ -645,14 +646,14 @@ TOOLS = [
         "id": "qr_read", "icon": "🔍", "title": "QR/Barcode lesen",
         "subtitle": "Code aus Bild auslesen · zbar",
         "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 60,
-        "cmd": ["bash", "-c", "zbarimg --raw -q '{input}' > '{outfile}' 2>/dev/null || echo '(kein Code erkannt)' > '{outfile}'"],
+        "cmd": ["bash", "-c", "zbarimg --raw -q {input} > {outfile} 2>/dev/null || echo '(kein Code erkannt)' > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Bild mit QR/Barcode"}],
     },
     {
         "id": "names_clean", "icon": "🧼", "title": "Dateinamen säubern",
         "subtitle": "Umlaute/Leerzeichen → Web-sicher · detox",
         "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "detox -v '{input}' > '{outfile}' 2>&1 || echo 'fertig' > '{outfile}'"],
+        "cmd": ["bash", "-c", "detox -v {input} > {outfile} 2>&1 || echo 'fertig' > {outfile}"],
         "fields": [{"name": "image", "type": "file", "label": "Ordner (säubert Inhalt)"}],
     },
     {
@@ -1102,6 +1103,13 @@ def _pagespec(v) -> str:
     return s or "1-z"
 
 
+def _shq(value: str) -> str:
+    """Shell-sichere Quotierung fuer Werte, die in ein `bash -c`-Template gehen.
+    shlex.quote liefert die Quotes selbst -> Templates nutzen {token} OHNE manuelle '...'.
+    Schuetzt gegen Command-Injection ueber boesartige Dateinamen/Freitext (Audit R1)."""
+    return shlex.quote(value or "")
+
+
 async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
     """DRY-Engine fuer beliebige CLI-Tools auf orko-host.
 
@@ -1139,10 +1147,10 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
 
     subst = {
         "{py}": str(VENV_PY),
-        "{input}": str(upload) if upload else "",
-        "{out}": str(job_out),
-        "{outfile}": str(outfile),
-        "{prompt}": (params.get("prompt") or "").strip(),
+        "{input}": _shq(str(upload)) if upload else "",
+        "{out}": _shq(str(job_out)),
+        "{outfile}": _shq(str(outfile)),
+        "{prompt}": _shq((params.get("prompt") or "").strip()),
         "{start}": _num(params.get("start"), 0),        # Video-Trim: Startsekunde
         "{duration}": _num(params.get("duration"), 5),  # Video-Trim: Dauer in Sek
         "{fps}": _num(params.get("fps"), 12),           # GIF/Frame-Extraktion
@@ -2118,7 +2126,7 @@ class LeitivoProvider:
         elif section == "Kontakte":
             await loop.run_in_executor(None, lambda: self._req("POST", "contacts", body={"name": name, "type": "person"}))
         else:
-            raise RuntimeError(f"Anlegen in '{section}' nicht unterstützt (Scope/Endpunkt)")
+            raise RuntimeError(f"Anlegen in {section} nicht unterstützt (Scope/Endpunkt)")
         return {"ok": True}
 
     async def delete(self, path: str) -> dict:
@@ -2830,7 +2838,7 @@ async def fs_rename(root: str = Form(...), path: str = Form(...),
     safe_name = Path(newname).name  # keine Pfad-Tricks
     dst = _safe(root, str(src.relative_to(ROOTS[root].resolve()).parent / safe_name))
     if dst.exists() and dst != src:                 # kein stilles Überschreiben
-        raise HTTPException(409, f"'{safe_name}' existiert bereits")
+        raise HTTPException(409, f"{safe_name} existiert bereits")
     src.rename(dst)
     rel_parent = str(src.relative_to(ROOTS[root].resolve()).parent)
     new_rel = (rel_parent + "/" + safe_name).lstrip("/")
@@ -2904,7 +2912,7 @@ async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSON
         finals.add(str(dst))
         # Kollision mit EXISTIERENDER Datei, die NICHT selbst umbenannt wird → Block
         if dst.exists() and dst != src and str(dst) not in {str(_safe(root, x["path"])) for x in items}:
-            raise HTTPException(409, f"'{safe_name}' existiert bereits")
+            raise HTTPException(409, f"{safe_name} existiert bereits")
         plan.append((src, dst))
     # Phase 1: alle auf eindeutige Temp-Namen (zyklus-fest), Phase 2: Temp → final
     tmps = []
@@ -4221,7 +4229,7 @@ if __name__ == "__main__":
         # Hash für .env erzeugen: python server.py --add-user <name>  (fragt Passwort ab)
         import getpass
         name = sys.argv[2]
-        pw = getpass.getpass(f"Passwort für '{name}': ")
+        pw = getpass.getpass(f"Passwort für {name}: ")
         print(f"\nIn .env eintragen (an ORKO_USERS anhängen, kommagetrennt):\n  {name}:{_hash_pw(pw)}")
         sys.exit(0)
     import uvicorn
