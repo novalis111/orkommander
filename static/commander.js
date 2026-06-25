@@ -910,6 +910,22 @@ async function cmdPipelineAsk(i, e){
   $('#pipe-go').onclick=plan;
   inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ ev.preventDefault(); plan(); } };
 }
+// Zwei Dateien vergleichen (TC-Idiom): {other} mit der Cursor-Datei des ANDEREN Panes vorbefüllen.
+async function cmdFileDiff(i, e){
+  const t=tab(i), other=tab(1-i);
+  const tool=TOOLS.find(x=>x.id==='file_diff');
+  if(!tool){ toast('ℹ️','Nicht verfügbar','file_diff',null,null,true); return; }
+  // Cursor-Datei im anderen Pane als Default (root:relpath); falls Ordner/leer → user wählt im Modal
+  let pre='';
+  const oe = other && other.entries && other.entries[other.cur];
+  if(oe && !oe.dir && !oe.up && other.root && !other.root.startsWith('prov_')) pre = other.root+':'+oe.rel;
+  window.cmdOutTarget = {root:t.root, path:t.path};
+  const file=await cmdFetchFile(t.root, e);
+  openTool(tool, {other: pre});
+  const inp=$('#panel-body input[type=file]');
+  if(inp && file){ const dt=new DataTransfer(); dt.items.add(file); inp.files=dt.files;
+    const z=inp.closest('.dz'); if(z){ z.classList.add('has'); showFiles(z, inp.files, '📎 '); } }
+}
 // Killer-Feature: Ordner-Steckbrief (Magic-Bytes + KI). Rechtsklick Ordner → Orko analysiert.
 async function cmdFolderSteckbrief(i, e){
   const t=tab(i);
@@ -1433,6 +1449,8 @@ function cmdMenu(ev, i, e){
       items.push(['—', null]);
     } else {
       items.push(['🔮 Ordner-Steckbrief (Orko)', ()=>cmdFolderSteckbrief(i, e)]);
+      items.push(['🌲 Ordnerbaum', ()=>cmdToTool('folder_tree', i, e)]);
+      items.push(['📊 Größen-Report', ()=>cmdToTool('dir_size_report', i, e)]);
       items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, e)]);
       items.push(['—', null]);
     }
@@ -1509,6 +1527,13 @@ function cmdMenu(ev, i, e){
     if(/\.svg$/.test(lname)) items.push(['🖌️ SVG → PNG', ()=>cmdToTool('svg_to_png', i, e)]);
     if(/\.(md|docx|html|odt|rst|epub|txt)$/.test(lname)) items.push(['📑 Dokument umwandeln', ()=>cmdToTool('doc_convert', i, e)]);
     items.push(['🗜️ Als ZIP packen', ()=>cmdToTool('zip_file', i, e)]);
+    items.push(['📚 Als TAR packen', ()=>cmdToTool('tar_compress', i, e)]);
+    if(/\.enc$/.test(lname)) items.push(['🔓 Entschlüsseln', ()=>cmdToTool('decrypt_file', i, e)]);
+    else if(!e.dir) items.push(['🔒 Verschlüsseln', ()=>cmdToTool('encrypt_file', i, e)]);
+    if(!e.dir){
+      items.push(['🔑 Prüfsumme', ()=>cmdToTool('checksum_make', i, e)]);
+      items.push(['🔀 Vergleichen mit…', ()=>cmdFileDiff(i, e)]);
+    }
   }
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
   items.push(['—', null]);
