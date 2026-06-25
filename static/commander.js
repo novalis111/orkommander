@@ -865,6 +865,49 @@ async function cmdProvSummarize(i, e){
       <button class="cast" onclick="$('#scrim').classList.remove('open')">Schließen</button>`;
   }
 }
+// Killer-Feature A: Natursprache → Tool-Kette. „Beschreib was du willst" → KI plant, du gibst frei.
+async function cmdPipelineAsk(i, e){
+  const t=tab(i);
+  document.querySelector('#pipe-ask')?.remove();
+  const m=document.createElement('div'); m.id='pipe-ask'; m.className='orko-ask';
+  m.innerHTML=`<div class="oa-box" style="width:min(560px,94vw)">
+    <div class="oa-h"><span>🪄 Orko-Pipeline</span><small>${esc(e?e.name:t.path||t.root)}</small></div>
+    <div id="pipe-body" style="padding:4px 2px">
+      <div class="oa-ask-block">
+        <label class="oa-ask-lbl">Was soll mit ${e?'der Datei':'dem Ordner'} passieren? <span>Orko baut die Tool-Kette</span></label>
+        <textarea class="oa-ask" id="pipe-in" placeholder="z.B. 'mach das PDF durchsuchbar und dann kleiner' · 'Bild als WebP unter 200KB' · 'Video komprimieren und Audio extrahieren'"></textarea>
+      </div>
+      <div id="pipe-plan"></div>
+    </div>
+    <div class="oa-bar"><button class="oa-x" id="pipe-x">Schließen</button><span class="oa-sp"></span>
+      <button class="oa-send" id="pipe-go">🪄 Plan erstellen</button></div></div>`;
+  document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); }; $('#pipe-x').onclick=()=>m.remove();
+  const inp=$('#pipe-in'); inp.focus();
+  let curPlan=null;
+  const plan=async()=>{
+    const q=inp.value.trim(); if(!q) return;
+    $('#pipe-plan').innerHTML='<div class="casting"><div class="ring"></div>Orko plant die Tool-Kette…</div>';
+    try{
+      const fd=new FormData(); fd.append('root',t.root); fd.append('path',e?e.rel:t.path); fd.append('instruction',q);
+      const d=await (await fetch(`${ROOT}/api/pipeline/plan`,{method:'POST',body:fd})).json();
+      curPlan=d;
+      if(!d.steps||!d.steps.length){ $('#pipe-plan').innerHTML=`<div class="oa-hint">${esc(d.summary||'Kein passender Plan.')}</div>`; return; }
+      $('#pipe-plan').innerHTML=`<div class="pipe-sum">${esc(d.summary||'')}</div>
+        <div class="pipe-steps">${d.steps.map((s,n)=>`<div class="pipe-step"><span class="pipe-n">${n+1}</span><span class="pipe-ic">${s.icon}</span><span class="pipe-t">${esc(s.title)}<small>${esc(s.why||'')}</small></span></div>`).join('<div class="pipe-arrow">↓</div>')}</div>`;
+      $('#pipe-go').textContent='▶ Ausführen'; $('#pipe-go').onclick=run;
+    }catch(err){ $('#pipe-plan').innerHTML=`<div class="errbox">${esc(''+err)}</div>`; }
+  };
+  const run=async()=>{
+    if(!curPlan||!curPlan.steps.length || !e) return;
+    m.remove();
+    toast('🪄','Pipeline läuft', `${curPlan.steps.length} Schritte`, null,null,true);
+    // Schrittweise auf der Datei ausführen (jeder Schritt = sein Ergebnis; echtes Output→Input-Chaining = Backlog)
+    for(const s of curPlan.steps){ cmdToTool(s.tool, i, e); await new Promise(r=>setTimeout(r,400)); }
+  };
+  $('#pipe-go').onclick=plan;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ ev.preventDefault(); plan(); } };
+}
 // Killer-Feature: Ordner-Steckbrief (Magic-Bytes + KI). Rechtsklick Ordner → Orko analysiert.
 async function cmdFolderSteckbrief(i, e){
   const t=tab(i);
@@ -1468,7 +1511,8 @@ function cmdMenu(ev, i, e){
   // ── Zwischenablage + Transfer (NUR echtes Dateisystem — Provider sind keine Dateien) ──
   items.push(['—', null]);
   if(!e.dir){ items.push(['⬇ Download', ()=>window.open(raw+'&download=1','_blank')]);
-    if(!isProv) items.push(['📲 Ans Handy (QR)', ()=>cmdShareQR(i, e)]); }
+    if(!isProv){ items.push(['📲 Ans Handy (QR)', ()=>cmdShareQR(i, e)]);
+      items.push(['🪄 Orko-Pipeline (beschreiben)', ()=>cmdPipelineAsk(i, e)]); } }
   if(!isProv){
     items.push(['📋 Kopieren', ()=>cmdClipboard(i,'copy'), 'Strg+C']);
     items.push(['✂ Ausschneiden', ()=>cmdClipboard(i,'cut'), 'Strg+X']);

@@ -1501,3 +1501,13 @@ footer span{color:var(--gold)}
 .sys-bar{height:6px; background:#06100f; border:1px solid var(--bd); border-radius:4px; margin-top:5px; overflow:hidden}
 .sys-fill{height:100%; transition:width .4s}
 .sys-up{margin:14px 8px 4px; font-size:11px; color:var(--ash); font-style:italic}
+
+/* ── Orko-Pipeline (Natursprache → Tool-Kette) ── */
+.pipe-sum{font-size:12.5px; color:var(--cyan); margin:10px 0; padding:8px 10px; background:#0a1a1d; border-radius:var(--radius-sm); border:1px solid var(--bd)}
+.pipe-steps{display:flex; flex-direction:column; align-items:stretch; gap:0}
+.pipe-step{display:flex; align-items:center; gap:10px; padding:9px 11px; background:#06100f; border:1px solid var(--bd); border-radius:var(--radius-sm)}
+.pipe-n{flex-shrink:0; width:20px; height:20px; display:flex; align-items:center; justify-content:center; background:var(--cyan); color:#04100f; border-radius:50%; font-size:11px; font-weight:700}
+.pipe-ic{font-size:16px}
+.pipe-t{font-size:13px; color:var(--parch); display:flex; flex-direction:column}
+.pipe-t small{color:var(--ash); font-size:10.5px; margin-top:1px}
+.pipe-arrow{text-align:center; color:var(--cyan-dim); font-size:13px; margin:2px 0}

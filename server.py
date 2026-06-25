@@ -3825,6 +3825,48 @@ async def chat_resume(cid: str) -> JSONResponse:
     return JSONResponse({"ok": True, "resumed": True})
 
 
+@app.post(f"{ROOT}/api/pipeline/plan")
+async def pipeline_plan(root: str = Form(...), path: str = Form(""),
+                        instruction: str = Form(...), files: str = Form("")) -> JSONResponse:
+    """Killer-Feature A: Natursprache → Tool-Kette. LLM mappt die Anweisung auf eine SEQUENZ
+    registrierter Tools (NUR existierende IDs, kein freies Shell). Gibt Dry-Run-Plan zurück —
+    AUSGEFÜHRT wird erst nach Nutzer-Freigabe (Human-in-the-Loop, AI-Act-konform)."""
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert")
+    # Tool-Katalog für den LLM (nur CLI/render-Tools, die auf EINE Datei wirken)
+    catalog = [{"id": t["id"], "title": t["title"], "desc": t.get("subtitle", "")}
+               for t in TOOLS if t.get("kind") == "render" and t.get("id") not in ("orko_basket", "file_browser")]
+    sys_prompt = (
+        "Du planst eine Datei-Verarbeitungs-Kette für orkommander. Aus der Nutzer-Anweisung + dem "
+        "Tool-Katalog wähle die passende SEQUENZ von Tools (nacheinander auf die Datei angewendet). "
+        "Gib NUR JSON zurück: {\"steps\":[{\"tool\":\"<id>\",\"why\":\"<1 Satz>\"}],\"summary\":\"<kurz>\"}. "
+        "NUR Tool-IDs aus dem Katalog. Wenn nichts passt: leere steps + summary mit Begründung. "
+        "Keine Erfindungen, kein Text außerhalb des JSON.")
+    user = (f"ANWEISUNG: {instruction}\n\nTOOL-KATALOG:\n"
+            + "\n".join(f"- {c['id']}: {c['title']} — {c['desc']}" for c in catalog))
+    try:
+        raw = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: orkoprox_chat(
+                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}],
+                model="reason", timeout=60, max_tokens=700))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"LLM-Fehler: {str(e)[:100]}")
+    # JSON robust extrahieren + gegen Registry validieren (nur echte Tool-IDs)
+    plan = {}
+    try:
+        s = raw[raw.find("{"):raw.rfind("}") + 1]
+        plan = json.loads(s)
+    except (ValueError, json.JSONDecodeError):
+        return JSONResponse({"steps": [], "summary": "Konnte keinen Plan erstellen.", "raw": raw[:200]})
+    valid_ids = {t["id"] for t in TOOLS}
+    steps = [st for st in plan.get("steps", []) if st.get("tool") in valid_ids]
+    enriched = [{"tool": st["tool"], "why": st.get("why", ""),
+                 "title": TOOLS_BY_ID[st["tool"]]["title"], "icon": TOOLS_BY_ID[st["tool"]].get("icon", "✨")}
+                for st in steps]
+    return JSONResponse({"steps": enriched, "summary": plan.get("summary", ""),
+                         "dropped": len(plan.get("steps", [])) - len(steps)})
+
+
 @app.get(f"{ROOT}/api/fs/diskfree")
 async def fs_diskfree(root: str, path: str = "") -> JSONResponse:
     """Freier Speicher auf dem Laufwerk des Ordners (stdlib, kein CLI) — für die Statuszeile."""
