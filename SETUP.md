@@ -61,26 +61,26 @@ sudo apt-get install -y \
 
 ```bash
 git clone <repo> orkommander && cd orkommander
-python3 -m venv ~/.venvs/orko-web
-~/.venvs/orko-web/bin/pip install fastapi uvicorn pillow python-multipart
+python3 -m venv ~/.venvs/orkommander
+~/.venvs/orkommander/bin/pip install fastapi uvicorn pillow python-multipart
 cp .env.example .env        # Pfade/Keys eintragen (siehe §4)
-~/.venvs/orko-web/bin/python server.py    # Dev-Start auf 127.0.0.1:7860
+~/.venvs/orkommander/bin/python server.py    # Dev-Start auf 127.0.0.1:7860
 ```
 
 Produktiv als systemd-Service (`deploy/`-Vorlagen anpassen):
 ```ini
-# /etc/systemd/system/orko-web.service
+# /etc/systemd/system/orkommander.service
 [Service]
 User=<user>
 WorkingDirectory=/pfad/zu/orkommander
-ExecStart=/home/<user>/.venvs/orko-web/bin/python server.py
+ExecStart=/home/<user>/.venvs/orkommander/bin/python server.py
 Environment=ORKO_WEB_PORT=7860
 Restart=always
 [Install]
 WantedBy=multi-user.target
 ```
 ```bash
-sudo systemctl enable --now orko-web
+sudo systemctl enable --now orkommander
 ```
 
 ## 3. Zugriff (Caddy-Proxy)
@@ -113,9 +113,9 @@ ORKOPROX_MODEL=chat
 
 Standard: **kein Login** (für vertrautes Heimnetz). Für 1–10 User mit Login:
 ```bash
-~/.venvs/orko-web/bin/python server.py --add-user alice   # fragt Passwort, gibt Hash
+~/.venvs/orkommander/bin/python server.py --add-user alice   # fragt Passwort, gibt Hash
 # Hash in .env an ORKO_USERS anhängen (kommagetrennt): ORKO_USERS=alice:pbkdf2$...
-sudo systemctl restart orko-web
+sudo systemctl restart orkommander
 ```
 Dann ist alles außer `/login` + `/static` hinter dem Login (signiertes httponly-Cookie, 14 Tage).
 
@@ -137,9 +137,9 @@ Gemountete Clouds sind danach ganz normale Ordner — alle orkommander-Features 
 **SMB/Netzwerk (gio):** braucht einmalig den gvfs-Service-Fix:
 ```bash
 sudo loginctl enable-linger <user>
-# deploy/orko-web.service.d__gvfs.conf nach /etc/systemd/system/orko-web.service.d/gvfs.conf kopieren
+# deploy/orkommander.service.d__gvfs.conf nach /etc/systemd/system/orkommander.service.d/gvfs.conf kopieren
 #   (setzt DBUS_SESSION_BUS_ADDRESS + XDG_RUNTIME_DIR auf die UID des Service-Users)
-sudo systemctl daemon-reload && sudo systemctl restart orko-web
+sudo systemctl daemon-reload && sudo systemctl restart orkommander
 ```
 Dann im Mount-Manager: `smb://host/share` + optional Credentials.
 

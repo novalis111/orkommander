@@ -25,10 +25,10 @@ Rechtsklick → das passende Werkzeug läuft. Selbst gehostet, ohne Cloud-Zwang.
 ## Schnellstart
 
 ```bash
-python3 -m venv ~/.venvs/orko-web
-~/.venvs/orko-web/bin/pip install fastapi uvicorn pillow python-multipart
+python3 -m venv ~/.venvs/orkommander
+~/.venvs/orkommander/bin/pip install fastapi uvicorn pillow python-multipart
 cp .env.example .env        # Pfade/LLM-Endpunkt eintragen
-~/.venvs/orko-web/bin/python server.py    # http://127.0.0.1:7860/
+~/.venvs/orkommander/bin/python server.py    # http://127.0.0.1:7860/
 ```
 
 Hinter einem Reverse-Proxy (Caddy/nginx) erreichbar; optionaler Pfad-Präfix `/orko/`.

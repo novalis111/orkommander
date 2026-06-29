@@ -1,4 +1,4 @@
-# Orko-Web — LAN, mkcert-Zert (lokal vertraut), HTTPS fuer Clipboard-Paste.
+# orkommander — LAN, mkcert-Zert (lokal vertraut), HTTPS fuer Clipboard-Paste.
 # HTTP -> HTTPS Redirect, damit alte Links/Bookmarks weiter gehen.
 
 http://orko.example.lan, http://192.0.2.10, http://orko-host {
