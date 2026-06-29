@@ -1789,13 +1789,18 @@ body.pv-active{overflow:hidden}
   padding:5px 13px; transition:all .14s}
 .pv-del:hover{background:#3a1410; border-color:var(--ember); box-shadow:0 0 14px #e0734a33}
 
-/* Karten-Vollansicht (M) — füllt die Bühne zwischen Topbar und Filmstrip */
-.pv-mapview{position:absolute; top:56px; left:0; right:0; bottom:0; z-index:5; background:#0c1a1d}
-.pv-nochrome .pv-mapview{top:0; bottom:0}
-.pv-mapview .leaflet-container{width:100%; height:100%; background:#0e1c1f; font:inherit}
-.pv-mapview .leaflet-container:not(.has-tiles){background:
-  repeating-linear-gradient(0deg,#11272a 0 1px,transparent 1px 44px),
-  repeating-linear-gradient(90deg,#11272a 0 1px,transparent 1px 44px), #0c1a1d}
+/* Karte (M) — halbtransparentes, schwebendes Overlay über dem Bild (kein Vollbild-Wechsel,
+   man sieht das Foto durchschimmern). Rechts angedockt, große Karte, weicher Glow-Rahmen. */
+.pv-mapview{position:absolute; top:64px; right:18px; bottom:130px; width:min(56vw,720px); z-index:7;
+  background:rgba(8,16,18,.72); backdrop-filter:blur(3px); border:1px solid var(--cyan-dim);
+  border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #000b, 0 0 40px #1d6e6e33;
+  animation:pv-in .2s ease}
+.pv-nochrome .pv-mapview{top:18px; bottom:18px}
+.pv-mapview .leaflet-container{width:100%; height:100%; background:transparent; font:inherit}
+/* Offline-Fallback: grobe SVG-Weltkarte als Hintergrund (man sieht zumindest die Kontinente) */
+.pv-mapview .leaflet-container:not(.has-tiles){
+  background:#0c1a1d url('/orko/static/img/world.svg') center/contain no-repeat;
+  box-shadow:inset 0 0 0 2000px #0c1a1dcc}
 .pv-map-msg{display:flex; align-items:center; justify-content:center; height:100%; color:var(--ash); font-size:13px}
 
 /* Filmstrip — STRIP-Modus (horizontale Leiste mit Apple-Dock-Magnify) */

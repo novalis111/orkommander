@@ -4682,10 +4682,11 @@ async def hub() -> HTMLResponse:
             html = html.replace(f"static/{asset}", f"static/{asset}?v={v}")
     except Exception:  # noqa: BLE001
         pass
-    # Feature-Flags zum Client (Foto-Cockpit W1): OSM-Tiles nur mit ENABLE_OSM_TILES
-    # (Default-OFF = offline/vendored). Gesichts-Cluster/Generativ bleiben server-gegated.
+    # Feature-Flags zum Client (Foto-Cockpit W1): OSM-Karten-Kacheln jetzt DEFAULT AN
+    # (echte Karte statt leerer Pins-Hintergrund). Nur für reine Offline-/LAN-ohne-Internet-
+    # Setups via DISABLE_OSM_TILES=true abschaltbar. Gesichts-Cluster/Generativ server-gegated.
     flags = {
-        "osm_tiles": _enable_flag("ENABLE_OSM_TILES"),
+        "osm_tiles": not _enable_flag("DISABLE_OSM_TILES"),
         "face_cluster": _enable_flag("ENABLE_FACE_CLUSTER"),
         "photo_generative": _enable_flag("ENABLE_PHOTO_GENERATIVE"),
     }

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet">
+  <!-- Grobe Welt-Silhouette als Offline-Fallback (keine Tiles). Equirectangular, stilisiert.
+       Türkis-Kontinente auf dunklem Grund, passend zum Cyber-Grimoire. -->
+  <rect width="1000" height="500" fill="#0c1a1d"/>
+  <g fill="#1d6e6e55" stroke="#5fe3d855" stroke-width="1.2">
+    <!-- Nordamerika -->
+    <path d="M70 90 L230 70 L290 110 L270 160 L300 200 L250 250 L210 240 L170 200 L140 230 L120 180 L90 160 Z"/>
+    <!-- Mittelamerika -->
+    <path d="M230 250 L260 270 L250 300 L225 285 Z"/>
+    <!-- Südamerika -->
+    <path d="M270 300 L330 290 L350 340 L330 420 L295 460 L280 400 L290 350 Z"/>
+    <!-- Grönland -->
+    <path d="M340 50 L400 45 L400 95 L350 100 Z"/>
+    <!-- Europa -->
+    <path d="M470 100 L540 90 L560 120 L530 150 L490 145 L475 125 Z"/>
+    <!-- Afrika -->
+    <path d="M480 200 L560 185 L590 230 L580 320 L540 390 L505 360 L490 290 L475 240 Z"/>
+    <!-- Asien -->
+    <path d="M560 80 L780 70 L860 110 L840 170 L760 200 L680 180 L600 160 L565 120 Z"/>
+    <!-- Indien -->
+    <path d="M640 200 L690 195 L685 250 L655 245 Z"/>
+    <!-- Südostasien -->
+    <path d="M760 220 L820 215 L840 260 L790 270 Z"/>
+    <!-- Australien -->
+    <path d="M790 330 L880 320 L900 370 L850 400 L800 380 Z"/>
+  </g>
+  <!-- dezentes Gradnetz -->
+  <g stroke="#11272a" stroke-width="1" opacity="0.6">
+    <line x1="0" y1="125" x2="1000" y2="125"/><line x1="0" y1="250" x2="1000" y2="250"/><line x1="0" y1="375" x2="1000" y2="375"/>
+    <line x1="250" y1="0" x2="250" y2="500"/><line x1="500" y1="0" x2="500" y2="500"/><line x1="750" y1="0" x2="750" y2="500"/>
+  </g>
+</svg>

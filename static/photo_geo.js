@@ -113,19 +113,29 @@ async function photoGeoRender(container, ctx) {
   kartenDiv.style.height = '100%';
   container.appendChild(kartenDiv);
 
-  const karte = L.map(kartenDiv);
+  const karte = L.map(kartenDiv, { zoomControl: true, attributionControl: true });
   container._leafletMap = karte;
 
-  // OSM-Tiles nur wenn window.ORKO_FLAGS?.osm_tiles gesetzt
-  const osmAktiv = window.ORKO_FLAGS && window.ORKO_FLAGS.osm_tiles === true;
+  // ECHTE Kartenkacheln. Default an (DISABLE_OSM_TILES=true schaltet auf Offline-Gitter).
+  // Dunkler CartoDB-Stil passt zum Cyber-Grimoire; bei Tile-Fehler Fallback auf Standard-OSM.
+  const osmAktiv = !(window.ORKO_FLAGS && window.ORKO_FLAGS.osm_tiles === false);
   if (osmAktiv) {
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
-      maxZoom: 19
-    }).addTo(karte);
+    kartenDiv.parentElement.classList.add('has-tiles');
+    const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd', maxZoom: 20
+    });
+    let fellBack = false;
+    dark.on('tileerror', () => {                       // CartoDB nicht erreichbar -> Standard-OSM
+      if (fellBack) return; fellBack = true;
+      karte.removeLayer(dark);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap-Mitwirkende', maxZoom: 19
+      }).addTo(karte);
+    });
+    dark.addTo(karte);
   } else {
-    // Offline-Modus: neutraler Hintergrund, keine externen Tiles
-    kartenDiv.style.background = '#2a2d33';
+    kartenDiv.style.background = '#0c1a1d';            // Offline: Cyber-Gitter (CSS)
   }
 
   // Icons definieren: Standard und hervorgehoben (aktuelles Bild)
@@ -190,19 +200,13 @@ async function photoGeoRender(container, ctx) {
       { maxWidth: 150 }
     );
 
-    marker.on('click', () => {
-      if (typeof ctx.onPick === 'function') {
-        ctx.onPick(punkt.rel);
-      }
-    });
+    // Hover -> Thumbnail-Popup sofort zeigen (nicht erst Klick). Klick -> Bild öffnen.
+    marker.on('mouseover', () => marker.openPopup());
+    marker.on('click', () => { if (typeof ctx.onPick === 'function') ctx.onPick(punkt.rel); });
 
     marker.addTo(karte);
     grenzen.push([lat, lon]);
-
-    // Aktuelles Bild: Popup direkt öffnen
-    if (istAktuell) {
-      marker.openPopup();
-    }
+    if (istAktuell) marker.openPopup();
   }
 
   // Karte auf alle Pins zoomen
