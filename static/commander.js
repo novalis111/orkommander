@@ -468,13 +468,21 @@ function _specialHint(e){
 }
 // Tab-Leiste verdrahten (DRY für alle Pane-Typen) — typ-bewusst: files lädt, editor/chat rendern nur.
 function cmdWireTabs(box, i, p){
+  // WICHTIG (TC-Verhalten): Tab-Aktionen auf mousedown, NICHT click — die Pane-Box hat einen
+  // mousedown-Handler, der bei Klick in ein INAKTIVES Pane sofort cmdRender() (innerHTML-Neuaufbau)
+  // auslöst. Liegt die Tab-Aktion auf 'click', wird das angeklickte Element zwischen mousedown und
+  // click neu gebaut -> der Klick verpufft und man müsste zweimal klicken (Fokus, dann Aktion).
+  // Auf mousedown + stopPropagation feuert die Aktion VOR dem Pane-Re-Render -> EIN Klick genügt.
+  const activate=()=>{ if(CMD.active!==i){ CMD.active=i; } };
   box.querySelectorAll('.cmd-tab').forEach(tb=>{
-    if(tb.dataset.newtab){ tb.onclick=()=>{ const cur=tab(i);
+    if(tb.dataset.newtab){ tb.onmousedown=(ev)=>{ ev.preventDefault(); ev.stopPropagation(); activate();
+      const cur=tab(i);
       p.tabs.push({type:'files', root:cur.root||'orko_data', path:cur.type==='files'?cur.path:'', sel:new Set(), cur:0, entries:[], parent:''});
-      p.at=p.tabs.length-1; cmdLoad(i); }; return; }
-    tb.onclick=(ev)=>{
-      if(ev.target.dataset.ct!=null){ cmdCloseTab(i, +ev.target.dataset.ct); return; }
-      p.at=+tb.dataset.t; cmdActivateTab(i);
+      p.at=p.tabs.length-1; cmdLoad(i); cmdRender(1-i); }; return; }
+    tb.onmousedown=(ev)=>{
+      ev.preventDefault(); ev.stopPropagation(); activate();
+      if(ev.target.dataset.ct!=null){ cmdCloseTab(i, +ev.target.dataset.ct); cmdRender(1-i); return; }
+      p.at=+tb.dataset.t; cmdActivateTab(i); cmdRender(1-i);
     };
   });
 }
