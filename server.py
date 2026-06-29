@@ -2103,6 +2103,8 @@ async def provider_summarize(root: str = Form(...), path: str = Form(...)) -> JS
 
 FS_RECURSIVE_PAGE = 500      # Bilder pro Seite (Roundtrip) — Frontend lädt weitere via offset nach
 FS_RECURSIVE_SCAN_CAP = 50_000  # Obergrenze des Metadaten-Scans (stat ist billig, gegen Endlos-Bäume)
+FS_RECURSIVE_TIME_BUDGET = 12.0  # Walltime-Deckel (s): bricht den Walk ab statt zu hängen
+                                 # (riesige Code-Bäume / blockierender Mount) → liefert Teilsatz
 
 
 def _fs_list_recursive(root: str, path: str, hidden: int, offset: int, limit: int) -> JSONResponse:
@@ -2110,18 +2112,24 @@ def _fs_list_recursive(root: str, path: str, hidden: int, offset: int, limit: in
     Der Metadaten-Scan (nur stat, kein Thumb) ist billig und läuft über den ganzen Baum bis
     FS_RECURSIVE_SCAN_CAP; die teuren Thumbnails lädt das Frontend lazy pro sichtbarer Kachel.
     So bleibt die GANZE Galerie browsbar (offset+limit), ohne pro Request den Mount leerzusaugen.
-    Geblockte Teilbäume + (ohne hidden) Dotfile-Ordner werden nicht betreten."""
+    Geblockte Teilbäume + (ohne hidden) Dotfile-Ordner werden nicht betreten. Ein Walltime-
+    Budget kappt sehr große Bäume / hängende Mounts, statt den Request hängen zu lassen."""
     base = ROOTS[root].resolve()
     start = _safe(root, path)
     parent = "" if not path else str(Path(path).parent) if str(Path(path).parent) != "." else ""
     if not start.is_dir():
-        return JSONResponse({"root": root, "path": path, "parent": parent, "entries": [],
-                             "recursive": True, "total": 0, "offset": 0, "has_more": False,
-                             "scan_capped": False})
+        return {"root": root, "path": path, "parent": parent, "entries": [],
+                "recursive": True, "total": 0, "offset": 0, "has_more": False,
+                "scan_capped": False}
     all_items: list[dict] = []
     scan_capped = False
+    deadline = time.monotonic() + FS_RECURSIVE_TIME_BUDGET
     for dirpath, dirnames, filenames in os.walk(start):
         dp = Path(dirpath)
+        # Walltime-Budget: lieber einen Teilsatz liefern als den Request hängen lassen.
+        if time.monotonic() > deadline:
+            scan_capped = True
+            break
         # Teilbäume prunen: geblockt (Secrets/Git), und ohne hidden=1 keine Dotfile-Ordner
         dirnames[:] = [
             d for d in dirnames
@@ -2157,9 +2165,9 @@ def _fs_list_recursive(root: str, path: str, hidden: int, offset: int, limit: in
     offset = max(0, offset)
     limit = max(1, min(limit or FS_RECURSIVE_PAGE, FS_RECURSIVE_PAGE))
     page = all_items[offset:offset + limit]
-    return JSONResponse({"root": root, "path": path, "parent": parent, "entries": page,
-                         "recursive": True, "total": total, "offset": offset,
-                         "has_more": offset + len(page) < total, "scan_capped": scan_capped})
+    return {"root": root, "path": path, "parent": parent, "entries": page,
+            "recursive": True, "total": total, "offset": offset,
+            "has_more": offset + len(page) < total, "scan_capped": scan_capped}
 
 
 @app.get(f"{ROOT}/api/fs/list")
@@ -2172,7 +2180,10 @@ async def fs_list(root: str = "orko_data", path: str = "", hidden: int = 0,
     # GANZE Galerie browsbar bleibt; Thumbnails lädt das Frontend lazy. Nur Bild-Ext, Blocked
     # und (ohne hidden=1) Dotfile-Teilbäume ausgespart. Lokales DS only (keine Provider).
     if recursive and not (root.startswith("prov_") and root in PROVIDERS):
-        return _fs_list_recursive(root, path, hidden, offset, limit)
+        # Walk (bis zu FS_RECURSIVE_TIME_BUDGET s) im Executor — Event-Loop nicht blockieren.
+        data = await asyncio.get_event_loop().run_in_executor(
+            None, _fs_list_recursive, root, path, hidden, offset, limit)
+        return JSONResponse(data)
     # Virtual Provider? → an Adapter dispatchen statt Dateisystem
     if root.startswith("prov_") and root in PROVIDERS:
         try:
