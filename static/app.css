@@ -1643,7 +1643,7 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
 .svg-chart .chart-lbl{ fill:var(--ash); font:400 9px 'JetBrains Mono',monospace; }
 
 /* ══════════ Foto-Suche (W1.6) — semantisches Such-Overlay ══════════ */
-.photo-search{position:fixed; inset:0; z-index:80; display:none; align-items:flex-start;
+.photo-search{position:fixed; inset:0; z-index:115; display:none; align-items:flex-start;
   justify-content:center; background:rgba(4,8,9,.72); backdrop-filter:blur(3px)}
 .photo-search.open{display:flex}
 .psr-box{margin-top:7vh; width:min(860px,94vw); max-height:82vh; display:flex; flex-direction:column;
