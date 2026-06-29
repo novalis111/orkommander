@@ -4013,7 +4013,14 @@ function cmdPhotoViewerKeys(ev){
     case 'g': case 'G': return P(()=>cmdPvVisionTag());
     case '/': return P(()=>cmdPvSearch());
     case 'Tab': return P(()=>pvToggleChrome());
-    case 'Escape': return P(()=>cmdPhotoViewerClose());
+    case 'Escape': return P(()=>{
+      // Gestaffelt: erst offene Overlays (Karte/Panel/Lupe/Info) schließen, erst dann den Viewer.
+      if(PV.mapView){ cmdPvToggleMap(); return; }
+      if(PV.showPanel){ pvTogglePanel(PV.showPanel); return; }
+      if(PV.loupe){ pvToggleLoupe(); return; }
+      if(PV.showInfo){ PV.showInfo=false; cmdPhotoViewerRender(); return; }
+      cmdPhotoViewerClose();
+    });
   }
   return false;
 }
