@@ -71,6 +71,82 @@ registerPaneType({ type:'chat', icon:'💬',
   label:(tb)=> (tb.title||'Chat'),
   render:(i,box,tabbar)=> cmdRenderChat(i, box, tabbar) });
 
+// ── Render-Schicht: Grid / Gauge / SVG-Chart (Fundament W0.6) ──
+// Wiederverwendbar für daten- (Tabelle), system- (Gauges/Sparkline) und git-Cockpit
+// (log-Tabelle). KEINE externe Lib (Chart.js/D3) — handgemaltes SVG, KISS/Vanilla.
+
+// Sortierbare HTML-Tabelle. columns=[{key,label,num?,fmt?}], rows=[{...}]. State (Sortier-
+// Spalte/-Richtung) lebt im aufrufenden Pane; sortKey/sortDir steuern die Pfeile.
+function cmdDataGrid(columns, rows, opts){
+  opts=opts||{};
+  const sk=opts.sortKey, sd=opts.sortDir||'asc';
+  const arrow=(c)=> c.key===sk ? (sd==='desc'?' ▼':' ▲') : '';
+  const head='<tr>'+columns.map(c=>
+    `<th class="dg-th${c.num?' dg-num':''}" data-col="${esc(c.key)}">${esc(c.label||c.key)}${arrow(c)}</th>`).join('')+'</tr>';
+  const body=rows.map(r=>'<tr class="dg-row">'+columns.map(c=>{
+    let v=r[c.key]; if(c.fmt) v=c.fmt(v,r); else if(v==null) v='';
+    return `<td class="dg-td${c.num?' dg-num':''}">${esc(String(v))}</td>`;
+  }).join('')+'</tr>').join('');
+  return `<table class="data-grid"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+// Generische Sortierung für cmdDataGrid-Rows (num vs. string, stabil).
+function cmdGridSort(rows, key, dir, num){
+  const s=rows.slice().sort((a,b)=>{
+    let x=a[key], y=b[key];
+    if(num){ x=+x||0; y=+y||0; return x-y; }
+    return String(x==null?'':x).localeCompare(String(y==null?'':y), 'de', {numeric:true});
+  });
+  return dir==='desc'? s.reverse() : s;
+}
+
+// Gauge-Balken (CPU/RAM/Disk). pct 0-100, label links, Wert rechts. Ampel: grün<70<gelb<90<rot.
+function cmdGauge(label, pct, valueText){
+  pct=Math.max(0, Math.min(100, pct||0));
+  const cls = pct>=90?'g-red' : pct>=70?'g-amber' : 'g-green';
+  return `<div class="gauge"><div class="gauge-top"><span class="gauge-lbl">${esc(label)}</span>`
+    +`<span class="gauge-val">${esc(valueText!=null?String(valueText):pct.toFixed(0)+'%')}</span></div>`
+    +`<div class="gauge-track"><div class="gauge-fill ${cls}" style="width:${pct}%"></div></div></div>`;
+}
+
+// Sparkline (Mini-Verlauf, z.B. CPU-Historie). values=[..], w/h optional.
+function cmdSparkline(values, w, h){
+  values=values||[]; w=w||120; h=h||28;
+  if(values.length<2) return `<svg class="sparkline" width="${w}" height="${h}"></svg>`;
+  const mn=Math.min(...values), mx=Math.max(...values), span=(mx-mn)||1;
+  const step=w/(values.length-1);
+  const pts=values.map((v,i)=>`${(i*step).toFixed(1)},${(h-2-((v-mn)/span)*(h-4)).toFixed(1)}`).join(' ');
+  return `<svg class="sparkline" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+    +`<polyline fill="none" stroke="currentColor" stroke-width="1.4" points="${pts}"/></svg>`;
+}
+
+// Einfaches SVG-Balken-/Linien-Chart (bewusst flach: kein Achsen-/Konfig-Ausbau -> kein BI-Tool).
+// data=[{label,value}], type='bar'|'line'.
+function cmdSvgChart(data, type, w, h){
+  data=data||[]; type=type||'bar'; w=w||320; h=h||140;
+  if(!data.length) return `<svg class="svg-chart" width="${w}" height="${h}"></svg>`;
+  const pad=24, cw=w-pad*2, ch=h-pad*2;
+  const mx=Math.max(...data.map(d=>+d.value||0))||1;
+  let body='';
+  if(type==='line'){
+    const step=cw/Math.max(1,data.length-1);
+    const pts=data.map((d,i)=>`${(pad+i*step).toFixed(1)},${(pad+ch-((+d.value||0)/mx)*ch).toFixed(1)}`).join(' ');
+    body=`<polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${pts}"/>`;
+  } else {
+    const bw=cw/data.length*0.7, gap=cw/data.length;
+    body=data.map((d,i)=>{
+      const bh=((+d.value||0)/mx)*ch, x=pad+i*gap+(gap-bw)/2, y=pad+ch-bh;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" class="chart-bar"/>`;
+    }).join('');
+  }
+  const labels=data.map((d,i)=>{
+    const gap=cw/data.length, x=pad+i*gap+gap/2;
+    return `<text x="${x.toFixed(1)}" y="${h-6}" class="chart-lbl" text-anchor="middle">${esc(String(d.label||'').slice(0,8))}</text>`;
+  }).join('');
+  return `<svg class="svg-chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
+    +`<line x1="${pad}" y1="${pad+ch}" x2="${pad+cw}" y2="${pad+ch}" class="chart-axis"/>${body}${labels}</svg>`;
+}
+
 // Entprelltes Hash-Update bei Cursor-Bewegung/Pane-Wechsel (kein replaceState pro Tastendruck).
 let _hashTimer=null;
 function cmdUpdateHashSoon(){ clearTimeout(_hashTimer); _hashTimer=setTimeout(cmdUpdateHash, 400); }

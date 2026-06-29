@@ -1557,3 +1557,32 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
 .cmd-empty .ce-mark{margin-bottom:8px}
 .cmd-empty .ce-tips{font-size:11px; color:var(--ash); opacity:.75}
 .cmd-empty .ce-tips b{color:var(--cyan); font-weight:600}
+
+/* ── Render-Schicht: Grid / Gauge / SVG-Chart (Fundament W0.6) ── */
+/* Wiederverwendbar in daten-/system-/git-Cockpit. Matrix/Tron-Stil, keine externe Lib. */
+.data-grid{ width:100%; border-collapse:collapse; font:500 12.5px/1.5 'JetBrains Mono',monospace; }
+.data-grid th.dg-th{ position:sticky; top:0; background:var(--abyss); color:var(--cyan);
+  text-align:left; padding:6px 10px; border-bottom:1px solid var(--bd); cursor:pointer;
+  user-select:none; white-space:nowrap; }
+.data-grid th.dg-th:hover{ background:#0f262a; }
+.data-grid td.dg-td{ padding:5px 10px; border-bottom:1px solid #1d6e6e22; color:var(--parch);
+  max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.data-grid .dg-num{ text-align:right; font-variant-numeric:tabular-nums; }
+.data-grid tr.dg-row:hover td{ background:#0a1a1d; }
+
+.gauge{ margin:7px 0; }
+.gauge-top{ display:flex; justify-content:space-between; font:500 12px 'JetBrains Mono',monospace;
+  color:var(--ash); margin-bottom:3px; }
+.gauge-val{ color:var(--parch); font-variant-numeric:tabular-nums; }
+.gauge-track{ height:7px; background:#06100f; border:1px solid var(--bd); border-radius:4px; overflow:hidden; }
+.gauge-fill{ height:100%; border-radius:3px; transition:width .35s ease; }
+.gauge-fill.g-green{ background:linear-gradient(90deg,#1d6e6e,#5fe3d8); }
+.gauge-fill.g-amber{ background:linear-gradient(90deg,#a8842a,#d4af6a); }
+.gauge-fill.g-red{ background:linear-gradient(90deg,#9a3a22,#e0734a); }
+
+.sparkline{ color:var(--cyan); vertical-align:middle; }
+.svg-chart{ color:var(--cyan); }
+.svg-chart .chart-bar{ fill:#1d6e6e; }
+.svg-chart .chart-bar:hover{ fill:var(--cyan); }
+.svg-chart .chart-axis{ stroke:var(--bd); stroke-width:1; }
+.svg-chart .chart-lbl{ fill:var(--ash); font:400 9px 'JetBrains Mono',monospace; }
