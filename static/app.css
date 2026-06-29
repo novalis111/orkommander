@@ -1903,13 +1903,17 @@ body.pv-active{overflow:hidden}
 
 /* Karte (M) — halbtransparentes, schwebendes Overlay über dem Bild (kein Vollbild-Wechsel,
    man sieht das Foto durchschimmern). Rechts angedockt, große Karte, weicher Glow-Rahmen. */
-.pv-mapview{position:absolute; top:64px; right:308px; bottom:130px; width:min(40vw,560px); z-index:var(--z-local-7);
-  background:rgba(8,16,18,.72); backdrop-filter:blur(6px); border:1px solid var(--cyan-dim);
+/* Karte: GANZ RECHTS, schmal, transluzent — das Bild in der Mitte bleibt Fokus + sichtbar.
+   Owner-Bug: voll-opake OSM-Kacheln überdeckten alles → Tile-Pane wird abgedunkelt/transluzent. */
+.pv-mapview{position:absolute; top:64px; right:14px; bottom:130px; width:min(30vw,420px); z-index:var(--z-local-7);
+  background:rgba(8,16,18,.55); backdrop-filter:blur(6px); border:1px solid var(--cyan-dim);
   border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #000b, 0 0 40px #5fe3d822;
-  animation:pv-slide-l .22s cubic-bezier(.2,.8,.2,1)}
-@keyframes pv-slide-l{from{opacity:0;transform:translateX(30px)} to{opacity:1;transform:translateX(0)}}
+  animation:pv-slide-r .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes pv-slide-r{from{opacity:0;transform:translateX(30px)} to{opacity:1;transform:translateX(0)}}
 .pv-nochrome .pv-mapview{top:18px; bottom:18px; right:18px}
 .pv-mapview .leaflet-container{width:100%; height:100%; background:transparent; font:inherit}
+/* Kacheln transluzent + ins dunkle Theme getönt — überdecken nicht mehr alles, Pins bleiben klar. */
+.pv-mapview .leaflet-tile-pane{opacity:.78; filter:brightness(.7) saturate(.85)}
 /* Offline-Fallback: grobe SVG-Weltkarte als Hintergrund (man sieht zumindest die Kontinente) */
 .pv-mapview .leaflet-container:not(.has-tiles){
   background:#0c1a1d url('/orko/static/img/world.svg') center/contain no-repeat;
@@ -2078,13 +2082,13 @@ body.pv-active{overflow:hidden}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
 
 /* ── PV-Toolbox (Werkzeug-Widget, rechts, collapsible) ── */
-.pv-toolbox{position:absolute; top:64px; right:14px; bottom:130px; z-index:var(--z-local-9); width:252px;
+.pv-toolbox{position:absolute; top:64px; left:14px; bottom:130px; z-index:var(--z-local-9); width:248px;
   display:flex; flex-direction:column;
   background:rgba(6,12,13,.88); backdrop-filter:blur(10px);
   border:1px solid var(--cyan-dim); border-radius:14px;
   box-shadow:0 20px 60px #000c, 0 0 30px #5fe3d81a;
   transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
-  transform-origin:top right;
+  transform-origin:top left;
   overflow:hidden}
 .pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none}
 .pv-toolbox.open{transform:none; opacity:1}
@@ -2182,3 +2186,48 @@ body.pv-active{overflow:hidden}
   border:1px solid var(--cyan-dim); border-radius:10px; padding:8px 14px;
   box-shadow:0 8px 30px #000c}
 .pv-crop-bar .pv-tb-btn{width:auto}
+/* Crop-Hilfslinien: Drittel-Raster (Rule of Thirds) durchgezogen + Golden-Ratio (61.8%) subtil.
+   Convenience für Fotografen — Motiv auf die Schnittpunkte legen. */
+.pv-crop-box::before{content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    linear-gradient(90deg, transparent calc(33.333% - .5px), #5fe3d877 33.333%, #5fe3d877 calc(33.333% + .5px), transparent calc(33.333% + .5px)),
+    linear-gradient(90deg, transparent calc(66.666% - .5px), #5fe3d877 66.666%, #5fe3d877 calc(66.666% + .5px), transparent calc(66.666% + .5px)),
+    linear-gradient(0deg,  transparent calc(33.333% - .5px), #5fe3d877 33.333%, #5fe3d877 calc(33.333% + .5px), transparent calc(33.333% + .5px)),
+    linear-gradient(0deg,  transparent calc(66.666% - .5px), #5fe3d877 66.666%, #5fe3d877 calc(66.666% + .5px), transparent calc(66.666% + .5px))}
+.pv-crop-box::after{content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+  background:
+    linear-gradient(90deg, transparent calc(38.2% - .5px), #d4af6a66 38.2%, #d4af6a66 calc(38.2% + .5px), transparent calc(38.2% + .5px)),
+    linear-gradient(90deg, transparent calc(61.8% - .5px), #d4af6a66 61.8%, #d4af6a66 calc(61.8% + .5px), transparent calc(61.8% + .5px)),
+    linear-gradient(0deg,  transparent calc(38.2% - .5px), #d4af6a66 38.2%, #d4af6a66 calc(38.2% + .5px), transparent calc(38.2% + .5px)),
+    linear-gradient(0deg,  transparent calc(61.8% - .5px), #d4af6a66 61.8%, #d4af6a66 calc(61.8% + .5px), transparent calc(61.8% + .5px))}
+
+/* ── Toolbox: Bewerten-Zeile, 3er-Segment, Diashow-Button ── */
+.pv-tb-rate-row{display:flex; align-items:center; gap:8px; justify-content:space-between}
+.pv-tb-rate-row .pv-rate .pv-star{font-size:18px}
+.pv-tb-seg-3{grid-template-columns:repeat(3,1fr)}
+.pv-tb-play{position:relative; overflow:hidden}
+.pv-tb-play.on{color:var(--gold-bright); border-color:var(--gold); background:#d4af6a14;
+  box-shadow:0 0 14px #d4af6a33}
+/* Tastatur-Hints an den Toolbox-Buttons (dezent rechts) */
+.pv-tb-btn kbd{margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:9px; line-height:1;
+  color:var(--ash); opacity:.5; background:#0008; border:1px solid #ffffff14; border-radius:3px;
+  padding:2px 4px; transition:.14s}
+.pv-tb-btn:hover kbd{opacity:.9; color:var(--cyan); border-color:var(--cyan-dim)}
+.pv-tb-hint{font-size:9px; color:var(--ash); opacity:.55; padding:5px 2px 1px; line-height:1.4;
+  font-family:'JetBrains Mono',monospace}
+
+/* ── Diashow: Ken-Burns-Zoom, Timer-Balken, Crossfade ── */
+.pv-slidebar{position:absolute; top:0; left:0; height:3px; width:0; z-index:var(--z-local-5);
+  background:linear-gradient(90deg,var(--cyan),var(--gold-bright)); box-shadow:0 0 12px #5fe3d8aa;
+  pointer-events:none; opacity:0}
+.pv-slidebar.run{opacity:.95; animation:pv-slide-timer var(--slide-dur,4500ms) linear forwards}
+@keyframes pv-slide-timer{from{width:0} to{width:100%}}
+.pv-img.pv-kenburns{animation:pv-kenburns var(--kb-dur,4500ms) ease-out both}
+@keyframes pv-kenburns{from{transform:scale(1)} to{transform:scale(1.08) translate(-1.5%, 1%)}}
+.pv-slideshow .pv-img{transition:opacity .6s ease}                    /* Crossfade beim Bildwechsel */
+.pv-slideshow .pv-stage{animation:pv-fade-in .6s ease}
+.pv-slideshow .pv-top, .pv-slideshow .pv-toolbox{opacity:.18; transition:opacity .3s}  /* Chrome zurückhaltend */
+.pv-slideshow:hover .pv-top, .pv-slideshow:hover .pv-toolbox{opacity:1}
+
+/* Bottom = nur noch Filmstrip-Dock (Buttons leben jetzt in der Toolbox). */
+.pv-bottom-empty{pointer-events:none}

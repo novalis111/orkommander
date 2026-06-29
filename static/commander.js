@@ -3522,6 +3522,7 @@ function cmdPhotoViewerRender(){
   const rejectCount=PV.list.filter(x=>x._reject).length;
   el.className='pv'+(PV.chrome?'':' pv-nochrome')+(reject?' pv-rejected':'');
   el.innerHTML=`
+    <div class="pv-slidebar" data-pv-slidebar></div>
     <div class="pv-stage" data-pv-stage>
       <img class="pv-img" data-pv-img src="${pvPreviewUrl()}" alt="${esc(name)}" draggable="false">
       <canvas class="pv-loupe" data-pv-loupe width="240" height="240" style="display:none"></canvas>
@@ -3534,6 +3535,7 @@ function cmdPhotoViewerRender(){
         <span class="pv-count">${PV.idx+1}<i>/</i>${total}</span>
       </div>
       <div class="pv-top-r">
+        <button class="pv-btn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍</button>
         <button class="pv-btn${PV.toolboxOpen?' on':''}" data-pv="tbtoggle" title="Werkzeuge (W)">⚙</button>
         <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
@@ -3550,6 +3552,16 @@ function cmdPhotoViewerRender(){
       </div>
       <div class="pv-tb-body">
         <div class="pv-tb-group">
+          <div class="pv-tb-grp-label">Bewerten</div>
+          <div class="pv-tb-rate-row">
+            <span class="pv-rate" data-pv-rate title="Bewerten (Tasten 0–5)">
+              ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
+            </span>
+            <button class="pv-rej-btn${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕</button>
+          </div>
+        </div>
+        <div class="pv-tb-sep"></div>
+        <div class="pv-tb-group">
           <div class="pv-tb-grp-label">Zoom</div>
           <div class="pv-tb-seg">
             <button class="pv-seg-btn${PV.fit==='fit'?' on':''}" data-pv="zoom-fit" title="Einpassen (F)">Fit</button>
@@ -3561,10 +3573,31 @@ function cmdPhotoViewerRender(){
         <div class="pv-tb-group">
           <div class="pv-tb-grp-label">Ansehen</div>
           <div class="pv-tb-grid2">
-            <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info</button>
-            <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist</button>
-            <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe</button>
-            <button class="pv-tb-btn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍 Karte</button>
+            <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info<kbd>I</kbd></button>
+            <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist<kbd>H</kbd></button>
+            <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe<kbd>L</kbd></button>
+            <button class="pv-tb-btn pv-tb-play" data-pv="slideshow" title="Diashow starten (P)">▶ Diashow<kbd>P</kbd></button>
+          </div>
+        </div>
+        <div class="pv-tb-sep"></div>
+        <div class="pv-tb-group">
+          <div class="pv-tb-grp-label">Zeigen</div>
+          <div class="pv-tb-seg pv-tb-seg-3">
+            <button class="pv-seg-btn${PV.filter==='all'?' on':''}" data-flt="all" title="Alle Bilder">Alle</button>
+            <button class="pv-seg-btn${PV.filter==='stars'?' on':''}" data-flt="stars" title="Nur bewertete">★</button>
+            <button class="pv-seg-btn${PV.filter==='reject'?' on':''}" data-flt="reject" title="Nur verworfene">✕${rejectCount?` ${rejectCount}`:''}</button>
+          </div>
+          ${rejectCount?`<button class="pv-tb-btn pv-tb-danger" data-pv="purge" title="Verworfene in den Papierkorb">🗑 ${rejectCount} verworfene löschen</button>`:''}
+        </div>
+        <div class="pv-tb-group">
+          <div class="pv-tb-grp-label">Filmstreifen</div>
+          <div class="pv-tb-seg">
+            <button class="pv-seg-btn${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Streifen">▬</button>
+            <button class="pv-seg-btn${PV.filmMode==='grid'?' on':''}" data-film="grid" title="Raster">▦</button>
+            <button class="pv-seg-btn${PV.filmMode==='off'?' on':''}" data-film="off" title="Aus">▢</button>
+            <button class="pv-seg-btn${PV.filmSize==='s'?' on':''}" data-filmsize="s" title="Klein">▪</button>
+            <button class="pv-seg-btn${PV.filmSize==='m'?' on':''}" data-filmsize="m" title="Mittel">◾</button>
+            <button class="pv-seg-btn${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">⬛</button>
           </div>
         </div>
         <div class="pv-tb-sep"></div>
@@ -3576,6 +3609,7 @@ function cmdPhotoViewerRender(){
             <button class="pv-tb-btn${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂ Crop</button>
             <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
           </div>
+          <div class="pv-tb-hint">Pfeile/Leertaste = blättern · Tab = Chrome aus</div>
           <details class="pv-tb-more">
             <summary>mehr…</summary>
             <div class="pv-tb-grid2">
@@ -3590,42 +3624,23 @@ function cmdPhotoViewerRender(){
         <div class="pv-tb-group">
           <div class="pv-tb-grp-label">KI</div>
           <div class="pv-tb-grid2">
-            <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags</button>
-            <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche</button>
+            <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags<kbd>G</kbd></button>
+            <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche<kbd>/</kbd></button>
           </div>
         </div>
       </div>
     </aside>
 
-    <footer class="pv-bottom" data-pv-bottom>
-      <div class="pv-filterbar">
-        <span class="pv-rate" data-pv-rate title="Bewerten (Tasten 0–5)">
-          ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
-        </span>
-        <button class="pv-rej-btn${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕</button>
-        <span class="pv-fc-sep"></span>
-        <span class="pv-fl">Zeigen</span>
-        <button class="pv-fbtn${PV.filter==='all'?' on':''}" data-flt="all">Alle ${total}</button>
-        <button class="pv-fbtn${PV.filter==='stars'?' on':''}" data-flt="stars" title="Nur mit Bewertung">★ Bewertet</button>
-        <button class="pv-fbtn${PV.filter==='reject'?' on':''}" data-flt="reject" title="Nur verworfene">✕ Verworfen ${rejectCount?`<i>${rejectCount}</i>`:''}</button>
-        <span class="pv-flex"></span>
-        ${rejectCount?`<button class="pv-del" data-pv="purge" title="Alle verworfenen in den Papierkorb">🗑 ${rejectCount} verworfene löschen</button>`:''}
-        <span class="pv-filmctl">
-          <button class="pv-fc${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Filmstreifen">▬</button>
-          <button class="pv-fc${PV.filmMode==='grid'?' on':''}" data-film="grid" title="Raster (Übersicht)">▦</button>
-          <button class="pv-fc${PV.filmMode==='off'?' on':''}" data-film="off" title="Aus (nur Bild)">▢</button>
-          <span class="pv-fc-sep"></span>
-          <button class="pv-fc pv-fc-sz${PV.filmSize==='s'?' on':''}" data-filmsize="s" title="Klein">▪</button>
-          <button class="pv-fc pv-fc-sz${PV.filmSize==='m'?' on':''}" data-filmsize="m" title="Mittel">◾</button>
-          <button class="pv-fc pv-fc-sz${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">⬛</button>
-        </span>
-      </div>
+    <footer class="pv-bottom${PV.filmMode==='off'?' pv-bottom-empty':''}" data-pv-bottom>
       <div class="pv-film pv-film-${PV.filmMode} pv-film-sz-${PV.filmSize}" data-pv-film style="${PV.filmMode==='off'?'display:none':''}"></div>
     </footer>`;
   cmdPhotoViewerWire(el);
   cmdPvFilmstrip();
   cmdPvLoadMeta();          // EXIF + Sidecar des aktuellen Bildes
   if(PV.mapView) cmdPvRenderMap();
+  pvSyncZoomBtn();          // Zoom-Segment-Highlight nach Re-Render setzen
+  // Diashow überlebt das Re-Render (pvGo rendert neu) — Klasse/Button/Tick wiederherstellen.
+  if(PV.slideshow){ el.classList.add('pv-slideshow'); pvSyncSlideBtn(); }
 }
 
 function cmdPhotoViewerWire(el){
@@ -3659,9 +3674,10 @@ function cmdPhotoViewerWire(el){
     });
     rateBox.onmouseleave=()=>sts.forEach(o=>o.classList.remove('hot'));
   }
-  el.querySelectorAll('.pv-fbtn').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
-  el.querySelectorAll('.pv-fc[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
-  el.querySelectorAll('.pv-fc[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
+  // Filter/Film-Buttons (jetzt in der Toolbox) — über die data-Attribute, klassenunabhängig.
+  el.querySelectorAll('[data-flt]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
+  el.querySelectorAll('[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
+  el.querySelectorAll('[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
   el.focus && el.setAttribute('tabindex','0');
   el.focus();
 }
@@ -3715,7 +3731,13 @@ function pvZoomLabel(){
   if(PV.fit==='400') return '400%';
   return Math.round(PV.scale*100)+'%';   // freier Zoom (Mausrad)
 }
-function pvSyncZoomBtn(){ const b=$('#photo-viewer [data-pv="zoom"]'); if(b) b.textContent = pvZoomLabel(); }
+function pvSyncZoomBtn(){
+  const b=$('#photo-viewer [data-pv="zoom"]'); if(b) b.textContent = pvZoomLabel();
+  // Zoom-Segment in der Toolbox mitziehen (Taste Z/F + Mausrad spiegeln sofort).
+  document.querySelectorAll('#photo-viewer .pv-tb-seg [data-pv^="zoom-"]').forEach(s=>{
+    s.classList.toggle('on', s.dataset.pv === 'zoom-'+PV.fit);
+  });
+}
 
 // ── Navigation (respektiert den aktiven Filter) ──
 function pvVisibleIdxs(){
@@ -3734,6 +3756,48 @@ function pvGo(delta){
   pvPreloadNeighbors();   // nächste/vorige Vorschau vorausladen (flüssig über Mounts)
 }
 
+// ── Diashow: Auto-Advance mit Ken-Burns-Zoom, Crossfade-Wechsel + Timer-Balken. ──
+// Dauer persistiert (orkoSlideDur). Bild-Klick/Pfeile/Esc beenden sie sanft.
+function pvSlideDur(){ const v=+localStorage.getItem('orkoSlideDur'); return (v>=2000&&v<=30000)?v:4500; }
+function pvSlideshowToggle(){ PV.slideshow ? pvSlideshowStop() : pvSlideshowStart(); }
+function pvSlideshowStart(){
+  if(PV.list.length<2) { toast('🎞','Diashow','Nur ein Bild — nichts abzuspielen.',null,null,false); return; }
+  PV.slideshow=true;
+  const pv=$('#photo-viewer'); if(pv) pv.classList.add('pv-slideshow');
+  pvSlideshowTick();
+  pvSyncSlideBtn();
+  toast('🎬','Diashow läuft','Leertaste/Klick pausiert · Esc beendet',null,null,false);
+}
+function pvSlideshowStop(){
+  PV.slideshow=false;
+  if(PV._slideTimer){ clearTimeout(PV._slideTimer); PV._slideTimer=null; }
+  const pv=$('#photo-viewer'); if(pv) pv.classList.remove('pv-slideshow');
+  const img=$('#photo-viewer [data-pv-img]'); if(img){ img.classList.remove('pv-kenburns'); }
+  const bar=$('#photo-viewer [data-pv-slidebar]'); if(bar) bar.classList.remove('run');
+  pvSyncSlideBtn();
+}
+function pvSlideshowTick(){
+  if(!PV.slideshow) return;
+  const dur=pvSlideDur();
+  // Ken-Burns auf dem aktuellen Bild starten (langsamer Zoom-In/Pan über die Standzeit).
+  const img=$('#photo-viewer [data-pv-img]');
+  if(img){ img.classList.remove('pv-kenburns'); void img.offsetWidth;   // Reflow → Animation neu
+    img.style.setProperty('--kb-dur', dur+'ms'); img.classList.add('pv-kenburns'); }
+  // Timer-Balken synchron laufen lassen.
+  const bar=$('#photo-viewer [data-pv-slidebar]');
+  if(bar){ bar.classList.remove('run'); void bar.offsetWidth;
+    bar.style.setProperty('--slide-dur', dur+'ms'); bar.classList.add('run'); }
+  PV._slideTimer=setTimeout(()=>{
+    if(!PV.slideshow) return;
+    pvGo(+1);                       // nächstes Bild (Crossfade via pv-stage-Animation)
+    pvSlideshowTick();              // re-arm
+  }, dur);
+}
+function pvSyncSlideBtn(){
+  const b=$('#photo-viewer [data-pv="slideshow"]');
+  if(b){ b.classList.toggle('on', !!PV.slideshow); b.innerHTML = PV.slideshow?'⏸ Pause':'▶ Diashow'; }
+}
+
 // ── Aktionen ──
 function cmdPvAction(act){
   if(act==='close') return cmdPhotoViewerClose();
@@ -3747,6 +3811,7 @@ function cmdPvAction(act){
   if(act==='map' || act==='geo'){ return cmdPvToggleMap(); }
   if(act==='tags') return cmdPvVisionTag();
   if(act==='search') return cmdPvSearch();
+  if(act==='slideshow') return pvSlideshowToggle();
   if(act==='download'){ const a=document.createElement('a'); a.href=pvRawUrl()+'&download=1'; a.download=''; a.click(); return; }
   // ── Toolbox ──
   if(act==='tbtoggle'){ pvToggleToolbox(); return; }
@@ -4381,8 +4446,10 @@ function cmdPhotoViewerKeys(ev){
   const P=(fn)=>{ ev.preventDefault(); fn(); return true; };
   switch(k){
     case '?': return P(()=>cmdPvHelp());
-    case 'ArrowRight': case ' ': case 'PageDown': return P(()=>pvGo(+1));
-    case 'ArrowLeft': case 'PageUp': return P(()=>pvGo(-1));
+    case 'p': case 'P': return P(()=>pvSlideshowToggle());
+    case ' ': return P(()=>{ if(PV.slideshow) pvSlideshowToggle(); else pvGo(+1); });   // Leertaste: Diashow pausieren, sonst weiter
+    case 'ArrowRight': case 'PageDown': return P(()=>{ if(PV.slideshow) pvSlideshowStop(); pvGo(+1); });
+    case 'ArrowLeft': case 'PageUp': return P(()=>{ if(PV.slideshow) pvSlideshowStop(); pvGo(-1); });
     case '+': case '=': return P(()=>{ const r=$('#photo-viewer [data-pv-stage]').getBoundingClientRect(); pvZoomAt(1.25, r.left+r.width/2, r.top+r.height/2); });
     case '-': case '_': return P(()=>{ const r=$('#photo-viewer [data-pv-stage]').getBoundingClientRect(); pvZoomAt(0.8, r.left+r.width/2, r.top+r.height/2); });
     case '0': case '1': case '2': case '3': case '4': case '5': return P(()=>cmdPvRate(+k));
@@ -4400,6 +4467,7 @@ function cmdPhotoViewerKeys(ev){
     case 'Escape': return P(()=>{
       // Gestaffelt: erst das INNERSTE offene Werkzeug/Overlay schließen, erst ganz zuletzt
       // den Viewer. Reihenfolge = visuelle Verschachtelung (innen → außen).
+      if(PV.slideshow){ pvSlideshowStop(); return; }                  // Diashow zuerst beenden
       if(PV.cropActive){ const ov=$('#pv-crop'); if(ov) ov.remove(); PV.cropActive=false; return; }  // Crop-Modus zuerst
       if($('#pv-more')){ $('#pv-more').remove(); return; }            // „Mehr"-Menü
       if(PV.mapView){ cmdPvToggleMap(); return; }
