@@ -3862,8 +3862,16 @@ function cmdPvRenderMap(){
     <div class="pv-map-ls">Geo-Daten der Fotos werden gesammelt</div></div>`;
   const done=()=>{ PV.mapLoading=false; };
   const p=photoGeoRender(cont, { root:c.root, dirPath:dir, currentRel:curName,
+    // Pin-Klick: Bild wechseln, KARTE BLEIBT OFFEN (Owner). Nur Bild+Status nachladen,
+    // Karte nicht neu rendern -> kein Flackern, kein Verlust der Karten-Position.
     onPick:(rel)=>{ const full=dir?(dir+'/'+rel):rel; const ix=PV.list.findIndex(x=>x.rel===full);
-      if(ix>=0){ PV.idx=ix; PV.mapView=false; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); } } });
+      if(ix<0) return;
+      PV.idx=ix; pvResetView(); PV._full=false; PV.exif=PV.hist=PV.meta=null;
+      const img=$('#photo-viewer [data-pv-img]'); if(img){ img.src=pvPreviewUrl(); }
+      const c2=pvCur(); const t=$('#photo-viewer .pv-title'); if(t){ t.textContent=String(c2.rel).split('/').pop(); }
+      cmdPvLoadMeta();        // EXIF/Sterne/Badge für das neue Bild
+      cmdPvFilmstrip();       // Filmstrip-Markierung mitziehen
+    } });
   if(p&&p.then){ p.then(done).catch(done); } else { done(); }
 }
 
