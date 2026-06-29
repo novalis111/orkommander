@@ -91,6 +91,8 @@ def main() -> int:
             ("health", f"{base_url}/api/health"),
             # fs/list root=orko_data — App-Kern; muss 200 + JSON liefern.
             ("fs/list", f"{base_url}/api/fs/list?root=orko_data&path="),
+            # fs/list recursive=1 (Branch-View #32) — muss 200 + paginierte Felder liefern.
+            ("fs/list-recursive", f"{base_url}/api/fs/list?root=orko_data&path=&recursive=1&limit=10"),
             # sidecar/get auf nicht-existente Datei: 200 mit leerem meta ODER 4xx,
             # aber NICHT 500 (Route muss verdrahtet sein).
             ("sidecar/get", f"{base_url}/api/sidecar/get?root=orko_data&path=__smoke_none__.jpg"),
@@ -114,6 +116,16 @@ def main() -> int:
             elif name == "fs/list":
                 if code != 200:
                     failures.append(f"fs/list: HTTP {code} (erwartet 200)")
+            elif name == "fs/list-recursive":
+                if code != 200:
+                    failures.append(f"fs/list-recursive: HTTP {code} (erwartet 200)")
+                else:
+                    try:
+                        j = json.loads(body)
+                        if not j.get("recursive") or "has_more" not in j or "total" not in j:
+                            failures.append("fs/list-recursive: Pagination-Felder fehlen")
+                    except Exception:  # noqa: BLE001
+                        failures.append("fs/list-recursive: kein JSON")
             elif name == "sidecar/get":
                 if code >= 500:
                     failures.append(f"sidecar/get: HTTP {code} (Route defekt)")

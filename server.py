@@ -2101,10 +2101,78 @@ async def provider_summarize(root: str = Form(...), path: str = Form(...)) -> JS
     return JSONResponse({"summary": answer})
 
 
+FS_RECURSIVE_PAGE = 500      # Bilder pro Seite (Roundtrip) — Frontend lädt weitere via offset nach
+FS_RECURSIVE_SCAN_CAP = 50_000  # Obergrenze des Metadaten-Scans (stat ist billig, gegen Endlos-Bäume)
+
+
+def _fs_list_recursive(root: str, path: str, hidden: int, offset: int, limit: int) -> JSONResponse:
+    """Flacher Bild-Satz unter path (alle Unterordner), neueste zuerst, PAGINIERT.
+    Der Metadaten-Scan (nur stat, kein Thumb) ist billig und läuft über den ganzen Baum bis
+    FS_RECURSIVE_SCAN_CAP; die teuren Thumbnails lädt das Frontend lazy pro sichtbarer Kachel.
+    So bleibt die GANZE Galerie browsbar (offset+limit), ohne pro Request den Mount leerzusaugen.
+    Geblockte Teilbäume + (ohne hidden) Dotfile-Ordner werden nicht betreten."""
+    base = ROOTS[root].resolve()
+    start = _safe(root, path)
+    parent = "" if not path else str(Path(path).parent) if str(Path(path).parent) != "." else ""
+    if not start.is_dir():
+        return JSONResponse({"root": root, "path": path, "parent": parent, "entries": [],
+                             "recursive": True, "total": 0, "offset": 0, "has_more": False,
+                             "scan_capped": False})
+    all_items: list[dict] = []
+    scan_capped = False
+    for dirpath, dirnames, filenames in os.walk(start):
+        dp = Path(dirpath)
+        # Teilbäume prunen: geblockt (Secrets/Git), und ohne hidden=1 keine Dotfile-Ordner
+        dirnames[:] = [
+            d for d in dirnames
+            if not _is_blocked((dp / d).relative_to(base))
+            and (hidden or not d.startswith("."))
+        ]
+        for fn in filenames:
+            if Path(fn).suffix.lower() not in IMAGE_EXT:
+                continue
+            if _is_sidecar(fn) or (fn.startswith(".") and not hidden):
+                continue
+            p = dp / fn
+            rel = p.relative_to(base)
+            if _is_blocked(rel):
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            all_items.append({
+                "name": fn, "rel": str(rel), "dir": False,
+                "size": st.st_size, "mtime": int(st.st_mtime),
+                "kind": "image", "hidden": fn.startswith("."),
+            })
+            if len(all_items) >= FS_RECURSIVE_SCAN_CAP:
+                scan_capped = True
+                break
+        if scan_capped:
+            break
+    # neueste zuerst — „alle Bilder von 2025" liest sich am natürlichsten chronologisch absteigend
+    all_items.sort(key=lambda e: e["mtime"], reverse=True)
+    total = len(all_items)
+    offset = max(0, offset)
+    limit = max(1, min(limit or FS_RECURSIVE_PAGE, FS_RECURSIVE_PAGE))
+    page = all_items[offset:offset + limit]
+    return JSONResponse({"root": root, "path": path, "parent": parent, "entries": page,
+                         "recursive": True, "total": total, "offset": offset,
+                         "has_more": offset + len(page) < total, "scan_capped": scan_capped})
+
+
 @app.get(f"{ROOT}/api/fs/list")
-async def fs_list(root: str = "orko_data", path: str = "", hidden: int = 0) -> JSONResponse:
+async def fs_list(root: str = "orko_data", path: str = "", hidden: int = 0,
+                  recursive: int = 0, offset: int = 0, limit: int = 0) -> JSONResponse:
     # hidden=1 zeigt versteckte Dateien/Ordner (Dotfiles). Default aus (Total-Commander-
     # Verhalten). orkommander-Sidecars werden NIE als normale Datei gelistet (interne Meta).
+    # recursive=1 (Branch-View, TC-Strg+B): FLACHER Satz ALLER Bilder unter path, über alle
+    # Unterordner — für „alle Fotos von 2025 auf einmal". Paginiert (offset/limit) damit die
+    # GANZE Galerie browsbar bleibt; Thumbnails lädt das Frontend lazy. Nur Bild-Ext, Blocked
+    # und (ohne hidden=1) Dotfile-Teilbäume ausgespart. Lokales DS only (keine Provider).
+    if recursive and not (root.startswith("prov_") and root in PROVIDERS):
+        return _fs_list_recursive(root, path, hidden, offset, limit)
     # Virtual Provider? → an Adapter dispatchen statt Dateisystem
     if root.startswith("prov_") and root in PROVIDERS:
         try:

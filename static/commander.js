@@ -2245,6 +2245,7 @@ function cmdKeys(ev){
   if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }          // Strg+Shift+T (PWA-Bonus)
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='i'||k==='I')){ ev.preventDefault(); cmdPhotoSearchPane(i); return; }  // semantische Foto-Suche
+  if(mod && !ev.shiftKey && (k==='b'||k==='B')){ ev.preventDefault(); cmdBranchView(i); return; }  // Strg+B = rekursive Bild-Ansicht (Branch-View)
   if(mod && !ev.shiftKey && (k==='h'||k==='H')){ ev.preventDefault(); cmdToggleHidden(i); return; }  // Strg+H = versteckte Dateien
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
@@ -2361,7 +2362,8 @@ function cmdHelpOverlay(){
     ['F5 / F6','kopieren / verschieben in anderen Pane'],['F7','neuer Ordner'],['F8 / Entf','löschen'],
     ['Strg+Enter','neuer Tab'],['Alt+W','Tab schließen'],['Alt+, / Alt+.','voriger / nächster Tab'],
     ['Alt+⇧+T','Tab wiederherstellen'],['Mittelklick','Tab schließen'],['Doppelklick','neuer Tab (Leiste)'],
-    ['T','Baum ein/aus'],['Strg+H','versteckte Dateien'],['?','diese Hilfe'],['Esc','schließen'],
+    ['T','Baum ein/aus'],['Strg+H','versteckte Dateien'],['Strg+B','alle Bilder (rekursiv)'],
+    ['Strg+⇧+I','semantische Foto-Suche'],['?','diese Hilfe'],['Esc','schließen'],
   ];
   const el=document.createElement('div'); el.id='cmd-help'; el.className='cmd-help-ov';
   el.innerHTML=`<div class="ch-box"><div class="ch-h">⌨ Tastatur — orkommander</div>
@@ -4016,6 +4018,71 @@ function cmdPvMoreMenu(){
 function cmdPhotoSearchPane(i){
   const t=tab(i); const root=t.root, dir=t.path||'';
   cmdPvSearch({root, dir});
+}
+
+// ── Rekursive Bild-Ansicht / Branch-View (Strg+B): ALLE Bilder unter dem aktiven
+// Ordner über alle Unterordner flach in einer Galerie. „Alle Fotos von 2025 auf
+// einmal." PAGINIERT (offset/limit) → die ganze Galerie ist browsbar; Thumbnails
+// lazy (fs/thumb gecacht); Infinite-Scroll lädt Seiten nach. Klick öffnet den Viewer. ──
+function cmdBranchView(i){
+  const t=tab(i); const root=t.root, dir=t.path||'', wantHidden=!!t.hidden;
+  if(String(root).startsWith('prov_')){ toast('🚫','Branch-View','Nur auf echten Ordnern (kein Provider).',null,null,true); return; }
+  let el=$('#photo-branch');
+  if(!el){ el=document.createElement('div'); el.id='photo-branch'; el.className='photo-branch'; document.body.appendChild(el); }
+  const hidName = dir ? dir.split('/').pop() : ((typeof ROOTS_LABEL!=='undefined' && ROOTS_LABEL[root]) || root);
+  el.innerHTML=`<div class="pbv-box">
+    <div class="pbv-head"><span class="pbv-ic">🌳</span>
+      <div class="pbv-ttl">Alle Bilder unter <b>${esc(hidName||'/')}</b><span class="pbv-sub" id="pbv-sub">lädt …</span></div>
+      <button class="pbv-x" id="pbv-x" title="Schließen (Esc)">✕</button></div>
+    <div class="pbv-grid" id="pbv-grid"><div class="pbv-loading">⟳ durchsuche Unterordner …</div></div>
+    <div class="pbv-foot" id="pbv-foot"></div></div>`;
+  el.classList.add('open');
+  const grid=$('#pbv-grid'), sub=$('#pbv-sub'), foot=$('#pbv-foot');
+  const close=()=>{ if(io) io.disconnect(); el.classList.remove('open'); el.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey=(ev)=>{ if(ev.key==='Escape'){ ev.stopImmediatePropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  $('#pbv-x').onclick=close;
+
+  const PAGE=500;                 // muss zur Server-Seitengröße (FS_RECURSIVE_PAGE) passen
+  const all=[];                   // kumulativer {root,rel}-Satz für die Viewer-Navigation
+  let offset=0, total=0, hasMore=true, loading=false, io=null;
+
+  function openAt(ix){ close();
+    PV.list=all.map(x=>({root, rel:x.rel})); PV.idx=ix;
+    pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); }
+
+  async function loadPage(){
+    if(loading || !hasMore) return; loading=true;
+    if(foot) foot.innerHTML='<span class="pbv-more">⟳ lade weitere …</span>';
+    let d;
+    try{ d=await (await fetch(`${ROOT}/api/fs/list?root=${root}&path=${encodeURIComponent(dir)}&recursive=1&offset=${offset}&limit=${PAGE}${wantHidden?'&hidden=1':''}`)).json(); }
+    catch(e){ if(foot) foot.innerHTML=`<span class="pbv-err">Laden fehlgeschlagen (${esc(''+e)}).</span>`; loading=false; return; }
+    if(!el.isConnected) return;
+    const imgs=(d.entries||[]); total=d.total||0; hasMore=!!d.has_more;
+    if(offset===0 && !imgs.length){ grid.innerHTML='<div class="pbv-empty">Keine Bilder in diesem Ordner-Baum.</div>'; sub.textContent='0 Bilder'; foot.innerHTML=''; loading=false; return; }
+    if(offset===0) grid.innerHTML='';
+    const startIx=all.length;
+    imgs.forEach(e=>all.push(e));
+    const html=imgs.map((e,j)=>{ const ix=startIx+j;
+      return `<button class="pbv-cell" data-ix="${ix}" title="${esc(e.rel)}">
+        <img loading="lazy" decoding="async" src="${ROOT}/api/fs/thumb?root=${root}&path=${encodeURIComponent(e.rel)}&s=240"
+             onerror="this.closest('.pbv-cell').classList.add('pbv-broken')">
+        <span class="pbv-name">${esc(e.name)}</span></button>`; }).join('');
+    grid.insertAdjacentHTML('beforeend', html);
+    // nur die NEUEN Zellen verdrahten (die alten haben schon ihren Handler)
+    [...grid.querySelectorAll('.pbv-cell')].slice(startIx).forEach(c=> c.onclick=()=>openAt(+c.dataset.ix));
+    offset+=imgs.length;
+    sub.textContent=`${all.length} von ${total} Bild${total===1?'':'ern'}${d.scan_capped?` (Scan-Limit ${total})`:''}`;
+    foot.innerHTML = hasMore
+      ? '<button class="pbv-loadmore" id="pbv-loadmore">Mehr laden</button>'
+      : (total>PAGE ? '<span class="pbv-done">— alle geladen —</span>' : '');
+    const btn=$('#pbv-loadmore'); if(btn) btn.onclick=loadPage;
+    loading=false;
+  }
+  // Infinite-Scroll: lade nach, sobald der Footer in Sicht kommt
+  io=new IntersectionObserver((ents)=>{ if(ents.some(e=>e.isIntersecting)) loadPage(); }, {root:grid, rootMargin:'600px'});
+  if(foot) io.observe(foot);
+  loadPage();
 }
 
 // ── Semantische Foto-Suche (Overlay über dem Viewer ODER aus dem Pane) ──

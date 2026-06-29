@@ -16,6 +16,40 @@
   --bar:#0a1014;         /* Leisten (Bar/Tabs/Fkeys) */
   --tap:40px;            /* Mindest-Touch-Target */
   --tap-sm:36px;
+  /* ── Z-INDEX-SSOT (SSOT — kein rohes z-index in Komponenten, Gate erzwingt var(--z-*)) ──
+     Zwei Schichten: LOKALE Mini-Skala (--z-below … --z-pop) für Stapelung INNERHALB eines
+     eigenen Stacking-Context (Pseudo-Texturen, Viewer-Chrome, Lightbox-Innenleben). Und
+     GLOBALE Layer (--z-pane … --z-wizard) für fixed/overlay-Elemente, die ZUEINANDER
+     stapeln — DIESE Staffelung verhindert die wiederkehrenden „X liegt hinter Y"-Bugs.
+     Reihenfolge ist Gesetz: höher = weiter vorn. Neue Overlays IMMER hier einsortieren. */
+  --z-below:0;      /* Hintergrund-Pseudo (Textur/Glow) hinter lokalem Content */
+  --z-content:1;    /* Content über lokalem Hintergrund */
+  --z-local-2:2;    /* lokale Stapelung: Sticky-Kopf einer Liste, Badge */
+  --z-local-3:3;    /* lokale Stapelung */
+  --z-local-4:4;    /* lokale Stapelung */
+  --z-local-5:5;    /* lokale Stapelung: Splitter, Timer-Leiste */
+  --z-local-6:6;    /* lokale Stapelung: Nav-Pfeile, Status, Hint */
+  --z-local-7:7;    /* lokale Stapelung: Viewer-Info/Panel/Map */
+  --z-local-8:8;    /* lokale Stapelung: Crop, Top/Bottom-Chrome */
+  --z-local-9:9;    /* lokale Stapelung: aktiver-Pane-Marker, Toolbox */
+  --z-local-10:10;  /* lokale Stapelung: More-Menü im Viewer */
+  --z-local-11:11;  /* lokale Stapelung: Pop, Crop-Overlay */
+  --z-local-12:12;  /* lokale Stapelung: Viewer-Hilfe, Crop-Bar */
+  --z-pop:20;       /* lokales Floating innerhalb cmd-view (FAB) */
+  --z-pane:10;      /* Commander-Grundfläche (App-Boden) */
+  --z-sticky:40;    /* Sticky-Header-Bar + Sidebar-Scrim */
+  --z-drawer:41;    /* Sidebar-Drawer (über Scrim) */
+  --z-scrim:50;     /* Modal-Scrim-Basis (Render-Overlay-Container) */
+  --z-view:60;      /* Editor/Viewer-View, Submenü, FS-Badge */
+  --z-lightbox:80;  /* Lightbox (Render-Ergebnis) */
+  --z-dock:85;      /* Job-Dock unten-links */
+  --z-float:90;     /* Toasts, Kontextmenüs, Palette, Foto-Viewer */
+  --z-tooltip:95;   /* Quickbar-Tooltip */
+  --z-viewer-confirm:100; /* Confirm-Dialog im Foto-Viewer */
+  --z-search:115;   /* Semantische Foto-Suche (MUSS über Foto-Viewer 90) */
+  --z-overlay:120;  /* Hilfe-Overlay, Voice-Popup */
+  --z-modal:130;    /* Mount-Manager, Orko-Ask-Dialog */
+  --z-wizard:140;   /* Cloud-Mount-Wizard (MUSS über Mount-Manager 130) */
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -29,15 +63,15 @@ body{
     radial-gradient(circle at 10% 90%, #0f3a3d22, transparent);
 }
 body::before{
-  content:""; position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.04;
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:var(--z-content); opacity:.04;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-.wrap{max-width:1180px; margin:0 auto; padding:0 24px; position:relative; z-index:2}
+.wrap{max-width:1180px; margin:0 auto; padding:0 24px; position:relative; z-index:var(--z-local-2)}
 
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ---- STICKY HEADER-BAR (kompakt) ---- */
-.bar{position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:16px;
+.bar{position:sticky; top:0; z-index:var(--z-sticky); display:flex; align-items:center; gap:16px;
   padding:10px 24px; background:#0a1014ee; backdrop-filter:blur(10px);
   border-bottom:1px solid #d4af6a22; margin:0 -24px 8px}
 .bar-avatar{width:42px; height:42px; border-radius:50%; object-fit:cover;
@@ -80,7 +114,7 @@ body::before{
 
 /* ---- MODAL (HARD CUT auf Token/Tron — konsistent mit Commander) ---- */
 .scrim{position:fixed; inset:0; background:#040709e6; backdrop-filter:blur(7px);
-  display:none; align-items:center; justify-content:center; z-index:50; padding:var(--space-5)}
+  display:none; align-items:center; justify-content:center; z-index:var(--z-scrim); padding:var(--space-5)}
 .scrim.open{display:flex; animation:fade .2s ease}
 @keyframes fade{from{opacity:0}}
 .panel{background:var(--surface-1); border:1px solid var(--bd-active);
@@ -109,7 +143,7 @@ body::before{
   border-color:var(--gold); box-shadow:0 0 22px #1d6e6e55}
 .cast:disabled{opacity:.5; cursor:wait}
 .close{position:absolute; top:14px; right:16px; width:34px; height:34px; background:var(--surface-2);
-  border:1px solid var(--bd); color:var(--ash); font-size:18px; cursor:pointer; line-height:1; z-index:2;
+  border:1px solid var(--bd); color:var(--ash); font-size:18px; cursor:pointer; line-height:1; z-index:var(--z-local-2);
   border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center}
 .close:hover{color:var(--ember); border-color:var(--ember)}
 
@@ -179,7 +213,7 @@ body::before{
 .vmsg .ok{color:var(--cyan)} .vmsg .err{color:var(--ember)}
 
 /* ---- LIGHTBOX (Bild-Viewer) ---- */
-.lightbox{position:fixed; inset:0; background:#04070af2; z-index:80; display:none;
+.lightbox{position:fixed; inset:0; background:#04070af2; z-index:var(--z-lightbox); display:none;
   flex-direction:column}
 .lightbox.open{display:flex}
 .lb-bar{display:flex; align-items:center; gap:8px; padding:12px 18px; flex-wrap:wrap;
@@ -207,7 +241,7 @@ body::before{
   color:var(--ash); font-size:11px; text-align:center}
 
 /* ---- TOASTS (Async-Benachrichtigung) ---- */
-.toasts{position:fixed; right:18px; bottom:18px; z-index:90; display:flex;
+.toasts{position:fixed; right:18px; bottom:18px; z-index:var(--z-float); display:flex;
   flex-direction:column; gap:10px; max-width:340px}
 .toast{background:linear-gradient(160deg,#0f3a3d,#0c1a1f); border:1px solid var(--cyan-dim);
   border-radius:11px; padding:14px 16px; box-shadow:0 10px 40px #000a; cursor:pointer;
@@ -219,7 +253,7 @@ body::before{
 .toast img{width:46px; height:46px; object-fit:cover; border-radius:7px}
 
 /* ---- JOB-DOCK (Fortschritt + Quick-Access) ---- */
-.jobdock{position:fixed; left:18px; bottom:18px; z-index:85; display:none;
+.jobdock{position:fixed; left:18px; bottom:18px; z-index:var(--z-dock); display:none;
   flex-direction:column; gap:8px; max-width:300px}
 .jd-card{display:flex; align-items:center; gap:11px; padding:10px 12px;
   background:linear-gradient(160deg,#0f262a,#0a141a); border:1px solid #1d6e6e44;
@@ -326,16 +360,16 @@ footer span{color:var(--gold)}
    Borders via --bd/--bd-strong/--bd-active. Kein Hex/px-Wildwuchs unten. */
 
 .commander-body{margin:0; overflow:hidden; background:var(--void); font-family:'JetBrains Mono',monospace}
-.commander{position:fixed; inset:0; z-index:10; display:none; flex-direction:column;
+.commander{position:fixed; inset:0; z-index:var(--z-pane); display:none; flex-direction:column;
   background:
     radial-gradient(ellipse 70% 50% at 20% 0%, #1d6e6e1a, transparent),
     radial-gradient(ellipse 60% 50% at 90% 100%, #6b3fa018, transparent),
     var(--void)}
 .commander.open{display:flex}
-.commander::before{content:""; position:absolute; inset:0; pointer-events:none; opacity:.035; z-index:0;
+.commander::before{content:""; position:absolute; inset:0; pointer-events:none; opacity:.035; z-index:var(--z-below);
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .commander.open{display:flex; flex-direction:row}      /* Quickbar | Body */
-.commander>*{position:relative; z-index:1}
+.commander>*{position:relative; z-index:var(--z-content)}
 .cmd-body{flex:1; display:flex; flex-direction:column; min-width:0; overflow:hidden}
 .cmd-body>*{flex-shrink:0}
 .cmd-body .cmd-main, .cmd-body .cmd-panes{flex:1 1 auto; min-height:0}
@@ -349,11 +383,11 @@ footer span{color:var(--gold)}
   align-items:center; justify-content:center; margin-bottom:var(--space-1); cursor:pointer}
 .qb-orko-wrap:hover{filter:brightness(1.15)}
 /* Glow-Aura hinter dem Avatar — PULSIERT sanft (atmet), kein Bouncen */
-.qb-orko-wrap::before{content:""; position:absolute; inset:-4px; border-radius:50%; z-index:0;
+.qb-orko-wrap::before{content:""; position:absolute; inset:-4px; border-radius:50%; z-index:var(--z-below);
   background:radial-gradient(circle, #1d6e6e66 0%, #1d6e6e22 45%, transparent 70%);
   animation:orkopulse 3.5s ease-in-out infinite}
 @keyframes orkopulse{0%,100%{opacity:.55; transform:scale(1)} 50%{opacity:1; transform:scale(1.12)}}
-.qb-orko{position:relative; z-index:1; width:46px; height:46px; object-fit:contain;
+.qb-orko{position:relative; z-index:var(--z-content); width:46px; height:46px; object-fit:contain;
   /* Ränder weich ausblenden → schwebt frei, kein harter Schnitt */
   -webkit-mask-image:radial-gradient(circle at 50% 45%, #000 55%, transparent 72%);
   mask-image:radial-gradient(circle at 50% 45%, #000 55%, transparent 72%);
@@ -400,7 +434,7 @@ footer span{color:var(--gold)}
 .cmd-panes{display:grid; grid-template-columns:1fr 6px 1fr; gap:0; background:var(--bd); overflow:hidden; min-height:0}
 .cmd-panewrap{background:var(--surface-1); display:flex; flex-direction:column; overflow:hidden; min-height:0}
 /* Pane-Splitter (verschiebbare Mittellinie, TC-Stil) */
-.cmd-split{background:var(--bd); cursor:col-resize; position:relative; transition:background .14s; z-index:5}
+.cmd-split{background:var(--bd); cursor:col-resize; position:relative; transition:background .14s; z-index:var(--z-local-5)}
 .cmd-split::before{content:''; position:absolute; inset:0 -3px; }   /* größere Greif-Zone */
 .cmd-split:hover{background:var(--cyan-dim)}
 .cmd-split::after{content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
@@ -412,7 +446,7 @@ body.splitting .cmd-split{background:var(--cyan)}
    (Türkis-Gradient mit Schein) + dezenter Innen-Glow von oben. Position für ::after. */
 .cmd-panewrap{position:relative}
 .cmd-panewrap.active{box-shadow:inset 0 18px 36px -28px #5fe3d855}
-.cmd-panewrap.active::after{content:''; position:absolute; top:0; left:0; right:0; height:2px; z-index:9;
+.cmd-panewrap.active::after{content:''; position:absolute; top:0; left:0; right:0; height:2px; z-index:var(--z-local-9);
   background:linear-gradient(90deg, transparent, var(--cyan) 18%, #9af3ea 50%, var(--cyan) 82%, transparent);
   box-shadow:0 0 10px #5fe3d8, 0 0 22px #5fe3d877; pointer-events:none;
   animation:pane-glow 3.2s ease-in-out infinite}
@@ -515,7 +549,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 
 /* ── Kontextmenü ── */
 /* ══ Kontextmenü — Clean Matrix: Cyan-Glow-Rand, scharfer Hover-Akzent, klare Staffelung ══ */
-.cmd-menu{position:fixed; z-index:90; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+.cmd-menu{position:fixed; z-index:var(--z-float); background:linear-gradient(180deg,#0c1a1f,#0a141a);
   border:1px solid var(--bd-active); border-radius:var(--radius-md);
   box-shadow:0 16px 50px #000c, 0 0 0 1px #5fe3d81f, 0 0 24px #5fe3d815; padding:5px; min-width:218px}
 .cmd-mi{padding:8px 12px; min-height:var(--tap-sm); display:flex; align-items:center; gap:10px;
@@ -545,12 +579,12 @@ body.splitting .cmd-split{background:var(--cyan)}
 }
 
 /* ════════════ Commander-Viewer/Editor (Tron-Terminal, ersetzt Fremd-Modal) ════════════ */
-.cmd-view{position:fixed; inset:0; z-index:60; display:flex; flex-direction:column;
+.cmd-view{position:fixed; inset:0; z-index:var(--z-view); display:flex; flex-direction:column;
   background:var(--void); animation:cvpop .16s ease-out}
 @keyframes cvpop{from{opacity:0; transform:scale(.985)} to{opacity:1; transform:scale(1)}}
-.cmd-view::before{content:""; position:absolute; inset:0; pointer-events:none; z-index:0; opacity:.06;
+.cmd-view::before{content:""; position:absolute; inset:0; pointer-events:none; z-index:var(--z-below); opacity:.06;
   background:repeating-linear-gradient(0deg, #5fe3d80a 0 1px, transparent 1px 3px)}  /* CRT-Scanlines, dezent */
-.cmd-view>*{position:relative; z-index:1}
+.cmd-view>*{position:relative; z-index:var(--z-content)}
 .cv-bar{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-4);
   background:linear-gradient(180deg,var(--abyss),var(--bar)); border-bottom:1px solid var(--bd-active);
   box-shadow:0 0 18px #1d6e6e33}
@@ -719,7 +753,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .qb-btn.on{background:var(--surface-2); border-color:var(--bd-active); color:var(--cyan)}
 .qb-btn.on::before{height:70%}
 /* Hilfe-Popup (Hover) */
-.qb-help{position:fixed; z-index:95; max-width:240px; background:var(--surface-2); border:1px solid var(--bd-active);
+.qb-help{position:fixed; z-index:var(--z-tooltip); max-width:240px; background:var(--surface-2); border:1px solid var(--bd-active);
   border-radius:var(--radius-md); padding:var(--space-2) var(--space-3); color:var(--parch); font-size:12px;
   line-height:1.4; box-shadow:0 8px 30px #000b; pointer-events:none; opacity:0; transform:translateX(-6px);
   transition:opacity .12s, transform .12s}
@@ -759,7 +793,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cv-prompt-k{color:var(--gold); font-size:12px; white-space:nowrap}
 /* Companion Floating-Toolbar */
 /* ══ Companion-Floating-Bar (Selektion → Orko) — Matrix, sanftes Erscheinen ══ */
-.cv-fab{position:absolute; z-index:20; display:flex; gap:3px; align-items:center;
+.cv-fab{position:absolute; z-index:var(--z-pop); display:flex; gap:3px; align-items:center;
   background:linear-gradient(180deg,#0c1a1f,#0a141a); border:1px solid var(--cyan); border-radius:var(--radius-md);
   padding:4px; box-shadow:0 10px 30px #000c, 0 0 0 1px #5fe3d81f, 0 0 22px #5fe3d822;
   animation:fab-in .14s ease-out}
@@ -772,7 +806,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cv-fab-in{background:#06100f; border:1px solid var(--bd); color:var(--parch); border-radius:var(--radius-sm);
   padding:6px 10px; font-size:12px; width:150px; font-family:'JetBrains Mono',monospace; outline:none; transition:width .15s, border-color .12s}
 .cv-fab-in:focus{border-color:var(--cyan); box-shadow:0 0 10px #1d6e6e44}
-.cv-pop{position:absolute; z-index:11; background:var(--surface-2); border:1px solid var(--bd-active);
+.cv-pop{position:absolute; z-index:var(--z-local-11); background:var(--surface-2); border:1px solid var(--bd-active);
   border-radius:var(--radius-md); padding:var(--space-3); max-width:440px; box-shadow:0 10px 36px #000c}
 @media(max-width:720px){
   .cv-seg[data-layout="split"]{display:none}
@@ -847,7 +881,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cn-edit{background:#06100f; border:1px solid var(--cyan); color:var(--parch); font:inherit;
   padding:1px 5px; border-radius:3px; outline:none; box-shadow:0 0 8px #5fe3d855; width:min(100%,320px)}
 /* Tastatur-Hilfe-Overlay */
-.cmd-help-ov{position:fixed; inset:0; z-index:120; background:#040a0bcc; backdrop-filter:blur(3px);
+.cmd-help-ov{position:fixed; inset:0; z-index:var(--z-overlay); background:#040a0bcc; backdrop-filter:blur(3px);
   display:flex; align-items:center; justify-content:center; animation:fadein .15s}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 .ch-box{background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid var(--bd-active);
@@ -919,7 +953,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cmd-quickbar:not(.wide) .qb-glabel{text-align:center; padding-left:0; opacity:.5; font-size:7px}
 
 /* ── „Orko fragen"-Popup (kontextbewusster KI-Assistent) ── */
-.orko-ask{position:fixed; inset:0; z-index:130; background:#040a0bcc; backdrop-filter:blur(4px);
+.orko-ask{position:fixed; inset:0; z-index:var(--z-modal); background:#040a0bcc; backdrop-filter:blur(4px);
   display:flex; align-items:center; justify-content:center; padding:var(--space-4); animation:fadein .15s}
 .oa-box{width:min(720px,92vw); max-height:88vh; overflow:auto; background:linear-gradient(160deg,#0d2024,#06100f);
   border:1px solid var(--bd-active); border-radius:var(--radius-lg); box-shadow:0 0 50px #1d6e6e66;
@@ -1092,7 +1126,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .qrow .q-info{flex:1; min-width:0}
 
 /* ── Diashow: dezenter Timer-Balken (CSS-getrieben, läuft synchron zum Autoplay) ── */
-.lb-timer{position:absolute; top:0; left:0; height:2px; width:0; z-index:5; pointer-events:none;
+.lb-timer{position:absolute; top:0; left:0; height:2px; width:0; z-index:var(--z-local-5); pointer-events:none;
   background:linear-gradient(90deg, #1d6e6e, var(--cyan)); box-shadow:0 0 8px var(--cyan); opacity:0}
 .lb-timer.run{opacity:.85; animation:lbTimer var(--lb-dur,5000ms) linear forwards}
 @keyframes lbTimer{from{width:0} to{width:100%}}
@@ -1113,7 +1147,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .lb-stage[data-fx="none"] .lb-layer.lb-enter{opacity:1; transform:none; filter:none}
 
 /* ── Bild-Editor: Crop-Overlay (Matrix) ── */
-.lb-crop{position:absolute; inset:0; z-index:8}
+.lb-crop{position:absolute; inset:0; z-index:var(--z-local-8)}
 .lb-crop-box{position:absolute; border:1.5px solid var(--cyan); box-shadow:0 0 0 9999px rgba(2,8,9,.62), 0 0 14px #1d6e6e88;
   cursor:move; background:repeating-linear-gradient(0deg,#5fe3d808 0 1px,transparent 1px 28px)}
 .lb-ch{position:absolute; right:-7px; bottom:-7px; width:14px; height:14px; background:var(--cyan);
@@ -1187,13 +1221,13 @@ body.splitting .cmd-split{background:var(--cyan)}
 .lb-btn.lb-close:hover{border-color:var(--ember); color:var(--ember)}
 .lb-tools-btn.on, #lb-tools-btn.on{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 10px #1d6e6e88}
 /* Galerie-Nav-Pfeile direkt am Bildrand (dezent, halbtransparent) */
-.lb-nav{position:absolute; top:50%; transform:translateY(-50%); z-index:6;
+.lb-nav{position:absolute; top:50%; transform:translateY(-50%); z-index:var(--z-local-6);
   width:48px; height:72px; border:none; border-radius:8px; cursor:pointer;
   background:#0a1014aa; color:var(--cyan); font-size:30px; line-height:1; opacity:.35; transition:.2s}
 .lb-nav:hover{opacity:1; background:#0f262aee; color:var(--gold-bright); box-shadow:0 0 16px #1d6e6e88}
 .lb-nav-prev{left:14px} .lb-nav-next{right:14px}
 /* Werkzeug-Panel: Slide-in von rechts, gruppiert */
-.lb-panel{position:absolute; top:58px; right:-320px; width:288px; max-height:calc(100% - 110px); overflow:auto; z-index:8;
+.lb-panel{position:absolute; top:58px; right:-320px; width:288px; max-height:calc(100% - 110px); overflow:auto; z-index:var(--z-local-8);
   background:linear-gradient(160deg,#0d2024f5,#06100ff5); border:1px solid #1d6e6e66; border-radius:12px;
   padding:14px; box-shadow:0 0 40px #000a; transition:right .22s ease; backdrop-filter:blur(4px)}
 .lb-panel.open{right:14px}
@@ -1229,13 +1263,13 @@ body.splitting .cmd-split{background:var(--cyan)}
 
 /* ── Kontextmenü-Submenus ── */
 .cmd-mi.has-sub{position:relative}
-.cmd-submenu{position:absolute; left:100%; top:-5px; min-width:200px; z-index:60}
+.cmd-submenu{position:absolute; left:100%; top:-5px; min-width:200px; z-index:var(--z-view)}
 .cmd-submenu.flip-left{left:auto; right:100%}
 
 /* ── Tool-Galerie (W5) ── */
 .tg-box{background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid #1d6e6e66; border-radius:14px;
   width:min(720px,92vw); max-height:86vh; overflow:auto; padding:0 0 18px; box-shadow:0 0 50px #000a}
-.tg-top{position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; padding:16px 20px;
+.tg-top{position:sticky; top:0; z-index:var(--z-local-2); display:flex; align-items:center; gap:12px; padding:16px 20px;
   background:linear-gradient(160deg,#0d2024,#0a1a1c); border-bottom:1px solid #1d6e6e44}
 .tg-title{font-family:'Cinzel',serif; color:var(--gold-bright); font-size:18px; letter-spacing:.05em}
 .tg-sub{flex:1; color:var(--ash); font-size:12px} .tg-sub b{color:var(--cyan)}
@@ -1295,7 +1329,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .mr-n{flex:1; color:var(--gold-bright); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
 /* ── Command-Palette (Strg+P) ── */
-.cmd-pal-ov{position:fixed; inset:0; z-index:90; background:rgba(4,9,10,.6); display:flex; align-items:flex-start; justify-content:center; padding-top:12vh}
+.cmd-pal-ov{position:fixed; inset:0; z-index:var(--z-float); background:rgba(4,9,10,.6); display:flex; align-items:flex-start; justify-content:center; padding-top:12vh}
 .cp-box{width:min(560px,92vw); background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid var(--cyan); border-radius:12px; box-shadow:0 0 50px #000c, 0 0 30px #1d6e6e44; overflow:hidden}
 .cp-in{width:100%; box-sizing:border-box; background:#06100f; border:none; border-bottom:1px solid var(--bd); color:var(--parch); font:inherit; font-size:15px; padding:15px 18px; outline:none}
 .cp-list{max-height:50vh; overflow:auto}
@@ -1410,18 +1444,18 @@ body.splitting .cmd-split{background:var(--cyan)}
 /* ── Mobile: Sidebar als Overlay-Drawer (frisst keine Pane-Breite) ── */
 @media(max-width:720px){
   .cmd-main{position:relative}
-  .cmd-tree.open{position:absolute; top:0; bottom:0; left:0; z-index:41; width:min(82vw,300px);
+  .cmd-tree.open{position:absolute; top:0; bottom:0; left:0; z-index:var(--z-drawer); width:min(82vw,300px);
     box-shadow:6px 0 24px #000a; border-right:1px solid var(--bd-active)}
   .cmd-panes{width:100%}            /* Panes bleiben voll breit, Sidebar liegt drüber */
 }
 /* Echter klickbarer Backdrop für den mobilen Sidebar-Drawer (Tap außerhalb = schließen) */
-.sb-scrim{display:none; position:fixed; inset:0; background:#0009; z-index:40; backdrop-filter:blur(1px)}
+.sb-scrim{display:none; position:fixed; inset:0; background:#0009; z-index:var(--z-sticky); backdrop-filter:blur(1px)}
 @media(max-width:720px){ .sb-scrim.on{display:block} }
 
 /* ══ Voice → Text (Diktier-Button + Popup) ══ */
 .cv-voice.rec{color:var(--ember); border-color:var(--ember); animation:voice-pulse 1.2s ease-in-out infinite}
 @keyframes voice-pulse{0%,100%{box-shadow:0 0 0 0 #e0734a55}50%{box-shadow:0 0 0 6px #e0734a00}}
-.voice-pop{position:fixed; z-index:120; min-width:280px; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+.voice-pop{position:fixed; z-index:var(--z-overlay); min-width:280px; background:linear-gradient(180deg,#0c1a1f,#0a141a);
   border:1px solid var(--bd-active); border-radius:var(--radius-md); padding:12px;
   box-shadow:0 16px 50px #000c, 0 0 0 1px #5fe3d81f, 0 0 24px #5fe3d815; display:flex; flex-direction:column; gap:9px}
 .vp-rec{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--parch)}
@@ -1441,7 +1475,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 
 /* Mic-Button in großen Freitext-Feldern (floatend, Ecke unten-rechts) */
 .voice-field{position:relative; display:flex; flex-direction:column}
-.voice-mic{position:absolute; right:8px; bottom:8px; z-index:3; width:30px; height:30px;
+.voice-mic{position:absolute; right:8px; bottom:8px; z-index:var(--z-local-3); width:30px; height:30px;
   display:flex; align-items:center; justify-content:center; font-size:15px; line-height:0;
   background:#0a1a1d; border:1px solid var(--bd-active); border-radius:50%; color:var(--cyan);
   cursor:pointer; transition:.15s; opacity:.75}
@@ -1492,7 +1526,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 /* ══ Inline-Viewer Loading-Overlay (große PDFs etc. — kein weißer Screen) ══ */
 .cv-frame-wrap{position:relative; flex:1; min-height:0; display:flex}
 .cv-frame-wrap .cv-frame{flex:1; width:100%; border:0}
-.cv-loading{position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center;
+.cv-loading{position:absolute; inset:0; z-index:var(--z-local-2); display:flex; flex-direction:column; align-items:center;
   justify-content:center; gap:14px; background:linear-gradient(160deg,#0d2024,#06100f); color:var(--cyan);
   font-family:'JetBrains Mono',monospace; font-size:13px}
 .cv-loading .ring{width:34px; height:34px; border:3px solid #5fe3d833; border-top-color:var(--cyan);
@@ -1572,7 +1606,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 body.fs-pane-0 .cmd-panes, body.fs-pane-1 .cmd-panes{grid-template-columns:1fr !important; grid-template-rows:1fr !important}
 body.fs-pane-0 .cmd-split, body.fs-pane-1 .cmd-split{display:none !important}
 body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
-.cmd-fsbadge{position:fixed; bottom:74px; right:18px; z-index:60; background:linear-gradient(180deg,#0c1a1f,#0a141a);
+.cmd-fsbadge{position:fixed; bottom:74px; right:18px; z-index:var(--z-view); background:linear-gradient(180deg,#0c1a1f,#0a141a);
   border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:11px;
   padding:6px 11px; font-family:'JetBrains Mono',monospace; cursor:pointer; box-shadow:0 0 12px #1d6e6e44}
 .cmd-fsbadge:hover{color:var(--gold-bright)}
@@ -1643,7 +1677,7 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
 .svg-chart .chart-lbl{ fill:var(--ash); font:400 9px 'JetBrains Mono',monospace; }
 
 /* ══════════ Foto-Suche (W1.6) — semantisches Such-Overlay ══════════ */
-.photo-search{position:fixed; inset:0; z-index:115; display:none; align-items:flex-start;
+.photo-search{position:fixed; inset:0; z-index:var(--z-search); display:none; align-items:flex-start;
   justify-content:center; background:rgba(4,8,9,.72); backdrop-filter:blur(3px)}
 .photo-search.open{display:flex}
 .psr-box{margin-top:7vh; width:min(860px,94vw); max-height:82vh; display:flex; flex-direction:column;
@@ -1669,6 +1703,47 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
 .psr-meta{display:flex; align-items:center; gap:6px; padding:6px 8px; font-size:11px}
 .psr-score{color:#04100f; background:var(--cyan); font-weight:700; border-radius:4px; padding:1px 6px; font-size:10px}
 .psr-snip{color:var(--ash); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+/* ══════════ Branch-View — rekursive Bild-Galerie (Strg+B, #photo-branch) ══════════
+   Vollbild-Overlay auf Foto-Such-Ebene (z-search): alle Bilder eines Ordner-Baums flach,
+   neueste zuerst, paginiert + lazy. Klick öffnet den Vollbild-Viewer über dem Satz. */
+.photo-branch{position:fixed; inset:0; z-index:var(--z-search); display:none;
+  background:rgba(3,7,8,.86); backdrop-filter:blur(4px)}
+.photo-branch.open{display:flex; align-items:stretch; justify-content:center}
+.pbv-box{margin:4vh 0; width:min(1280px,96vw); max-height:92vh; display:flex; flex-direction:column;
+  background:linear-gradient(165deg,#0c1e22,#060c0d); border:1px solid var(--cyan-dim);
+  border-radius:14px; box-shadow:0 30px 90px #000d, 0 0 40px #1d6e6e2e; overflow:hidden;
+  animation:pbv-in .22s cubic-bezier(.2,.9,.3,1)}
+@keyframes pbv-in{from{opacity:0; transform:translateY(14px) scale(.99)} to{opacity:1; transform:none}}
+.pbv-head{display:flex; align-items:center; gap:11px; padding:13px 16px;
+  border-bottom:1px solid var(--bd); background:linear-gradient(180deg,#0e2428,#0b1a1d)}
+.pbv-ic{font-size:20px; filter:drop-shadow(0 0 7px #1d6e6e88)}
+.pbv-ttl{flex:1; font-size:15px; color:var(--parch); display:flex; align-items:baseline; gap:10px}
+.pbv-ttl b{color:var(--gold-bright); font-family:'Cinzel',serif; font-weight:700}
+.pbv-sub{font-size:11px; color:var(--cyan-dim); letter-spacing:.03em}
+.pbv-x{background:#0a1614; border:1px solid var(--bd); border-radius:8px; color:var(--ash);
+  cursor:pointer; font-size:15px; line-height:1; padding:8px 11px; transition:all .14s}
+.pbv-x:hover{color:var(--ember); border-color:var(--ember); box-shadow:0 0 12px #e0734a44}
+.pbv-grid{flex:1; overflow-y:auto; padding:16px; display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:13px; align-content:start; scrollbar-width:thin}
+.pbv-loading,.pbv-empty{grid-column:1/-1; text-align:center; color:var(--ash); padding:46px; font-size:13px}
+.pbv-cell{position:relative; cursor:pointer; border:1px solid var(--bd); border-radius:10px;
+  overflow:hidden; background:#06100f; padding:0; aspect-ratio:1; transition:transform .14s, box-shadow .14s, border-color .14s}
+.pbv-cell:hover{border-color:var(--cyan); box-shadow:0 0 22px #5fe3d83a; transform:translateY(-3px)}
+.pbv-cell img{width:100%; height:100%; object-fit:cover; display:block; background:#0a1614}
+.pbv-cell.pbv-broken img{visibility:hidden}
+.pbv-cell.pbv-broken::after{content:'⚠'; position:absolute; inset:0; display:flex; align-items:center;
+  justify-content:center; color:var(--ash); font-size:22px}
+.pbv-name{position:absolute; left:0; right:0; bottom:0; padding:14px 7px 5px; font-size:10px;
+  color:var(--parch); background:linear-gradient(0deg,#04090aef,transparent); overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; opacity:0; transition:opacity .14s}
+.pbv-cell:hover .pbv-name{opacity:1}
+.pbv-foot{flex:0 0 auto; min-height:8px; padding:0 16px 14px; text-align:center}
+.pbv-loadmore{background:#0f262a; border:1px solid var(--cyan-dim); border-radius:8px; color:var(--cyan);
+  cursor:pointer; font:inherit; font-size:13px; padding:9px 22px; transition:all .14s; margin-top:6px}
+.pbv-loadmore:hover{background:#13474a; box-shadow:0 0 16px #1d6e6e55}
+.pbv-more,.pbv-done,.pbv-err{display:inline-block; margin-top:8px; font-size:12px; color:var(--ash)}
+.pbv-err{color:var(--ember)}
 
 /* ══════════ Foto-Geo-Karte (W1.4, Leaflet vendored) ══════════ */
 .ph-geo{background:#0a1416}
@@ -1697,7 +1772,7 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
    Cyber-Grimoire: Cinzel-Display, JetBrains-Mono, Türkis/Gold auf Schwarzgrün.
    ════════════════════════════════════════════════════════════════════════ */
 body.pv-active{overflow:hidden}
-.pv{position:fixed; inset:0; z-index:90; display:flex; flex-direction:column;
+.pv{position:fixed; inset:0; z-index:var(--z-float); display:flex; flex-direction:column;
   background:radial-gradient(130% 100% at 50% 38%, #0c1416 0%, #060a0b 62%, #030506 100%);
   color:var(--parch); animation:pv-in .22s ease; user-select:none; outline:none}
 @keyframes pv-in{from{opacity:0} to{opacity:1}}
@@ -1709,15 +1784,15 @@ body.pv-active{overflow:hidden}
 .pv-img{max-width:none; transform-origin:center center; will-change:transform; -webkit-user-drag:none;
   box-shadow:0 12px 60px #000b, 0 0 0 1px #00000040}
 .pv-loupe{position:absolute; pointer-events:none; border:1px solid var(--cyan-dim);
-  border-radius:14px; box-shadow:0 0 0 2px #060a0b, 0 10px 30px #000c; background:#060a0b; z-index:6}
+  border-radius:14px; box-shadow:0 0 0 2px #060a0b, 0 10px 30px #000c; background:#060a0b; z-index:var(--z-local-6)}
 .pv-rejbadge{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-8deg);
   font-family:'Cinzel',serif; font-weight:800; font-size:clamp(28px,5vw,64px); letter-spacing:.06em;
   color:#e0734a; border:3px solid #e0734a; padding:10px 30px; border-radius:12px;
-  background:rgba(58,20,16,.32); pointer-events:none; opacity:.85; z-index:4}
+  background:rgba(58,20,16,.32); pointer-events:none; opacity:.85; z-index:var(--z-local-4)}
 .pv-rejected .pv-img{opacity:.5; filter:grayscale(.45)}
 
 /* — Topbar — auto-hide, 3 Zonen: Titel | Bewertung | Werkzeuge — */
-.pv-top{position:relative; z-index:8; display:flex; align-items:center; gap:var(--space-4);
+.pv-top{position:relative; z-index:var(--z-local-8); display:flex; align-items:center; gap:var(--space-4);
   padding:11px 18px; min-height:56px;
   background:linear-gradient(180deg, rgba(6,10,11,.92) 0%, rgba(6,10,11,.55) 70%, transparent 100%);
   transition:transform .25s ease, opacity .25s ease}
@@ -1754,7 +1829,7 @@ body.pv-active{overflow:hidden}
 .pv-btn.pv-x{color:var(--ash)} .pv-btn.pv-x:hover{color:var(--ember); border-color:#e0734a66}
 
 /* — EXIF-Overlay (auf dem Bild, oben links unter der Topbar + Status-Badge) — */
-.pv-info{position:absolute; top:104px; left:18px; z-index:7; min-width:230px; max-width:30vw;
+.pv-info{position:absolute; top:104px; left:18px; z-index:var(--z-local-7); min-width:230px; max-width:30vw;
   background:rgba(6,12,13,.84); border:1px solid var(--bd); border-left:2px solid var(--cyan);
   border-radius:11px; padding:13px 15px; backdrop-filter:blur(8px); box-shadow:0 10px 34px #000a}
 .pv-info-row{display:flex; justify-content:space-between; gap:18px; padding:4px 0; font-size:12.5px;
@@ -1763,7 +1838,7 @@ body.pv-active{overflow:hidden}
 .pv-info-row span{color:var(--ash)} .pv-info-row b{color:var(--parch); font-weight:600; text-align:right}
 
 /* — Sekundär-Panel (Histogramm/Geo) — links neben der Toolbox (kein Überlapp) — */
-.pv-panel{position:absolute; top:68px; right:308px; bottom:140px; z-index:7; width:300px;
+.pv-panel{position:absolute; top:68px; right:308px; bottom:140px; z-index:var(--z-local-7); width:300px;
   display:flex; flex-direction:column; gap:10px;
   background:rgba(6,12,13,.88); border:1px solid var(--bd); border-radius:13px;
   padding:14px; backdrop-filter:blur(8px); box-shadow:0 12px 40px #000b}
@@ -1789,7 +1864,7 @@ body.pv-active{overflow:hidden}
 .leaflet-bar a:hover{background:#13474a}
 
 /* — Untere Leiste: Filter + Filmstrip — */
-.pv-bottom{position:relative; z-index:8; margin-top:auto; overflow:visible;
+.pv-bottom{position:relative; z-index:var(--z-local-8); margin-top:auto; overflow:visible;
   background:linear-gradient(0deg, rgba(6,10,11,.94) 0%, rgba(6,10,11,.6) 72%, transparent 100%);
   padding:8px 14px 10px; transition:transform .25s ease, opacity .25s ease}
 .pv-filterbar{display:flex; align-items:center; gap:8px; padding:2px 4px 8px}
@@ -1809,7 +1884,7 @@ body.pv-active{overflow:hidden}
 
 /* Karte (M) — halbtransparentes, schwebendes Overlay über dem Bild (kein Vollbild-Wechsel,
    man sieht das Foto durchschimmern). Rechts angedockt, große Karte, weicher Glow-Rahmen. */
-.pv-mapview{position:absolute; top:64px; right:308px; bottom:130px; width:min(40vw,560px); z-index:7;
+.pv-mapview{position:absolute; top:64px; right:308px; bottom:130px; width:min(40vw,560px); z-index:var(--z-local-7);
   background:rgba(8,16,18,.72); backdrop-filter:blur(6px); border:1px solid var(--cyan-dim);
   border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #000b, 0 0 40px #5fe3d822;
   animation:pv-slide-l .22s cubic-bezier(.2,.8,.2,1)}
@@ -1833,7 +1908,7 @@ body.pv-active{overflow:hidden}
   border:2px solid transparent; border-radius:8px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;
   transition:transform .18s cubic-bezier(.25,.9,.3,1), border-color .16s, box-shadow .18s, opacity .16s;
   transform-origin:center bottom; opacity:.62; will-change:transform}
-.pv-frame:hover{opacity:1; border-color:var(--cyan); box-shadow:0 10px 26px #000b, 0 0 22px #5fe3d855; z-index:50}
+.pv-frame:hover{opacity:1; border-color:var(--cyan); box-shadow:0 10px 26px #000b, 0 0 22px #5fe3d855; z-index:var(--z-scrim)}
 .pv-frame.on{border-color:var(--cyan); opacity:1; box-shadow:0 0 16px #5fe3d877}
 .pv-frame.on::after{content:''; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
 .pv-frame.rej{opacity:.38} .pv-frame.rej img{filter:grayscale(.75)}
@@ -1860,7 +1935,7 @@ body.pv-active{overflow:hidden}
 .pv-fc-sz{font-size:10px}
 
 /* — Hinweiszeile + auto-hide — */
-.pv-hint{position:absolute; bottom:124px; left:50%; transform:translateX(-50%); z-index:6;
+.pv-hint{position:absolute; bottom:124px; left:50%; transform:translateX(-50%); z-index:var(--z-local-6);
   font-family:'JetBrains Mono',monospace; font-size:10.5px; color:var(--ash);
   background:rgba(6,10,11,.7); padding:5px 14px; border-radius:14px; border:1px solid var(--bd);
   opacity:0; transition:opacity .3s; pointer-events:none; white-space:nowrap}
@@ -1871,7 +1946,7 @@ body.pv-active{overflow:hidden}
 
 /* — Stempel (Verwerfen-Feedback) — */
 .pv-stamp{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(.7);
-  z-index:9; font-family:'Cinzel',serif; font-size:40px; font-weight:800; letter-spacing:.04em;
+  z-index:var(--z-local-9); font-family:'Cinzel',serif; font-size:40px; font-weight:800; letter-spacing:.04em;
   padding:16px 32px; border-radius:14px; pointer-events:none; opacity:0; animation:pv-stamp .85s ease-out}
 .pv-stamp-reject{background:rgba(58,20,16,.86); color:#f0a585; border:2px solid var(--ember)}
 @keyframes pv-stamp{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}
@@ -1879,7 +1954,7 @@ body.pv-active{overflow:hidden}
   78%{opacity:1} 100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
 
 /* — „Mehr"-Menü — */
-.pv-more{position:absolute; top:54px; right:60px; z-index:10; min-width:230px;
+.pv-more{position:absolute; top:54px; right:60px; z-index:var(--z-local-10); min-width:230px;
   background:linear-gradient(160deg,#0d2024,#070f10); border:1px solid var(--cyan-dim);
   border-radius:12px; padding:6px; box-shadow:0 18px 50px #000d, 0 0 26px #1d6e6e33; animation:pv-in .14s ease}
 .pv-mi{display:flex; align-items:center; gap:11px; width:100%; padding:9px 12px; background:none;
@@ -1891,7 +1966,7 @@ body.pv-active{overflow:hidden}
   border-radius:4px; padding:1px 6px; font-family:'JetBrains Mono',monospace}
 
 /* — Bestätigungsdialog (Verworfene löschen) — */
-.pv-confirm{position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
+.pv-confirm{position:fixed; inset:0; z-index:var(--z-viewer-confirm); display:flex; align-items:center; justify-content:center;
   background:rgba(3,5,6,.74); backdrop-filter:blur(4px); animation:pv-in .16s ease}
 .pv-confirm-box{width:min(420px,90vw); background:linear-gradient(160deg,#0d2024,#070f10);
   border:1px solid var(--ember); border-radius:14px; padding:24px 26px; box-shadow:0 24px 70px #000c, 0 0 30px #e0734a22}
@@ -1911,7 +1986,7 @@ body.pv-active{overflow:hidden}
 }
 
 /* ══ Cloud-Mount-Assistent (geführt) ══ */
-.cw-scrim{z-index:140; align-items:flex-start}   /* über dem Mount-Manager (#mnt-modal z130) */
+.cw-scrim{z-index:var(--z-wizard); align-items:flex-start}   /* über dem Mount-Manager (#mnt-modal z130) */
 .cw-box{margin-top:6vh; width:min(540px,94vw); max-height:86vh; overflow-y:auto;
   background:linear-gradient(160deg,#0d2024,#070f10); border:1px solid var(--cyan-dim);
   border-radius:14px; box-shadow:0 24px 70px #000c, 0 0 30px #1d6e6e33; padding:22px 24px}
@@ -1952,7 +2027,7 @@ body.pv-active{overflow:hidden}
 .mnt-cloud-add{width:100%; margin-top:8px; background:#5fe3d80f; border-style:dashed}
 
 /* ── Foto-Viewer: Status-Badge (Sterne/Verworfen) im Bild-Eck — kein Topbar-Klotz ── */
-.pv-status{position:absolute; top:64px; left:18px; z-index:6; display:flex; flex-direction:column;
+.pv-status{position:absolute; top:64px; left:18px; z-index:var(--z-local-6); display:flex; flex-direction:column;
   align-items:flex-start; gap:6px; pointer-events:none; transition:opacity .25s}
 .pv-nochrome .pv-status{opacity:0}
 .pv-st-stars{font-size:18px; color:var(--gold-bright); letter-spacing:1px;
@@ -1963,7 +2038,7 @@ body.pv-active{overflow:hidden}
   backdrop-filter:blur(4px)}
 
 /* ── Foto-Viewer: Hilfe-Overlay (nur per ?) ── */
-.pv-help{position:absolute; inset:0; z-index:12; display:flex; align-items:center; justify-content:center;
+.pv-help{position:absolute; inset:0; z-index:var(--z-local-12); display:flex; align-items:center; justify-content:center;
   background:rgba(4,8,9,.72); backdrop-filter:blur(5px); animation:pv-in .16s ease}
 .pv-help-box{width:min(420px,90vw); background:linear-gradient(160deg,#0d2024,#070f10);
   border:1px solid var(--cyan-dim); border-radius:13px; padding:20px 24px; box-shadow:0 24px 60px #000c}
@@ -1984,7 +2059,7 @@ body.pv-active{overflow:hidden}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
 
 /* ── PV-Toolbox (Werkzeug-Widget, rechts, collapsible) ── */
-.pv-toolbox{position:absolute; top:64px; right:14px; bottom:130px; z-index:9; width:252px;
+.pv-toolbox{position:absolute; top:64px; right:14px; bottom:130px; z-index:var(--z-local-9); width:252px;
   display:flex; flex-direction:column;
   background:rgba(6,12,13,.88); backdrop-filter:blur(10px);
   border:1px solid var(--cyan-dim); border-radius:14px;
@@ -2040,13 +2115,13 @@ body.pv-active{overflow:hidden}
 .pv-toolbox .pv-star{font-size:20px}
 
 /* ── Crop-Overlay ── */
-.pv-crop{position:absolute; inset:0; z-index:11; cursor:crosshair}
+.pv-crop{position:absolute; inset:0; z-index:var(--z-local-11); cursor:crosshair}
 .pv-crop-box{position:absolute; border:2px dashed var(--cyan); border-radius:4px;
   box-shadow:0 0 0 9999px rgba(3,8,9,.55); cursor:move}
 .pv-ch{position:absolute; right:-6px; bottom:-6px; width:14px; height:14px;
   background:var(--cyan); border-radius:3px; cursor:se-resize}
 .pv-crop-bar{position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
-  display:flex; gap:10px; z-index:12;
+  display:flex; gap:10px; z-index:var(--z-local-12);
   background:rgba(6,12,13,.9); backdrop-filter:blur(8px);
   border:1px solid var(--cyan-dim); border-radius:10px; padding:8px 14px;
   box-shadow:0 8px 30px #000c}
