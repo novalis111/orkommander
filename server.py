@@ -145,6 +145,69 @@ def orkoprox_transcribe(audio: bytes, filename: str, language: str = "de",
     return (data.get("text") or "").strip()
 
 
+def orkoprox_embed(texts: list[str], model: str = "embed",
+                   timeout: int = 120, batch: int = 32) -> list[list[float]]:
+    """Embeddings über denselben OpenAI-kompatiblen Proxy (.env, OSS-sicher, EU/DSGVO).
+    OVH bge-multilingual-gemma2 (3584-dim) via /v1/embeddings. DRY-Basis für semantische
+    Suche (Datei-/Foto-Index). Batcht die Eingabe; gibt Vektoren in Eingabe-Reihenfolge.
+    KEINE Abhängigkeit von orkoprox als Produkt — generischer Endpunkt."""
+    if not ORKOPROX_URL or not ORKOPROX_KEY:
+        raise RuntimeError("LLM-Endpoint nicht konfiguriert (orko-web/.env fehlt?).")
+    if not texts:
+        return []
+    import urllib.request
+    out: list[list[float]] = []
+    for i in range(0, len(texts), batch):
+        chunk = texts[i:i + batch]
+        body = json.dumps({"model": model, "input": chunk}).encode()
+        req = urllib.request.Request(
+            f"{ORKOPROX_URL}/v1/embeddings", data=body,
+            headers={"Content-Type": "application/json",
+                     "Authorization": f"Bearer {ORKOPROX_KEY}"})
+        last_err = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    data = json.loads(r.read())
+                rows = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
+                out.extend([d["embedding"] for d in rows])
+                last_err = None
+                break
+            except urllib.error.URLError as e:
+                last_err = e
+        if last_err is not None:
+            raise last_err
+    return out
+
+
+def orkoprox_vision(image: bytes, prompt: str, mime: str = "image/jpeg",
+                    model: str = "vision_x", timeout: int = 120,
+                    max_tokens: int | None = None) -> str:
+    """Bildverstehen (Caption/Tags/OCR) über den OpenAI-kompatiblen Proxy (.env, EU/DSGVO).
+    OVH Qwen2.5-VL-72B via /v1/chat/completions mit base64-image-Message. Speist
+    Vision-Tagging + Foto-Suche. Bild verlässt nie das LAN außer zum EU-Proxy."""
+    if not ORKOPROX_URL or not ORKOPROX_KEY:
+        raise RuntimeError("LLM-Endpoint nicht konfiguriert (orko-web/.env fehlt?).")
+    import base64
+    import urllib.request
+    b64 = base64.b64encode(image).decode()
+    content = [
+        {"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+    ]
+    payload: dict = {"model": model, "messages": [{"role": "user", "content": content}]}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        f"{ORKOPROX_URL}/v1/chat/completions", data=body,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {ORKOPROX_KEY}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    return data["choices"][0]["message"]["content"]
+
+
 # ── Agent-Edit-Aktionen (datengetrieben, analog TOOLS) ──
 # Jede Aktion: System-Disziplin + Anweisung + Tier + Output-Ziel.
 AGENT_ACTIONS = {
@@ -3195,6 +3258,21 @@ async def voice_transcribe(
     except Exception:  # noqa: BLE001
         refined = raw   # LLM-Fehler → wenigstens das Roh-Transkript liefern
     return JSONResponse({"raw": raw, "text": refined, "refined": True})
+
+
+@app.post(f"{ROOT}/api/embed")
+async def api_embed(text: str = Form(...)) -> JSONResponse:
+    """Embedding eines Textes (OVH bge-multilingual-gemma2, 3584-dim, EU/DSGVO via Proxy).
+    Fundament-Baustein für semantische Datei-/Foto-Suche. Gibt den Vektor + Dimension zurück."""
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    loop = asyncio.get_event_loop()
+    try:
+        vecs = await loop.run_in_executor(None, lambda: orkoprox_embed([text]))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Embedding fehlgeschlagen: {str(e)[:140]}")
+    vec = vecs[0] if vecs else []
+    return JSONResponse({"dims": len(vec), "embedding": vec})
 
 
 # ── „Agent hier starten" Stufe 1: Briefing → Copy-Befehl (SICHER, kein RCE) ──
