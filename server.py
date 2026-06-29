@@ -4727,7 +4727,7 @@ async def fs_save_image(root: str = Form(...), path: str = Form(""),
     folder = _safe(root, path)
     folder.mkdir(parents=True, exist_ok=True)
     safe = Path(name).name or "bild.png"
-    if safe.suffix.lower() not in _THUMB_EXT:
+    if Path(safe).suffix.lower() not in _THUMB_EXT:
         safe = safe + ".png"
     dst = folder / safe
     if dst.exists() and not overwrite:

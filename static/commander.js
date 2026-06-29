@@ -3538,11 +3538,6 @@ function cmdPhotoViewerRender(){
         <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
     </header>
-    <!-- Status-Badge im Bild-Eck (Sterne + Verworfen) -->
-    <div class="pv-status" data-pv-status>
-      ${rate?`<span class="pv-st-stars" title="${rate} Sterne">${'★'.repeat(rate)}${'☆'.repeat(5-rate)}</span>`:''}
-      ${reject?`<span class="pv-st-rej" title="Verworfen (X)">✕ Verworfen</span>`:''}
-    </div>
 
     <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'block':'none'}"></div>
     <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
@@ -3551,75 +3546,64 @@ function cmdPhotoViewerRender(){
     <aside class="pv-toolbox${PV.toolboxOpen?' open':''}${PV.toolboxCollapsed?' collapsed':''}" data-pv-toolbox>
       <div class="pv-tb-header">
         <span class="pv-tb-title">Werkzeuge</span>
-        <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein/Ausklappen">⌃</button>
+        <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
       </div>
       <div class="pv-tb-body">
         <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Ansehen</div>
-          <button class="pv-tb-btn${PV.fit==='fit'?' on':''}" data-pv="zoom-fit" title="Einpassen (F)">⊕ Fit</button>
-          <button class="pv-tb-btn${PV.fit==='100'?' on':''}" data-pv="zoom-100" title="100% (Z)">100%</button>
-          <button class="pv-tb-btn${PV.fit==='200'?' on':''}" data-pv="zoom-200" title="200%">200%</button>
-          <button class="pv-tb-btn${PV.fit==='400'?' on':''}" data-pv="zoom-400" title="400%">400%</button>
-          <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info</button>
-          <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist</button>
-          <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe</button>
-          <button class="pv-tb-btn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍 Karte</button>
-        </div>
-        <div class="pv-tb-sep"></div>
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Bewerten</div>
-          <div class="pv-stars" data-pv-tbstars>
-            ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern (${n})">★</button>`).join('')}
+          <div class="pv-tb-grp-label">Zoom</div>
+          <div class="pv-tb-seg">
+            <button class="pv-seg-btn${PV.fit==='fit'?' on':''}" data-pv="zoom-fit" title="Einpassen (F)">Fit</button>
+            <button class="pv-seg-btn${PV.fit==='100'?' on':''}" data-pv="zoom-100" title="100% (Z)">100</button>
+            <button class="pv-seg-btn${PV.fit==='200'?' on':''}" data-pv="zoom-200" title="200%">200</button>
+            <button class="pv-seg-btn${PV.fit==='400'?' on':''}" data-pv="zoom-400" title="400%">400</button>
           </div>
-          <button class="pv-tb-btn pv-tb-reject${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕ Verwerfen</button>
+        </div>
+        <div class="pv-tb-group">
+          <div class="pv-tb-grp-label">Ansehen</div>
+          <div class="pv-tb-grid2">
+            <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info</button>
+            <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist</button>
+            <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe</button>
+            <button class="pv-tb-btn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍 Karte</button>
+          </div>
         </div>
         <div class="pv-tb-sep"></div>
         <div class="pv-tb-group">
           <div class="pv-tb-grp-label">Bearbeiten</div>
-          <button class="pv-tb-btn" data-pv="rotate-l" title="90° links drehen">↺ −90°</button>
-          <button class="pv-tb-btn" data-pv="rotate-r" title="90° rechts drehen + speichern">↻ +90° Sp.</button>
-          <button class="pv-tb-btn${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂ Crop</button>
-          <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
-          <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
-          <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
-          <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button>
+          <div class="pv-tb-grid2">
+            <button class="pv-tb-btn" data-pv="rotate-l" title="90° links drehen + speichern">↺ Links</button>
+            <button class="pv-tb-btn" data-pv="rotate-r" title="90° rechts drehen + speichern">↻ Rechts</button>
+            <button class="pv-tb-btn${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂ Crop</button>
+            <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
+          </div>
+          <details class="pv-tb-more">
+            <summary>mehr…</summary>
+            <div class="pv-tb-grid2">
+              <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
+              <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
+              <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button>
+              <button class="pv-tb-btn" data-pv="download" title="Herunterladen">⬇ Save</button>
+            </div>
+          </details>
         </div>
         <div class="pv-tb-sep"></div>
         <div class="pv-tb-group">
           <div class="pv-tb-grp-label">KI</div>
-          <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags</button>
-          <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche</button>
-        </div>
-        <div class="pv-tb-sep"></div>
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Cull</div>
-          <button class="pv-tb-btn${PV.filter==='all'?' on':''}" data-pv="flt-all" title="Alle Bilder zeigen">Alle</button>
-          <button class="pv-tb-btn${PV.filter==='stars'?' on':''}" data-pv="flt-stars" title="Nur bewertet">★ Bew.</button>
-          <button class="pv-tb-btn${PV.filter==='reject'?' on':''}" data-pv="flt-reject" title="Nur verworfen">✕ Verw.</button>
-          ${rejectCount?`<button class="pv-tb-btn pv-tb-danger" data-pv="purge" title="Verworfene löschen">🗑 ${rejectCount} löschen</button>`:''}
-        </div>
-        <div class="pv-tb-sep"></div>
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Filmstrip</div>
-          <div class="pv-tb-row">
-            <button class="pv-tb-btn pv-tb-sm${PV.filmMode==='strip'?' on':''}" data-pv="film-strip" title="Streifen">▬</button>
-            <button class="pv-tb-btn pv-tb-sm${PV.filmMode==='grid'?' on':''}" data-pv="film-grid" title="Raster">▦</button>
-            <button class="pv-tb-btn pv-tb-sm${PV.filmMode==='off'?' on':''}" data-pv="film-off" title="Aus">▢</button>
-            <button class="pv-tb-btn pv-tb-sm${PV.filmSize==='s'?' on':''}" data-pv="filmsize-s" title="Klein">▪</button>
-            <button class="pv-tb-btn pv-tb-sm${PV.filmSize==='m'?' on':''}" data-pv="filmsize-m" title="Mittel">◾</button>
-            <button class="pv-tb-btn pv-tb-sm${PV.filmSize==='l'?' on':''}" data-pv="filmsize-l" title="Groß">⬛</button>
+          <div class="pv-tb-grid2">
+            <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags</button>
+            <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche</button>
           </div>
-        </div>
-        <div class="pv-tb-sep"></div>
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Datei</div>
-          <button class="pv-tb-btn" data-pv="download" title="Herunterladen">⬇ Download</button>
         </div>
       </div>
     </aside>
 
     <footer class="pv-bottom" data-pv-bottom>
       <div class="pv-filterbar">
+        <span class="pv-rate" data-pv-rate title="Bewerten (Tasten 0–5)">
+          ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
+        </span>
+        <button class="pv-rej-btn${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕</button>
+        <span class="pv-fc-sep"></span>
         <span class="pv-fl">Zeigen</span>
         <button class="pv-fbtn${PV.filter==='all'?' on':''}" data-flt="all">Alle ${total}</button>
         <button class="pv-fbtn${PV.filter==='stars'?' on':''}" data-flt="stars" title="Nur mit Bewertung">★ Bewertet</button>
@@ -3665,8 +3649,16 @@ function cmdPhotoViewerWire(el){
   stage.ondblclick=(ev)=>pvZoomCycle(ev.clientX, ev.clientY);   // Doppelklick zoomt auf den Klickpunkt
 
   el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv); });
-  // Ein Selektor für ALLE Sterne (Topbar entfällt, aber Toolbox-Sterne matchen .pv-star auch) — kein Doppel-Wiring.
-  el.querySelectorAll('.pv-star').forEach(s=> s.onclick=(ev)=>{ ev.stopPropagation(); cmdPvRate(+s.dataset.star); });
+  // Bewertungs-Sterne (Bottom-Bar): Klick setzt, Hover zeigt Vorschau (.hot bis zum Cursor).
+  const rateBox=el.querySelector('.pv-rate');
+  if(rateBox){
+    const sts=[...rateBox.querySelectorAll('.pv-star')];
+    sts.forEach(s=>{
+      s.onclick=(ev)=>{ ev.stopPropagation(); cmdPvRate(+s.dataset.star); };
+      s.onmouseenter=()=>{ const n=+s.dataset.star; sts.forEach(o=>o.classList.toggle('hot', +o.dataset.star<=n)); };
+    });
+    rateBox.onmouseleave=()=>sts.forEach(o=>o.classList.remove('hot'));
+  }
   el.querySelectorAll('.pv-fbtn').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
   el.querySelectorAll('.pv-fc[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
   el.querySelectorAll('.pv-fc[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
@@ -3938,16 +3930,13 @@ async function cmdPvLoadMeta(){
   if(el) el.classList.toggle('pv-rejected', PV.list[PV.idx]._reject);
   cmdPvFilmstrip();
 }
-// Status-Badge (Sterne + Verworfen) im Bild-Eck aus t._meta neu zeichnen — ohne Full-Render.
+// Bewertung (Sterne + Verworfen) live spiegeln — ohne Full-Render. Quelle: Bottom-Bar
+// (Tastatur 0–5 / X). pv-rejected an .pv färbt den Rahmen, das Stage-Badge zeigt „Verworfen".
 function cmdPvRenderStatus(){
-  const st=$('#photo-viewer [data-pv-status]'); if(!st) return;
   const rate=(PV.meta&&PV.meta.rating)||0; const rej=!!(PV.meta&&PV.meta.reject);
-  st.innerHTML=
-    (rate?`<span class="pv-st-stars" title="${rate} Sterne">${'★'.repeat(rate)}${'☆'.repeat(5-rate)}</span>`:'')+
-    (rej?`<span class="pv-st-rej" title="Verworfen (X)">✕ Verworfen</span>`:'');
-  // Toolbox-Sterne + Verwerfen-Button live mitziehen (ohne Full-Render — Tastatur 0–5 / X).
-  document.querySelectorAll('#photo-viewer [data-pv-tbstars] .pv-star').forEach(s=> s.classList.toggle('on', (+s.dataset.star)<=rate));
-  const rb=$('#photo-viewer .pv-tb-reject'); if(rb) rb.classList.toggle('on', rej);
+  document.querySelectorAll('#photo-viewer .pv-rate .pv-star').forEach(s=> s.classList.toggle('on', (+s.dataset.star)<=rate));
+  const rb=$('#photo-viewer .pv-rej-btn'); if(rb) rb.classList.toggle('on', rej);
+  const pv=$('#photo-viewer'); if(pv) pv.classList.toggle('pv-rejected', rej);
 }
 function cmdPvRenderInfo(){
   const el=$('#photo-viewer [data-pv-info]'); if(!el) return;
@@ -4203,8 +4192,17 @@ function cmdPhotoClose(){ const el=$('#photo-search'); if(el){ el.classList.remo
 // ── Bild-Rotation (90° einbrennen + speichern) ──
 async function pvRotateAndSave(deg){
   const c=pvCur();
-  const src=new Image();
-  src.crossOrigin='anonymous';
+  // 1) LIVE: das sichtbare Bild dreht sich sofort animiert (sieht man, statt „nix passiert").
+  const liveImg=$('#photo-viewer [data-pv-img]');
+  if(liveImg){
+    const prev=liveImg.style.transition;
+    liveImg.style.transition='transform .4s cubic-bezier(.34,1.4,.5,1)';
+    const base=PV.scale||1;
+    liveImg.style.transform=`translate(${PV.x||0}px,${PV.y||0}px) scale(${base}) rotate(${deg}deg)`;
+    setTimeout(()=>{ liveImg.style.transition=prev||''; }, 420);
+  }
+  // 2) Rendern + speichern (das gedrehte Pixel-Ergebnis, neue Datei).
+  const src=new Image(); src.crossOrigin='anonymous';
   const t=toast('↻','Bild wird gedreht …','',null,null,false);
   src.onload=async()=>{
     const rad=deg*Math.PI/180; const swap=(Math.abs(deg)%180!==0);
@@ -4217,18 +4215,31 @@ async function pvRotateAndSave(deg){
     if(t) t.remove();
     cv.toBlob(async(blob)=>{
       const folder=c.rel.split('/').slice(0,-1).join('/');
-      const base=c.rel.split('/').pop().replace(/\.[^.]+$/,'');
-      const suffix=deg>0?'_r90':'_l90';
-      const name=base+suffix+'.png';
+      const baseN=c.rel.split('/').pop().replace(/\.[^.]+$/,'');
+      const name=baseN+(deg>0?'_r90':'_l90')+'.png';
       const fd=new FormData(); fd.append('root',c.root); fd.append('path',folder);
       fd.append('name',name); fd.append('image',blob,name);
-      try{ const r=await (await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd})).json();
-        toast('💾','Gedreht gespeichert',r.name||name,null,null,false);
-        if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(CMD.active); }
-      }catch(e){ toast('⚠','Speichern fehlgeschlagen',''+e,null,null,true); }
+      let r;
+      try{ const resp=await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd});
+        if(!resp.ok) throw new Error('HTTP '+resp.status);
+        r=await resp.json();
+      }catch(e){
+        if(liveImg) liveImg.style.transform=`translate(${PV.x||0}px,${PV.y||0}px) scale(${PV.scale||1})`;  // Animation zurück
+        toast('⚠','Speichern fehlgeschlagen',''+e,null,null,true); return;
+      }
+      toast('💾','Gedreht gespeichert',r.name||name,null,null,false);
+      // 3) Ergebnis in den Viewer holen: in die Liste einfügen + dorthin springen (sofort sichtbar).
+      const newRel=r.rel || (folder?folder+'/':'')+ (r.name||name);
+      const exists=PV.list.findIndex(x=>x.root===c.root && x.rel===newRel);
+      if(exists>=0){ PV.idx=exists; }
+      else { PV.list.splice(PV.idx+1,0,{root:c.root, rel:newRel}); PV.idx=PV.idx+1; }
+      pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
+      if(typeof cmdLoad==='function' && typeof CMD!=='undefined') cmdLoad(CMD.active);
     },'image/png');
   };
-  src.onerror=()=>{ if(t) t.remove(); toast('⚠','Bild konnte nicht geladen werden','',null,null,true); };
+  src.onerror=()=>{ if(t) t.remove();
+    if(liveImg) liveImg.style.transform=`translate(${PV.x||0}px,${PV.y||0}px) scale(${PV.scale||1})`;
+    toast('⚠','Bild konnte nicht geladen werden','',null,null,true); };
   src.src=pvRawUrl();
 }
 
@@ -4387,7 +4398,10 @@ function cmdPhotoViewerKeys(ev){
     case 'w': case 'W': return P(()=>pvToggleToolbox());
     case 'Tab': return P(()=>pvToggleChrome());
     case 'Escape': return P(()=>{
-      // Gestaffelt: erst offene Overlays (Karte/Panel/Lupe/Info) schließen, erst dann den Viewer.
+      // Gestaffelt: erst das INNERSTE offene Werkzeug/Overlay schließen, erst ganz zuletzt
+      // den Viewer. Reihenfolge = visuelle Verschachtelung (innen → außen).
+      if(PV.cropActive){ const ov=$('#pv-crop'); if(ov) ov.remove(); PV.cropActive=false; return; }  // Crop-Modus zuerst
+      if($('#pv-more')){ $('#pv-more').remove(); return; }            // „Mehr"-Menü
       if(PV.mapView){ cmdPvToggleMap(); return; }
       if(PV.showPanel){ pvTogglePanel(PV.showPanel); return; }
       if(PV.loupe){ pvToggleLoupe(); return; }

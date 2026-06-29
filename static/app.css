@@ -2088,7 +2088,8 @@ body.pv-active{overflow:hidden}
   overflow:hidden}
 .pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none}
 .pv-toolbox.open{transform:none; opacity:1}
-.pv-toolbox.open.collapsed .pv-tb-body{max-height:0; overflow:hidden}
+.pv-toolbox.open.collapsed{bottom:auto}                                  /* eingeklappt: Höhe folgt dem Header */
+.pv-toolbox.open.collapsed .pv-tb-body{max-height:0; padding-top:0; padding-bottom:0; opacity:0; overflow:hidden}
 .pv-toolbox.open.collapsed .pv-tb-collapse{transform:rotate(180deg)}
 .pv-nochrome .pv-toolbox{opacity:0; pointer-events:none; transition:opacity .25s ease}
 
@@ -2133,8 +2134,44 @@ body.pv-active{overflow:hidden}
 .pv-toolbox .pv-stars{display:flex; gap:3px; padding:3px 2px}
 .pv-toolbox .pv-star{font-size:20px}
 
-/* ── Crop-Overlay ── */
-.pv-crop{position:absolute; inset:0; z-index:var(--z-local-11); cursor:crosshair}
+/* ── Toolbox: Zoom-Segment (Matrix-Style) + 2er-Grid + „mehr"-Details ── */
+.pv-tb-seg{display:grid; grid-template-columns:repeat(4,1fr); gap:0;
+  border:1px solid var(--cyan-dim); border-radius:8px; overflow:hidden;
+  background:#040a0b; box-shadow:inset 0 0 18px #0008, 0 0 14px #5fe3d814}
+.pv-seg-btn{appearance:none; background:transparent; border:none; border-right:1px solid #0f3a3d77;
+  color:var(--cyan-dim); cursor:pointer; padding:8px 0; font-family:'JetBrains Mono',monospace;
+  font-size:11.5px; font-weight:600; letter-spacing:.04em; transition:.14s; position:relative}
+.pv-seg-btn:last-child{border-right:none}
+.pv-seg-btn:hover{color:var(--cyan); background:rgba(29,110,110,.18); text-shadow:0 0 8px #5fe3d8aa}
+.pv-seg-btn.on{color:#04100f; background:linear-gradient(180deg,var(--cyan),var(--cyan-dim));
+  text-shadow:none; box-shadow:0 0 16px #5fe3d855, inset 0 0 0 1px #5fe3d8}
+.pv-tb-grid2{display:grid; grid-template-columns:1fr 1fr; gap:5px}
+.pv-tb-grid2 .pv-tb-btn{width:auto; padding:7px 8px; justify-content:center; gap:5px; font-size:11px}
+.pv-tb-more{margin-top:5px}
+.pv-tb-more summary{list-style:none; cursor:pointer; font-family:'JetBrains Mono',monospace;
+  font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--cyan-dim);
+  padding:5px 2px; opacity:.75; transition:.14s; user-select:none}
+.pv-tb-more summary::-webkit-details-marker{display:none}
+.pv-tb-more summary:hover{color:var(--cyan); opacity:1}
+.pv-tb-more summary::before{content:'▸ '; transition:.14s}
+.pv-tb-more[open] summary::before{content:'▾ '}
+.pv-tb-more[open] .pv-tb-grid2{margin-top:5px; animation:pv-fade-in .2s ease}
+@keyframes pv-fade-in{from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none}}
+
+/* ── Bottom-Bar: Bewertungs-Sterne (klickbar) + Verwerfen ──
+   Hover-Vorschau läuft über JS (.hot bis zum Cursor) — robuster als CSS-Geschwister-Tricks. */
+.pv-rate{display:inline-flex; gap:1px; align-items:center}
+.pv-rate .pv-star{appearance:none; background:none; border:none; cursor:pointer; padding:2px;
+  font-size:17px; line-height:1; color:#3a4a48; transition:color .12s, text-shadow .12s}
+.pv-rate .pv-star.on{color:var(--gold-bright); text-shadow:0 0 8px #d4af6a55}   /* gesetzte Bewertung */
+.pv-rate .pv-star.hot{color:var(--gold-bright); text-shadow:0 0 10px #d4af6a88} /* Hover-Vorschau */
+.pv-rej-btn{appearance:none; background:rgba(58,20,16,.3); border:1px solid #6e3a3a55; border-radius:8px;
+  color:#c98a78; cursor:pointer; padding:4px 9px; font-size:13px; line-height:1; transition:.14s}
+.pv-rej-btn:hover{color:#f0a585; border-color:var(--ember); background:#3a1410}
+.pv-rej-btn.on{color:#fff; background:var(--ember); border-color:var(--ember); box-shadow:0 0 12px #e0734a55}
+
+/* ── Crop-Overlay (animiert eingeblendet) ── */
+.pv-crop{position:absolute; inset:0; z-index:var(--z-local-11); cursor:crosshair; animation:pv-fade-in .18s ease}
 .pv-crop-box{position:absolute; border:2px dashed var(--cyan); border-radius:4px;
   box-shadow:0 0 0 9999px rgba(3,8,9,.55); cursor:move}
 .pv-ch{position:absolute; right:-6px; bottom:-6px; width:14px; height:14px;
