@@ -1,0 +1,31 @@
+{
+  "id": "sha256_verify",
+  "icon": "🔑",
+  "title": "SHA-256-Prüfsumme",
+  "subtitle": "Kryptografische Prüfsumme · sha256sum",
+  "group": "data",
+  "out_ext": "txt",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "sha256sum {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "sha256sum"
+    ],
+    "apt": "coreutils"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

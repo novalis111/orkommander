@@ -1,0 +1,38 @@
+{
+  "id": "tar_compress",
+  "icon": "📚",
+  "title": "Als TAR-Archiv packen",
+  "subtitle": "Ordner/Datei → .tar.gz oder .tar.xz · tar",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 900,
+  "cmd": [
+    "bash",
+    "-c",
+    "cd \"$(dirname -- {input})\" && case {format} in gz) tar czf {out}/\"$(basename -- {input})\".tar.gz -- \"$(basename -- {input})\";; xz) tar cJf {out}/\"$(basename -- {input})\".tar.xz -- \"$(basename -- {input})\";; esac"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei oder Ordner"
+    },
+    {
+      "name": "format",
+      "type": "select",
+      "label": "Kompression",
+      "options": [
+        "gz",
+        "xz"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "tar"
+    ],
+    "apt": "tar"
+  }
+}

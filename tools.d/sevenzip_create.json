@@ -1,0 +1,31 @@
+{
+  "id": "sevenzip_create",
+  "icon": "🗄️",
+  "title": "Als 7z packen",
+  "subtitle": "Starke Kompression · 7-Zip",
+  "group": "manage",
+  "out_ext": "7z",
+  "timeout": 600,
+  "cmd": [
+    "bash",
+    "-c",
+    "7z a {outfile} {input} >/dev/null"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei/Ordner"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "7z"
+    ],
+    "apt": "p7zip-full"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

@@ -1,0 +1,30 @@
+{
+  "id": "media_info",
+  "icon": "🎬",
+  "title": "Medien-Info",
+  "subtitle": "Codec/Auflösung/Dauer · mediainfo",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "mediainfo {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Audio/Video/Bild"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "mediainfo"
+    ],
+    "apt": "mediainfo"
+  }
+}

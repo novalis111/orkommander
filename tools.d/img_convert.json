@@ -1,0 +1,56 @@
+{
+  "id": "img_convert",
+  "icon": "🔁",
+  "title": "Bild umwandeln/verkleinern",
+  "subtitle": "Format + max. Kantenlänge · ImageMagick",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "convert {input} -resize '{maxpx}x{maxpx}>' '{out}/konv.{imgfmt}'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    },
+    {
+      "name": "imgfmt",
+      "type": "select",
+      "label": "Zielformat",
+      "options": [
+        "jpg",
+        "png",
+        "webp",
+        "avif",
+        "gif",
+        "bmp",
+        "tiff"
+      ]
+    },
+    {
+      "name": "maxpx",
+      "type": "select",
+      "label": "Max. Kantenlänge",
+      "options": [
+        "10000",
+        "2048",
+        "1024",
+        "512",
+        "256"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "convert"
+    ],
+    "apt": "imagemagick"
+  }
+}

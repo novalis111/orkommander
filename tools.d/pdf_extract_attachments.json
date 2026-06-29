@@ -1,0 +1,31 @@
+{
+  "id": "pdf_extract_attachments",
+  "icon": "📎",
+  "title": "PDF-Anhänge extrahieren",
+  "subtitle": "Eingebettete Dateien rausziehen · pdfdetach",
+  "group": "media",
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "cd {out} && pdfdetach -saveall {input} && echo 'Anhänge extrahiert nach Ordner.' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "pdfdetach"
+    ],
+    "apt": "poppler-utils"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

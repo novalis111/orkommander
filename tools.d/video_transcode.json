@@ -1,0 +1,30 @@
+{
+  "id": "video_transcode",
+  "icon": "🎞️",
+  "title": "Video komprimieren (HandBrake)",
+  "subtitle": "Kleiner bei guter Qualität · HandBrakeCLI",
+  "kind": "render",
+  "engine": "cli",
+  "out_ext": "mp4",
+  "needs_input": true,
+  "timeout": 3600,
+  "cmd": [
+    "bash",
+    "-c",
+    "HandBrakeCLI --preset 'Fast 1080p30' -i {input} -o {outfile} 2>/dev/null"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "HandBrakeCLI"
+    ],
+    "apt": "handbrake-cli"
+  }
+}

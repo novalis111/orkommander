@@ -1,0 +1,40 @@
+{
+  "id": "url_download",
+  "icon": "⬇️",
+  "title": "Video/Audio von URL laden",
+  "subtitle": "YouTube & 1000+ Seiten · yt-dlp",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": false,
+  "timeout": 1800,
+  "cmd": [
+    "bash",
+    "-c",
+    "cd {out} && yt-dlp -f {dl_format} --no-playlist -o '%(title)s.%(ext)s' {prompt}"
+  ],
+  "fields": [
+    {
+      "name": "prompt",
+      "type": "text",
+      "label": "Video-/Audio-URL",
+      "placeholder": "https://…"
+    },
+    {
+      "name": "dl_format",
+      "type": "select",
+      "label": "Format",
+      "options": [
+        "best",
+        "bestaudio/best",
+        "bestvideo[height<=1080]+bestaudio"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "yt-dlp"
+    ],
+    "apt": "yt-dlp"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "hex_dump",
+  "icon": "🔢",
+  "title": "Hex-Ansicht",
+  "subtitle": "Bytes hexadezimal → Text · xxd",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "xxd {input} | head -2000 > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "xxd"
+    ],
+    "apt": "xxd"
+  }
+}

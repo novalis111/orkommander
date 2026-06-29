@@ -1,0 +1,31 @@
+{
+  "id": "file_strings",
+  "icon": "🔤",
+  "title": "Lesbare Strings extrahieren",
+  "subtitle": "Text aus Binärdatei ziehen · strings",
+  "group": "data",
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "strings -n 6 {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "strings"
+    ],
+    "apt": "binutils"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

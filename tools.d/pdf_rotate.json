@@ -1,0 +1,42 @@
+{
+  "id": "pdf_rotate",
+  "icon": "🔄",
+  "title": "PDF drehen",
+  "subtitle": "Alle Seiten drehen · qpdf",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "pdf",
+  "timeout": 300,
+  "cmd": [
+    "qpdf",
+    "{input}",
+    "--rotate=+{rotate}",
+    "--",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    },
+    {
+      "name": "rotate",
+      "type": "select",
+      "label": "Drehung",
+      "options": [
+        "90",
+        "180",
+        "270"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "qpdf"
+    ],
+    "apt": "qpdf"
+  }
+}

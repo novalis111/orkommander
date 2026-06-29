@@ -1,0 +1,30 @@
+{
+  "id": "qr_read",
+  "icon": "🔍",
+  "title": "QR/Barcode lesen",
+  "subtitle": "Code aus Bild auslesen · zbar",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "zbarimg --raw -q {input} > {outfile} 2>/dev/null || echo '(kein Code erkannt)' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild mit QR/Barcode"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "zbarimg"
+    ],
+    "apt": "zbar-tools"
+  }
+}

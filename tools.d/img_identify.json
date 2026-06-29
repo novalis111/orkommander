@@ -1,0 +1,31 @@
+{
+  "id": "img_identify",
+  "icon": "🔬",
+  "title": "Bild-Infos (technisch)",
+  "subtitle": "Format, Maße, Farbtiefe · ImageMagick identify",
+  "group": "edit",
+  "out_ext": "txt",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "identify -verbose {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "identify"
+    ],
+    "apt": "imagemagick"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

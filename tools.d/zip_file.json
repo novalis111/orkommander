@@ -1,0 +1,30 @@
+{
+  "id": "zip_file",
+  "icon": "🗜️",
+  "title": "Als ZIP packen",
+  "subtitle": "Datei/Ordner → ZIP-Archiv · zip",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "zip",
+  "timeout": 600,
+  "cmd": [
+    "bash",
+    "-c",
+    "cd \"$(dirname {input})\" && zip -r -q {outfile} \"$(basename {input})\""
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei oder Ordner"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "zip"
+    ],
+    "apt": "zip"
+  }
+}

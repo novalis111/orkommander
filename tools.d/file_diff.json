@@ -1,0 +1,35 @@
+{
+  "id": "file_diff",
+  "icon": "🔀",
+  "title": "Zwei Dateien vergleichen",
+  "subtitle": "Unterschiede zeilenweise → Text · diff",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "diff -u -- {input} {other} > {outfile}; [ -s {outfile} ] || echo 'identisch — keine Unterschiede' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Erste Datei"
+    },
+    {
+      "name": "other",
+      "type": "file",
+      "label": "Zweite Datei (root:pfad)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "diff"
+    ],
+    "apt": "diffutils"
+  }
+}

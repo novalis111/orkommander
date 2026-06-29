@@ -1,0 +1,30 @@
+{
+  "id": "heic_to_jpg",
+  "icon": "📱",
+  "title": "HEIC → JPG",
+  "subtitle": "iPhone-Foto in JPG · libheif",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "heif-convert -q 92 {input} '{out}/konv.jpg'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "HEIC-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "heif-convert"
+    ],
+    "apt": "libheif-examples"
+  }
+}

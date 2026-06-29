@@ -1,0 +1,30 @@
+{
+  "id": "git_status",
+  "icon": "🔧",
+  "title": "Git-Status",
+  "subtitle": "Status + letzte Commits eines Repos → Text · git",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "if git -C {input} rev-parse --git-dir >/dev/null 2>&1; then { echo '=== STATUS ==='; git -C {input} status -sb; echo; echo '=== LETZTE 15 COMMITS ==='; git -C {input} log --oneline -15; } > {outfile} 2>&1; else echo 'Kein Git-Repository in diesem Ordner.' > {outfile}; fi"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Git-Ordner"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "git"
+    ],
+    "apt": "git"
+  }
+}

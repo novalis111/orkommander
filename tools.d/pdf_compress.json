@@ -1,0 +1,36 @@
+{
+  "id": "pdf_compress",
+  "icon": "🗜️",
+  "title": "PDF verkleinern",
+  "subtitle": "Dateigröße reduzieren · Ghostscript",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "pdf",
+  "timeout": 900,
+  "cmd": [
+    "gs",
+    "-sDEVICE=pdfwrite",
+    "-dCompatibilityLevel=1.4",
+    "-dPDFSETTINGS=/ebook",
+    "-dNOPAUSE",
+    "-dQUIET",
+    "-dBATCH",
+    "-sOutputFile={outfile}",
+    "{input}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "gs"
+    ],
+    "apt": "ghostscript"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "pdf_info",
+  "icon": "ℹ️",
+  "title": "PDF-Info",
+  "subtitle": "Seitenzahl, Größe, Metadaten · poppler",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "pdfinfo {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pdfinfo"
+    ],
+    "apt": "poppler-utils"
+  }
+}

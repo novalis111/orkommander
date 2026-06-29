@@ -1,0 +1,40 @@
+{
+  "id": "checksum_make",
+  "icon": "🔑",
+  "title": "Prüfsumme berechnen",
+  "subtitle": "SHA-256 / MD5 / BLAKE3 → Text · Integrität",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "case {algo} in sha256) sha256sum -- {input};; md5) md5sum -- {input};; b3) b3sum -- {input};; esac > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    },
+    {
+      "name": "algo",
+      "type": "select",
+      "label": "Algorithmus",
+      "options": [
+        "sha256",
+        "md5",
+        "b3"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "b3sum"
+    ],
+    "apt": "b3sum"
+  }
+}

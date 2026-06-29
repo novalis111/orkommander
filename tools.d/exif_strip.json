@@ -1,0 +1,30 @@
+{
+  "id": "exif_strip",
+  "icon": "🧹",
+  "title": "Metadaten entfernen",
+  "subtitle": "EXIF/GPS löschen (Datenschutz) · exiftool",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "cp {input} '{out}/clean_$(basename \"{input}\")' && exiftool -all= -overwrite_original '{out}/clean_$(basename \"{input}\")'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild (JPG/PNG/…)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "exiftool"
+    ],
+    "apt": "libimage-exiftool-perl"
+  }
+}

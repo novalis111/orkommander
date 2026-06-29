@@ -1,0 +1,34 @@
+{
+  "id": "decrypt_file",
+  "icon": "🔓",
+  "title": "Entschlüsseln (Passwort)",
+  "subtitle": ".enc mit Passwort öffnen · openssl AES-256",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "n=$(basename -- {input}); n=${n%.enc}; openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass pass:{pass} -in {input} -out {out}/\"$n\""
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": ".enc-Datei"
+    },
+    {
+      "name": "pass",
+      "type": "text",
+      "label": "Passwort"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "openssl"
+    ],
+    "apt": "openssl"
+  }
+}

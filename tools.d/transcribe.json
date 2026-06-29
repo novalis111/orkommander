@@ -1,0 +1,32 @@
+{
+  "id": "transcribe",
+  "icon": "🎤",
+  "title": "Transkribieren",
+  "subtitle": "Audio/Video → Text · Whisper GPU",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 3600,
+  "cmd": [
+    "{py}",
+    "/home/ingo/orko/scripts/transcribe_local_gpu.py",
+    "{input}",
+    "--out",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Audio/Video-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

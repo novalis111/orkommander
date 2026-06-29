@@ -1,0 +1,29 @@
+{
+  "id": "archive_extract",
+  "icon": "📦",
+  "title": "Hier entpacken",
+  "subtitle": "ZIP/RAR/7z/tar/… universal · unar",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 900,
+  "cmd": [
+    "bash",
+    "-c",
+    "unar -D -f -o {out} {input}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Archiv (zip/rar/7z/tar.gz/…)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "unar"
+    ],
+    "apt": "unar"
+  }
+}

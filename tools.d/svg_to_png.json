@@ -1,0 +1,41 @@
+{
+  "id": "svg_to_png",
+  "icon": "🖌️",
+  "title": "SVG → PNG",
+  "subtitle": "Vektor rastern · rsvg",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "rsvg-convert -w {maxpx} {input} -o '{out}/konv.png'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "SVG-Datei"
+    },
+    {
+      "name": "maxpx",
+      "type": "select",
+      "label": "Breite (px)",
+      "options": [
+        "1024",
+        "2048",
+        "512",
+        "4096"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "rsvg-convert"
+    ],
+    "apt": "librsvg2-bin"
+  }
+}

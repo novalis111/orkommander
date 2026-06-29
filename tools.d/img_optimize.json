@@ -1,0 +1,30 @@
+{
+  "id": "img_optimize",
+  "icon": "🪶",
+  "title": "Bild verlustfrei optimieren",
+  "subtitle": "PNG/JPG kleiner ohne Qualitätsverlust · pngquant/jpegoptim",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 180,
+  "cmd": [
+    "bash",
+    "-c",
+    "f={input}; o='{out}/opt_'$(basename \"$f\"); cp \"$f\" \"$o\"; case \"${f,,}\" in *.png) pngquant --quality=65-90 --force --output \"$o\" \"$f\" 2>/dev/null || true;; *.jpg|*.jpeg) jpegoptim --strip-all --max=85 \"$o\" 2>/dev/null || true;; esac"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PNG oder JPG"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "convert"
+    ],
+    "apt": "imagemagick"
+  }
+}

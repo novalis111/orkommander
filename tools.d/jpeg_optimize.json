@@ -1,0 +1,31 @@
+{
+  "id": "jpeg_optimize",
+  "icon": "🗜️",
+  "title": "JPEG verlustfrei optimieren",
+  "subtitle": "Kleiner ohne Qualitätsverlust · jpegoptim",
+  "group": "edit",
+  "out_ext": "jpg",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "cp {input} {outfile} && jpegoptim --strip-all {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "JPEG-Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "jpegoptim"
+    ],
+    "apt": "jpegoptim"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

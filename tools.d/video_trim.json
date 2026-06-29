@@ -1,0 +1,50 @@
+{
+  "id": "video_trim",
+  "icon": "✂️",
+  "title": "Video schneiden",
+  "subtitle": "Ab Startzeit für X Sekunden · ffmpeg",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "mp4",
+  "timeout": 1800,
+  "cmd": [
+    "ffmpeg",
+    "-y",
+    "-ss",
+    "{start}",
+    "-i",
+    "{input}",
+    "-t",
+    "{duration}",
+    "-c",
+    "copy",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video-Datei"
+    },
+    {
+      "name": "start",
+      "type": "number",
+      "label": "Start (Sekunden)",
+      "default": 0
+    },
+    {
+      "name": "duration",
+      "type": "number",
+      "label": "Dauer (Sekunden)",
+      "default": 5
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

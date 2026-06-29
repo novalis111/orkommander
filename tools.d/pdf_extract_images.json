@@ -1,0 +1,30 @@
+{
+  "id": "pdf_extract_images",
+  "icon": "🎞️",
+  "title": "PDF: Bilder extrahieren",
+  "subtitle": "Eingebettete Bilder rausziehen · poppler",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 600,
+  "cmd": [
+    "pdfimages",
+    "-png",
+    "{input}",
+    "{out}/bild"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pdfimages"
+    ],
+    "apt": "poppler-utils"
+  }
+}

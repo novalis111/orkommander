@@ -1,0 +1,31 @@
+{
+  "id": "png_optimize",
+  "icon": "🗜️",
+  "title": "PNG komprimieren",
+  "subtitle": "Deutlich kleiner · pngquant (256 Farben)",
+  "group": "edit",
+  "out_ext": "png",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "pngquant --force --output {outfile} {input} || cp {input} {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PNG-Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "pngquant"
+    ],
+    "apt": "pngquant"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

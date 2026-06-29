@@ -1,0 +1,32 @@
+{
+  "id": "diarize",
+  "icon": "🗣️",
+  "title": "Diarisierung",
+  "subtitle": "Transkript mit Sprechertrennung",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "md",
+  "timeout": 3600,
+  "cmd": [
+    "{py}",
+    "/home/ingo/orko/scripts/diarize_media.py",
+    "{input}",
+    "--out",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Audio/Video-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

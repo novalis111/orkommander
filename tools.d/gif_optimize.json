@@ -1,0 +1,30 @@
+{
+  "id": "gif_optimize",
+  "icon": "🎞️",
+  "title": "GIF optimieren",
+  "subtitle": "Animiertes GIF verkleinern · gifsicle",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "gifsicle -O3 --lossy=80 {input} -o {out}/opt.gif"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "GIF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "gifsicle"
+    ],
+    "apt": "gifsicle"
+  }
+}

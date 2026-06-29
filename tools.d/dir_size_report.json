@@ -1,0 +1,30 @@
+{
+  "id": "dir_size_report",
+  "icon": "📊",
+  "title": "Größen-Report",
+  "subtitle": "Belegung pro Unterordner, größte zuerst → Text · du",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "{ echo 'GESAMT:'; du -sh -- {input}; echo; echo 'PRO EINTRAG (groesste zuerst):'; du -h --max-depth=1 -- {input} 2>/dev/null | sort -rh; } > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Ordner"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "du"
+    ],
+    "apt": "coreutils"
+  }
+}

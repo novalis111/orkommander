@@ -1,0 +1,30 @@
+{
+  "id": "dupes_find",
+  "icon": "👯",
+  "title": "Duplikate finden",
+  "subtitle": "Doppelte Dateien im Ordner · rdfind",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 600,
+  "cmd": [
+    "bash",
+    "-c",
+    "rdfind -dryrun true -outputname '{out}/dupes.txt' {input} >/dev/null 2>&1; cat '{out}/dupes.txt' 2>/dev/null | grep -v '^#' | head -300 > {outfile} || echo 'keine Duplikate' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Ordner"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "rdfind"
+    ],
+    "apt": "rdfind"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "jq_query",
+  "icon": "🔎",
+  "title": "JSON-Abfrage (jq)",
+  "subtitle": "jq-Ausdruck auf JSON anwenden · jq",
+  "group": "data",
+  "out_ext": "json",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "jq {filter} {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "JSON-Datei"
+    },
+    {
+      "name": "filter",
+      "type": "text",
+      "label": "jq-Ausdruck",
+      "default": "."
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "jq"
+    ],
+    "apt": "jq"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

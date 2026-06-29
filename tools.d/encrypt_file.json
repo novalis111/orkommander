@@ -1,0 +1,34 @@
+{
+  "id": "encrypt_file",
+  "icon": "🔒",
+  "title": "Verschlüsseln (Passwort)",
+  "subtitle": "AES-256 + PBKDF2 · überall entschlüsselbar · openssl",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass pass:{pass} -in {input} -out {out}/\"$(basename -- {input})\".enc"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    },
+    {
+      "name": "pass",
+      "type": "text",
+      "label": "Passwort"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "openssl"
+    ],
+    "apt": "openssl"
+  }
+}

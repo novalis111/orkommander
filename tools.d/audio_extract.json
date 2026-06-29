@@ -1,0 +1,31 @@
+{
+  "id": "audio_extract",
+  "icon": "🔊",
+  "title": "Audio aus Video",
+  "subtitle": "Tonspur als MP3 rausziehen · ffmpeg",
+  "group": "media",
+  "out_ext": "mp3",
+  "timeout": 600,
+  "cmd": [
+    "bash",
+    "-c",
+    "ffmpeg -y -i {input} -vn -acodec libmp3lame -q:a 2 {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

@@ -1,0 +1,42 @@
+{
+  "id": "folder_tree",
+  "icon": "🌲",
+  "title": "Ordnerbaum anzeigen",
+  "subtitle": "Verzeichnisstruktur als Baum → Text · tree",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "tree -a -L {depth} --dirsfirst -- {input} > {outfile} 2>&1 || echo '(leer)' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Ordner"
+    },
+    {
+      "name": "depth",
+      "type": "select",
+      "label": "Tiefe",
+      "options": [
+        "3",
+        "1",
+        "2",
+        "5",
+        "99"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "tree"
+    ],
+    "apt": "tree"
+  }
+}

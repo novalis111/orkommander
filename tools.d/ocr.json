@@ -1,0 +1,33 @@
+{
+  "id": "ocr",
+  "icon": "🔡",
+  "title": "Text aus Bild (OCR)",
+  "subtitle": "Foto/Screenshot/PDF → Text",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 600,
+  "cmd": [
+    "{py}",
+    "/home/ingo/orko/scripts/ocr_images.py",
+    "--file",
+    "{input}",
+    "--out-dir",
+    "{out}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild / PDF"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "tesseract"
+    ],
+    "apt": "tesseract-ocr"
+  }
+}

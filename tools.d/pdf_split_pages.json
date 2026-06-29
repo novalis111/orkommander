@@ -1,0 +1,31 @@
+{
+  "id": "pdf_split_pages",
+  "icon": "✂️",
+  "title": "PDF in Einzelseiten",
+  "subtitle": "Jede Seite als eigene PDF · pdfseparate",
+  "group": "media",
+  "out_ext": "pdf",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "pdfseparate {input} {out}/seite-%d.pdf"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "pdfseparate"
+    ],
+    "apt": "poppler-utils"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

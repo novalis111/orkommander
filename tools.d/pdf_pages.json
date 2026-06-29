@@ -1,0 +1,40 @@
+{
+  "id": "pdf_pages",
+  "icon": "✂️",
+  "title": "PDF-Seiten extrahieren",
+  "subtitle": "Seitenbereich rausziehen · qpdf (z.B. 1-3,5)",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "pdf",
+  "timeout": 300,
+  "cmd": [
+    "qpdf",
+    "{input}",
+    "--pages",
+    "{input}",
+    "{pages}",
+    "--",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    },
+    {
+      "name": "pages",
+      "type": "text",
+      "label": "Seiten (z.B. 1-3,5,8-)",
+      "default": "1-z"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "qpdf"
+    ],
+    "apt": "qpdf"
+  }
+}

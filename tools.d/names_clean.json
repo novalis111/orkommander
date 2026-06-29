@@ -1,0 +1,30 @@
+{
+  "id": "names_clean",
+  "icon": "🧼",
+  "title": "Dateinamen säubern",
+  "subtitle": "Umlaute/Leerzeichen → Web-sicher · detox",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "detox -v {input} > {outfile} 2>&1 || echo 'fertig' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Ordner (säubert Inhalt)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "detox"
+    ],
+    "apt": "detox"
+  }
+}

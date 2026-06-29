@@ -1,0 +1,32 @@
+{
+  "id": "pdf_to_images",
+  "icon": "🖼️",
+  "title": "PDF → Bilder",
+  "subtitle": "Jede Seite als PNG · poppler",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 600,
+  "cmd": [
+    "pdftoppm",
+    "-png",
+    "-r",
+    "150",
+    "{input}",
+    "{out}/seite"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pdftoppm"
+    ],
+    "apt": "poppler-utils"
+  }
+}

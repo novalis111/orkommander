@@ -1,0 +1,31 @@
+{
+  "id": "img_thumbnail",
+  "icon": "🖼️",
+  "title": "Thumbnail erzeugen",
+  "subtitle": "Kleines Vorschaubild 320px · ImageMagick",
+  "group": "edit",
+  "out_ext": "jpg",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "convert {input} -thumbnail 320x320 -quality 82 {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "convert"
+    ],
+    "apt": "imagemagick"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

@@ -1,0 +1,31 @@
+{
+  "id": "file_type",
+  "icon": "🏷️",
+  "title": "Dateityp bestimmen",
+  "subtitle": "Magic-Bytes-Analyse · file",
+  "group": "data",
+  "out_ext": "txt",
+  "timeout": 30,
+  "cmd": [
+    "bash",
+    "-c",
+    "file {input} > {outfile} && file --mime-type {input} >> {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "file"
+    ],
+    "apt": "file"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

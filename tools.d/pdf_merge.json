@@ -1,0 +1,40 @@
+{
+  "id": "pdf_merge",
+  "icon": "📚",
+  "title": "PDFs zusammenfügen",
+  "subtitle": "Mehrere PDFs zu einem · pdfunite",
+  "group": "media",
+  "out_ext": "pdf",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "pdfunite {input} {extra_pdf} {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Erste PDF"
+    }
+  ],
+  "inputs": {
+    "extra": [
+      {
+        "name": "extra_pdf",
+        "label": "Zweite PDF (aus anderem Pane)",
+        "required": true
+      }
+    ]
+  },
+  "requires": {
+    "binaries": [
+      "pdfunite"
+    ],
+    "apt": "poppler-utils"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

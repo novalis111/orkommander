@@ -1,0 +1,30 @@
+{
+  "id": "images_to_pdf",
+  "icon": "📄",
+  "title": "Bilder → PDF",
+  "subtitle": "Bild(er) in ein PDF · img2pdf",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "pdf",
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "img2pdf {input} -o {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild (JPG/PNG)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "img2pdf"
+    ],
+    "apt": "img2pdf"
+  }
+}

@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import shlex
+import shutil
 import re
 import time
 import uuid
@@ -28,6 +29,8 @@ import secrets as _secrets
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+
+from plugin_loader import load_plugins, plugin_ready, AuthContext, PluginError
 
 # --- Pfade -----------------------------------------------------------------
 BASE = Path(__file__).resolve().parent
@@ -359,487 +362,9 @@ TOOLS = [
         "fields": [{"name": "image", "type": "multifile", "label": "Bild(er)"}],
         "engine": "rembg",
     },
-    {
-        "id": "transcribe",
-        "icon": "🎤",
-        "title": "Transkribieren",
-        "subtitle": "Audio/Video → Text · Whisper GPU",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "txt", "timeout": 3600,
-        "cmd": ["{py}", str(HOME / "orko/scripts/transcribe_local_gpu.py"),
-                "{input}", "--out", "{outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Audio/Video-Datei"}],
-    },
-    {
-        "id": "diarize",
-        "icon": "🗣️",
-        "title": "Diarisierung",
-        "subtitle": "Transkript mit Sprechertrennung",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "md", "timeout": 3600,
-        "cmd": ["{py}", str(HOME / "orko/scripts/diarize_media.py"),
-                "{input}", "--out", "{outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Audio/Video-Datei"}],
-    },
-    {
-        "id": "ocr",
-        "icon": "🔡",
-        "title": "Text aus Bild (OCR)",
-        "subtitle": "Foto/Screenshot/PDF → Text",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "txt", "timeout": 600,
-        "cmd": ["{py}", str(HOME / "orko/scripts/ocr_images.py"),
-                "--file", "{input}", "--out-dir", "{out}"],
-        "fields": [{"name": "image", "type": "file", "label": "Bild / PDF"}],
-    },
-    {
-        "id": "md2pdf",
-        "icon": "📄",
-        "title": "Markdown → PDF",
-        "subtitle": "Schönes PDF (Lilith-Circle-Stil)",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "timeout": 300,
-        "cmd": ["bash", str(HOME / "orko/scripts/render_pdf.sh"),
-                "{input}", "--out-dir", "{out}"],
-        "fields": [{"name": "image", "type": "file", "label": "Markdown-Datei (.md)"}],
-    },
-    {
-        "id": "pdf_to_images",
-        "icon": "🖼️",
-        "title": "PDF → Bilder",
-        "subtitle": "Jede Seite als PNG · poppler",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "timeout": 600,
-        "cmd": ["pdftoppm", "-png", "-r", "150", "{input}", "{out}/seite"],
-        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
-    },
-    {
-        "id": "pdf_text",
-        "icon": "🔤",
-        "title": "PDF → Text",
-        "subtitle": "Text extrahieren · poppler (Layout erhalten)",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "txt", "timeout": 300,
-        "cmd": ["pdftotext", "-layout", "{input}", "{outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
-    },
-    {
-        "id": "pdf_ocr",
-        "icon": "👁",
-        "title": "PDF durchsuchbar machen (OCR)",
-        "subtitle": "Scan → durchsuchbares PDF · ocrmypdf+tesseract",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "pdf", "timeout": 1800,
-        "cmd": ["ocrmypdf", "-l", "{lang}", "--skip-text", "{input}", "{outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "PDF (Scan)"},
-            {"name": "lang", "type": "select", "label": "Sprache",
-             "options": ["deu", "eng", "deu+eng", "fra", "spa", "ita"]},
-        ],
-    },
-    {
-        "id": "pdf_compress",
-        "icon": "🗜️",
-        "title": "PDF verkleinern",
-        "subtitle": "Dateigröße reduzieren · Ghostscript",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "pdf", "timeout": 900,
-        "cmd": ["gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4",
-                "-dPDFSETTINGS=/ebook", "-dNOPAUSE", "-dQUIET", "-dBATCH",
-                "-sOutputFile={outfile}", "{input}"],
-        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
-    },
-    {
-        "id": "pdf_pages",
-        "icon": "✂️",
-        "title": "PDF-Seiten extrahieren",
-        "subtitle": "Seitenbereich rausziehen · qpdf (z.B. 1-3,5)",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "pdf", "timeout": 300,
-        "cmd": ["qpdf", "{input}", "--pages", "{input}", "{pages}", "--", "{outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "PDF-Datei"},
-            {"name": "pages", "type": "text", "label": "Seiten (z.B. 1-3,5,8-)", "default": "1-z"},
-        ],
-    },
-    {
-        "id": "pdf_rotate",
-        "icon": "🔄",
-        "title": "PDF drehen",
-        "subtitle": "Alle Seiten drehen · qpdf",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "pdf", "timeout": 300,
-        "cmd": ["qpdf", "{input}", "--rotate=+{rotate}", "--", "{outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "PDF-Datei"},
-            {"name": "rotate", "type": "select", "label": "Drehung",
-             "options": ["90", "180", "270"]},
-        ],
-    },
-    {
-        "id": "pdf_info",
-        "icon": "ℹ️",
-        "title": "PDF-Info",
-        "subtitle": "Seitenzahl, Größe, Metadaten · poppler",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "pdfinfo {input} > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
-    },
-    {
-        "id": "pdf_extract_images",
-        "icon": "🎞️",
-        "title": "PDF: Bilder extrahieren",
-        "subtitle": "Eingebettete Bilder rausziehen · poppler",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "timeout": 600,
-        "cmd": ["pdfimages", "-png", "{input}", "{out}/bild"],
-        "fields": [{"name": "image", "type": "file", "label": "PDF-Datei"}],
-    },
-    {
-        "id": "images_to_pdf",
-        "icon": "📄",
-        "title": "Bilder → PDF",
-        "subtitle": "Bild(er) in ein PDF · img2pdf",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "pdf", "timeout": 300,
-        "cmd": ["bash", "-c", "img2pdf {input} -o {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG)"}],
-    },
-    {
-        "id": "zip_file",
-        "icon": "🗜️",
-        "title": "Als ZIP packen",
-        "subtitle": "Datei/Ordner → ZIP-Archiv · zip",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "zip", "timeout": 600,
-        "cmd": ["bash", "-c", "cd \"$(dirname {input})\" && zip -r -q {outfile} \"$(basename {input})\""],
-        "fields": [{"name": "image", "type": "file", "label": "Datei oder Ordner"}],
-    },
-    {
-        "id": "exif_info",
-        "icon": "🏷️",
-        "title": "Metadaten anzeigen",
-        "subtitle": "EXIF/GPS/Kamera · exiftool",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "exiftool {input} > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Bild / Datei mit Metadaten"}],
-    },
-    {
-        "id": "exif_strip",
-        "icon": "🧹",
-        "title": "Metadaten entfernen",
-        "subtitle": "EXIF/GPS löschen (Datenschutz) · exiftool",
-        "kind": "render", "engine": "cli", "image_out": True,
-        "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "cp {input} '{out}/clean_$(basename \"{input}\")' && exiftool -all= -overwrite_original '{out}/clean_$(basename \"{input}\")'"],
-        "fields": [{"name": "image", "type": "file", "label": "Bild (JPG/PNG/…)"}],
-    },
-    {
-        "id": "img_convert",
-        "icon": "🔁",
-        "title": "Bild umwandeln/verkleinern",
-        "subtitle": "Format + max. Kantenlänge · ImageMagick",
-        "kind": "render", "engine": "cli", "image_out": True,
-        "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "convert {input} -resize '{maxpx}x{maxpx}>' '{out}/konv.{imgfmt}'"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Bild"},
-            {"name": "imgfmt", "type": "select", "label": "Zielformat",
-             "options": ["jpg", "png", "webp", "avif", "gif", "bmp", "tiff"]},
-            {"name": "maxpx", "type": "select", "label": "Max. Kantenlänge",
-             "options": ["10000", "2048", "1024", "512", "256"]},
-        ],
-    },
-    {
-        "id": "doc_convert",
-        "icon": "📑",
-        "title": "Dokument umwandeln",
-        "subtitle": "MD/DOCX/HTML/EPUB/… · pandoc",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "pandoc {input} -o '{out}/konv.{docfmt}'"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Dokument (md/docx/html/…)"},
-            {"name": "docfmt", "type": "select", "label": "Zielformat",
-             "options": ["docx", "html", "md", "epub", "odt", "rst", "pptx"]},
-        ],
-    },
     # ── Welle-1-Tools aus Deep-Audit (AUDIT_linux_tool_landkarte.md) ──
-    {
-        "id": "archive_extract", "icon": "📦", "title": "Hier entpacken",
-        "subtitle": "ZIP/RAR/7z/tar/… universal · unar",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 900,
-        "cmd": ["bash", "-c", "unar -D -f -o {out} {input}"],
-        "fields": [{"name": "image", "type": "file", "label": "Archiv (zip/rar/7z/tar.gz/…)"}],
-    },
-    {
-        "id": "dupes_find", "icon": "👯", "title": "Duplikate finden",
-        "subtitle": "Doppelte Dateien im Ordner · rdfind",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 600,
-        "cmd": ["bash", "-c", "rdfind -dryrun true -outputname '{out}/dupes.txt' {input} >/dev/null 2>&1; cat '{out}/dupes.txt' 2>/dev/null | grep -v '^#' | head -300 > {outfile} || echo 'keine Duplikate' > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Ordner"}],
-    },
-    {
-        "id": "heic_to_jpg", "icon": "📱", "title": "HEIC → JPG",
-        "subtitle": "iPhone-Foto in JPG · libheif",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "heif-convert -q 92 {input} '{out}/konv.jpg'"],
-        "fields": [{"name": "image", "type": "file", "label": "HEIC-Datei"}],
-    },
-    {
-        "id": "img_webp", "icon": "🌐", "title": "Bild → WebP",
-        "subtitle": "Web-optimiert, klein · cwebp",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "cwebp -q {maxpx} {input} -o '{out}/konv.webp' 2>/dev/null || cwebp -q 82 {input} -o '{out}/konv.webp'"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Bild"},
-            {"name": "maxpx", "type": "select", "label": "Qualität", "options": ["82", "92", "70", "60"]},
-        ],
-    },
-    {
-        "id": "img_optimize", "icon": "🪶", "title": "Bild verlustfrei optimieren",
-        "subtitle": "PNG/JPG kleiner ohne Qualitätsverlust · pngquant/jpegoptim",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 180,
-        "cmd": ["bash", "-c", "f={input}; o='{out}/opt_'$(basename \"$f\"); cp \"$f\" \"$o\"; case \"${f,,}\" in *.png) pngquant --quality=65-90 --force --output \"$o\" \"$f\" 2>/dev/null || true;; *.jpg|*.jpeg) jpegoptim --strip-all --max=85 \"$o\" 2>/dev/null || true;; esac"],
-        "fields": [{"name": "image", "type": "file", "label": "PNG oder JPG"}],
-    },
-    {
-        "id": "svg_to_png", "icon": "🖌️", "title": "SVG → PNG",
-        "subtitle": "Vektor rastern · rsvg",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "rsvg-convert -w {maxpx} {input} -o '{out}/konv.png'"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "SVG-Datei"},
-            {"name": "maxpx", "type": "select", "label": "Breite (px)", "options": ["1024", "2048", "512", "4096"]},
-        ],
-    },
-    {
-        "id": "media_info", "icon": "🎬", "title": "Medien-Info",
-        "subtitle": "Codec/Auflösung/Dauer · mediainfo",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "mediainfo {input} > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Audio/Video/Bild"}],
-    },
-    {
-        "id": "video_transcode", "icon": "🎞️", "title": "Video komprimieren (HandBrake)",
-        "subtitle": "Kleiner bei guter Qualität · HandBrakeCLI",
-        "kind": "render", "engine": "cli", "out_ext": "mp4", "needs_input": True, "timeout": 3600,
-        "cmd": ["bash", "-c", "HandBrakeCLI --preset 'Fast 1080p30' -i {input} -o {outfile} 2>/dev/null"],
-        "fields": [{"name": "image", "type": "file", "label": "Video-Datei"}],
-    },
-    {
-        "id": "audio_convert", "icon": "🔊", "title": "Audio umwandeln/normalisieren",
-        "subtitle": "Format + Lautstärke-Normalisierung · sox",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 600,
-        "cmd": ["bash", "-c", "sox {input} '{out}/konv.{imgfmt}' norm 2>/dev/null || sox {input} '{out}/konv.{imgfmt}'"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Audio-Datei"},
-            {"name": "imgfmt", "type": "select", "label": "Zielformat", "options": ["mp3", "wav", "ogg", "flac"]},
-        ],
-    },
-    {
-        "id": "qr_make", "icon": "🔳", "title": "QR-Code erzeugen",
-        "subtitle": "Text/URL → QR-Bild · qrencode",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": False, "timeout": 60,
-        "cmd": ["bash", "-c", "qrencode -s 8 -o '{out}/qr.png' {prompt}"],
-        "fields": [{"name": "prompt", "type": "textarea", "label": "Text oder URL für den QR-Code",
-                    "placeholder": "https://… oder beliebiger Text"}],
-    },
-    {
-        "id": "qr_read", "icon": "🔍", "title": "QR/Barcode lesen",
-        "subtitle": "Code aus Bild auslesen · zbar",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 60,
-        "cmd": ["bash", "-c", "zbarimg --raw -q {input} > {outfile} 2>/dev/null || echo '(kein Code erkannt)' > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Bild mit QR/Barcode"}],
-    },
-    {
-        "id": "names_clean", "icon": "🧼", "title": "Dateinamen säubern",
-        "subtitle": "Umlaute/Leerzeichen → Web-sicher · detox",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "detox -v {input} > {outfile} 2>&1 || echo 'fertig' > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Ordner (säubert Inhalt)"}],
-    },
     # ── Welle-2 (sane selection aus AUDIT_welle2_tools): Integrität, Krypto, Vergleich, Archiv, Struktur ──
-    {
-        "id": "checksum_make", "icon": "🔑", "title": "Prüfsumme berechnen",
-        "subtitle": "SHA-256 / MD5 / BLAKE3 → Text · Integrität",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 300,
-        "cmd": ["bash", "-c", "case {algo} in sha256) sha256sum -- {input};; md5) md5sum -- {input};; b3) b3sum -- {input};; esac > {outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Datei"},
-            {"name": "algo", "type": "select", "label": "Algorithmus", "options": ["sha256", "md5", "b3"]},
-        ],
-    },
-    {
-        "id": "encrypt_file", "icon": "🔒", "title": "Verschlüsseln (Passwort)",
-        "subtitle": "AES-256 + PBKDF2 · überall entschlüsselbar · openssl",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass pass:{pass} -in {input} -out {out}/\"$(basename -- {input})\".enc"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Datei"},
-            {"name": "pass", "type": "text", "label": "Passwort"},
-        ],
-    },
-    {
-        "id": "decrypt_file", "icon": "🔓", "title": "Entschlüsseln (Passwort)",
-        "subtitle": ".enc mit Passwort öffnen · openssl AES-256",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "n=$(basename -- {input}); n=${n%.enc}; openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass pass:{pass} -in {input} -out {out}/\"$n\""],
-        "fields": [
-            {"name": "image", "type": "file", "label": ".enc-Datei"},
-            {"name": "pass", "type": "text", "label": "Passwort"},
-        ],
-    },
-    {
-        "id": "file_diff", "icon": "🔀", "title": "Zwei Dateien vergleichen",
-        "subtitle": "Unterschiede zeilenweise → Text · diff",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "diff -u -- {input} {other} > {outfile}; [ -s {outfile} ] || echo 'identisch — keine Unterschiede' > {outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Erste Datei"},
-            {"name": "other", "type": "file", "label": "Zweite Datei (root:pfad)"},
-        ],
-    },
-    {
-        "id": "tar_compress", "icon": "📚", "title": "Als TAR-Archiv packen",
-        "subtitle": "Ordner/Datei → .tar.gz oder .tar.xz · tar",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 900,
-        "cmd": ["bash", "-c", "cd \"$(dirname -- {input})\" && case {format} in gz) tar czf {out}/\"$(basename -- {input})\".tar.gz -- \"$(basename -- {input})\";; xz) tar cJf {out}/\"$(basename -- {input})\".tar.xz -- \"$(basename -- {input})\";; esac"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Datei oder Ordner"},
-            {"name": "format", "type": "select", "label": "Kompression", "options": ["gz", "xz"]},
-        ],
-    },
-    {
-        "id": "folder_tree", "icon": "🌲", "title": "Ordnerbaum anzeigen",
-        "subtitle": "Verzeichnisstruktur als Baum → Text · tree",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "tree -a -L {depth} --dirsfirst -- {input} > {outfile} 2>&1 || echo '(leer)' > {outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Ordner"},
-            {"name": "depth", "type": "select", "label": "Tiefe", "options": ["3", "1", "2", "5", "99"]},
-        ],
-    },
-    {
-        "id": "dir_size_report", "icon": "📊", "title": "Größen-Report",
-        "subtitle": "Belegung pro Unterordner, größte zuerst → Text · du",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 300,
-        "cmd": ["bash", "-c", "{ echo 'GESAMT:'; du -sh -- {input}; echo; echo 'PRO EINTRAG (groesste zuerst):'; du -h --max-depth=1 -- {input} 2>/dev/null | sort -rh; } > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Ordner"}],
-    },
     # ── Welle-2b (sane selection: Daten/Dev/Web — generische Feld-Subst, kein Subst-Dict-Edit) ──
-    {
-        "id": "json_pretty", "icon": "📋", "title": "JSON formatieren / prüfen",
-        "subtitle": "Einrücken + Syntax-Check → JSON · jq",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "json", "timeout": 120,
-        "cmd": ["bash", "-c", "jq . -- {input} > {outfile} 2>&1 || jq . {input} > {outfile} 2>&1 || echo 'ungültiges JSON' > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "JSON-Datei"}],
-    },
-    {
-        "id": "hex_dump", "icon": "🔢", "title": "Hex-Ansicht",
-        "subtitle": "Bytes hexadezimal → Text · xxd",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "xxd {input} | head -2000 > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Datei"}],
-    },
-    {
-        "id": "encoding_convert", "icon": "🔤", "title": "Zeichensatz → UTF-8",
-        "subtitle": "Encoding-Reparatur (Latin-1/CP1252→UTF-8) · iconv",
-        "kind": "render", "engine": "cli", "needs_input": True, "timeout": 120,
-        "cmd": ["bash", "-c", "iconv -f {from_enc} -t UTF-8//TRANSLIT {input} > {out}/utf8_\"$(basename -- {input})\" 2>{out}/err.txt || mv {out}/err.txt {out}/fehler.txt"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Textdatei"},
-            {"name": "from_enc", "type": "select", "label": "Quell-Encoding", "options": ["LATIN1", "CP1252", "ISO-8859-15", "UTF-16"]},
-        ],
-    },
-    {
-        "id": "code_highlight", "icon": "🌈", "title": "Code → HTML (Syntax)",
-        "subtitle": "Quellcode farbig als HTML · bat",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "html", "timeout": 120,
-        "cmd": ["bash", "-c", "batcat --color=always --style=numbers -- {input} 2>/dev/null | aha 2>/dev/null > {outfile} || batcat --style=plain -- {input} > {outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Code-/Textdatei"}],
-    },
-    {
-        "id": "git_status", "icon": "🔧", "title": "Git-Status",
-        "subtitle": "Status + letzte Commits eines Repos → Text · git",
-        "kind": "render", "engine": "cli", "needs_input": True, "out_ext": "txt", "timeout": 120,
-        "cmd": ["bash", "-c", "if git -C {input} rev-parse --git-dir >/dev/null 2>&1; then { echo '=== STATUS ==='; git -C {input} status -sb; echo; echo '=== LETZTE 15 COMMITS ==='; git -C {input} log --oneline -15; } > {outfile} 2>&1; else echo 'Kein Git-Repository in diesem Ordner.' > {outfile}; fi"],
-        "fields": [{"name": "image", "type": "file", "label": "Git-Ordner"}],
-    },
-    {
-        "id": "gif_optimize", "icon": "🎞️", "title": "GIF optimieren",
-        "subtitle": "Animiertes GIF verkleinern · gifsicle",
-        "kind": "render", "engine": "cli", "image_out": True, "needs_input": True, "timeout": 300,
-        "cmd": ["bash", "-c", "gifsicle -O3 --lossy=80 {input} -o {out}/opt.gif"],
-        "fields": [{"name": "image", "type": "file", "label": "GIF-Datei"}],
-    },
-    {
-        "id": "url_download", "icon": "⬇️", "title": "Video/Audio von URL laden",
-        "subtitle": "YouTube & 1000+ Seiten · yt-dlp",
-        "kind": "render", "engine": "cli", "needs_input": False, "timeout": 1800,
-        "cmd": ["bash", "-c", "cd {out} && yt-dlp -f {dl_format} --no-playlist -o '%(title)s.%(ext)s' {prompt}"],
-        "fields": [
-            {"name": "prompt", "type": "text", "label": "Video-/Audio-URL", "placeholder": "https://…"},
-            {"name": "dl_format", "type": "select", "label": "Format",
-             "options": ["best", "bestaudio/best", "bestvideo[height<=1080]+bestaudio"]},
-        ],
-    },
-    {
-        "id": "video_to_gif",
-        "icon": "🎞️",
-        "title": "Video → GIF",
-        "subtitle": "Clip als animiertes GIF · ffmpeg",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "gif", "timeout": 600,
-        "cmd": ["ffmpeg", "-y", "-i", "{input}",
-                "-vf", "fps={fps},scale=480:-1:flags=lanczos", "{outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Video-Datei"},
-            {"name": "fps", "type": "number", "label": "Bilder/Sek (GIF)", "default": 12},
-        ],
-    },
-    {
-        "id": "video_extract_frames",
-        "icon": "🎬",
-        "title": "Video → Einzelbilder",
-        "subtitle": "Frames als PNG extrahieren · ffmpeg",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "timeout": 600,
-        "cmd": ["ffmpeg", "-y", "-i", "{input}", "-vf", "fps={fps}", "{out}/frame_%04d.png"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Video-Datei"},
-            {"name": "fps", "type": "number", "label": "Frames/Sek (1 = 1 Bild/Sek)", "default": 1},
-        ],
-    },
-    {
-        "id": "video_convert",
-        "icon": "📹",
-        "title": "Video → MP4",
-        "subtitle": "In MP4 (H.264) umwandeln · ffmpeg",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "mp4", "timeout": 1800,
-        "cmd": ["ffmpeg", "-y", "-i", "{input}",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-                "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "{outfile}"],
-        "fields": [{"name": "image", "type": "file", "label": "Video-Datei"}],
-    },
-    {
-        "id": "video_trim",
-        "icon": "✂️",
-        "title": "Video schneiden",
-        "subtitle": "Ab Startzeit für X Sekunden · ffmpeg",
-        "kind": "render", "engine": "cli",
-        "needs_input": True, "out_ext": "mp4", "timeout": 1800,
-        "cmd": ["ffmpeg", "-y", "-ss", "{start}", "-i", "{input}",
-                "-t", "{duration}", "-c", "copy", "{outfile}"],
-        "fields": [
-            {"name": "image", "type": "file", "label": "Video-Datei"},
-            {"name": "start", "type": "number", "label": "Start (Sekunden)", "default": 0},
-            {"name": "duration", "type": "number", "label": "Dauer (Sekunden)", "default": 5},
-        ],
-    },
     {
         "id": "file_browser",
         "icon": "🗂️",
@@ -901,6 +426,19 @@ GROUP_LABELS = {
     "edit": "🪄 Bild bearbeiten",
 }
 GROUP_ORDER = ["manage", "media", "create", "edit"]
+
+# --- Plugin-System: deklarative Tools aus tools.d/ dazuladen -----------------
+# Code-Tools (flux/agy/upscale/... = engine-gebunden) bleiben in TOOLS oben.
+# CLI-Tools sind als JSON-Manifeste nach tools.d/ ausgelagert (siehe plugin_loader).
+# Code gewinnt bei id-Kollision; ein kaputtes Plugin wird mit Grund uebersprungen.
+TOOLS_DIR = Path(__file__).parent / "tools.d"
+_PLUGINS, _PLUGIN_WARNINGS = load_plugins(TOOLS_DIR, existing_ids={t["id"] for t in TOOLS})
+for _p in _PLUGINS:
+    _p["group"] = TOOL_GROUP.get(_p["id"], "manage")   # Gruppe wie bei Code-Tools
+TOOLS = TOOLS + _PLUGINS
+for _w in _PLUGIN_WARNINGS:
+    print(f"[plugin] WARN {_w}")
+print(f"[plugin] {len(_PLUGINS)} Tool-Plugins aus tools.d/ geladen ({len(TOOLS)} Tools gesamt)")
 
 TOOLS_BY_ID = {t["id"]: t for t in TOOLS}
 
@@ -1316,20 +854,44 @@ async def _job_cli(job: dict, params: dict, upload: Path | None) -> list[Path]:
                 subst[f"{{{name}}}"] = "''"
         else:
             subst[f"{{{name}}}"] = _shq(str(raw))   # text/textarea → shell-sicher
-    cmd = []
-    extra_env = {}
-    for part in cmd_tmpl:
-        if isinstance(part, str) and part.startswith("{env:"):
-            var = part[5:-1]
-            extra_env[var] = tooldef.get("env", {}).get(var, "")
+    # Multi-Input (inputs.extra): weitere Dateien als {name} bereitstellen.
+    # Wert kommt als "root:relpath" aus den Form-Feldern → _safe-Pfad.
+    for extra in (tooldef.get("inputs", {}) or {}).get("extra", []):
+        ename = extra.get("name", "")
+        if not ename or f"{{{ename}}}" in subst:
             continue
-        for k, v in subst.items():
-            part = part.replace(k, v) if isinstance(part, str) else part
-        if part != "":
-            cmd.append(part)
+        raw = params.get(ename, "")
+        try:
+            r2, p2 = str(raw).split(":", 1) if ":" in str(raw) else ("", str(raw))
+            subst[f"{{{ename}}}"] = _shq(str(_safe(r2, p2))) if r2 in ROOTS else "''"
+        except Exception:  # noqa: BLE001
+            if extra.get("required"):
+                raise RuntimeError(f"Pflicht-Eingabe '{ename}' fehlt.")
+            subst[f"{{{ename}}}"] = "''"
 
-    env = {**os.environ, **extra_env} if extra_env else None
-    await _run_env(cmd, env=env, timeout=tooldef.get("timeout", 1800))
+    # Statische env-Variablen aus dem Plugin (env: {...}) — z.B. LANG.
+    static_env = {k: str(v) for k, v in (tooldef.get("env") or {}).items()}
+
+    # Auth-Materialisierung (bearer/basic/api_key/keyfile/...) fuer Job-Dauer.
+    # AuthContext liefert {auth}/{auth_header}/{keyfile}-Subst + env (env_name=secret),
+    # materialisiert Keyfiles als temp 0600 und loescht sie im __exit__ (kein Leak).
+    with AuthContext(tooldef) as auth:
+        subst.update(auth.subst)
+        cmd = []
+        extra_env = dict(static_env)
+        extra_env.update(auth.env)
+        for part in cmd_tmpl:
+            if isinstance(part, str) and part.startswith("{env:"):
+                var = part[5:-1]
+                extra_env[var] = tooldef.get("env", {}).get(var, "")
+                continue
+            for k, v in subst.items():
+                part = part.replace(k, v) if isinstance(part, str) else part
+            if part != "":
+                cmd.append(part)
+
+        env = {**os.environ, **extra_env} if extra_env else None
+        await _run_env(cmd, env=env, timeout=tooldef.get("timeout", 1800))
 
     # Ergebnisse einsammeln: explizite outfile ODER alles Neue im Ordner
     if outfile.exists():
@@ -1700,6 +1262,10 @@ MIN_SIZE = {
 def _tool_ready(tool_id: str) -> bool:
     if tool_id in UNVERIFIED:
         return False
+    td = TOOLS_BY_ID.get(tool_id)
+    if td and td.get("_source") == "plugin":
+        # Plugin-Tools: Pre-Flight via Binaries/env/Secret (kein ComfyUI-Modell).
+        return plugin_ready(td)[0]
     req = TOOL_REQUIRES.get(tool_id)
     if req is None:
         return True            # agy/basket/browser brauchen kein lokales Modell
@@ -1709,11 +1275,26 @@ def _tool_ready(tool_id: str) -> bool:
     return req.stat().st_size >= min_sz
 
 
+def _tool_hint(tool_id: str) -> str:
+    """Menschenlesbarer Grund, warum ein Tool nicht bereit ist (UI-Tooltip)."""
+    td = TOOLS_BY_ID.get(tool_id)
+    if td and td.get("_source") == "plugin":
+        return plugin_ready(td)[1]
+    return ""
+
+
 # --- API -------------------------------------------------------------------
 @app.get(f"{ROOT}/api/tools")
 async def list_tools() -> JSONResponse:
+    def _pub(t: dict) -> dict:
+        # interne Marker (_source) nicht ans Frontend; ready + hint fuer U1-Ausgrauen
+        d = {k: v for k, v in t.items() if not k.startswith("_")}
+        d["ready"] = _tool_ready(t["id"])
+        if not d["ready"]:
+            d["hint"] = _tool_hint(t["id"])
+        return d
     return JSONResponse({
-        "tools": [{**t, "ready": _tool_ready(t["id"])} for t in TOOLS],
+        "tools": [_pub(t) for t in TOOLS],
         "groups": [{"key": g, "label": GROUP_LABELS[g]} for g in GROUP_ORDER],
     })
 
@@ -3014,6 +2595,56 @@ async def fs_text(root: str, path: str) -> JSONResponse:
     except UnicodeDecodeError:
         raise HTTPException(415, "Keine Textdatei")
     return JSONResponse({"root": root, "path": path, "content": content})
+
+
+@app.get(f"{ROOT}/api/fs/stat")
+async def fs_stat(root: str, path: str) -> JSONResponse:
+    """Datei-Eigenschaften (read-only): Groesse, Datum, Rechte, MIME, absoluter Pfad.
+
+    Liefert den absoluten Server-Pfad fuer 'Pfad kopieren' (C1) und die Stat-Werte
+    fuer den Eigenschaften-Dialog (C2). Containment via _safe; Secret-Block greift.
+    """
+    import stat as _stat
+    target = _safe(root, path)
+    if not target.exists():
+        raise HTTPException(404, "Nicht gefunden")
+    st = target.stat()
+    mode = st.st_mode
+    is_dir = target.is_dir()
+    # MIME: 'file --mime-type' wenn da, sonst mimetypes-Fallback (kein harter Zwang)
+    mime = ""
+    if not is_dir:
+        if shutil.which("file"):
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "file", "--mime-type", "-b", str(target),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                out, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+                mime = (out or b"").decode(errors="replace").strip()
+            except (OSError, asyncio.TimeoutError):
+                mime = ""
+        if not mime:
+            import mimetypes
+            mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    # Ordner: Anzahl der direkten Eintraege (best effort)
+    child_count = None
+    if is_dir:
+        try:
+            child_count = sum(1 for _ in target.iterdir())
+        except OSError:
+            child_count = None
+    return JSONResponse({
+        "root": root, "path": path, "name": target.name,
+        "abspath": str(target),
+        "is_dir": is_dir,
+        "size": st.st_size,
+        "mtime": int(st.st_mtime),
+        "ctime": int(st.st_ctime),
+        "mode_octal": oct(mode & 0o777)[2:],
+        "mode_rwx": _stat.filemode(mode),
+        "mime": mime,
+        "child_count": child_count,
+    })
 
 
 @app.post(f"{ROOT}/api/fs/save")

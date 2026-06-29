@@ -1,0 +1,30 @@
+{
+  "id": "exif_info",
+  "icon": "🏷️",
+  "title": "Metadaten anzeigen",
+  "subtitle": "EXIF/GPS/Kamera · exiftool",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "exiftool {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild / Datei mit Metadaten"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "exiftool"
+    ],
+    "apt": "libimage-exiftool-perl"
+  }
+}

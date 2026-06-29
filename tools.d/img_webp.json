@@ -1,0 +1,41 @@
+{
+  "id": "img_webp",
+  "icon": "🌐",
+  "title": "Bild → WebP",
+  "subtitle": "Web-optimiert, klein · cwebp",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": true,
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "cwebp -q {maxpx} {input} -o '{out}/konv.webp' 2>/dev/null || cwebp -q 82 {input} -o '{out}/konv.webp'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    },
+    {
+      "name": "maxpx",
+      "type": "select",
+      "label": "Qualität",
+      "options": [
+        "82",
+        "92",
+        "70",
+        "60"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "cwebp"
+    ],
+    "apt": "webp"
+  }
+}

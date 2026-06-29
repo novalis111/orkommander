@@ -1,0 +1,31 @@
+{
+  "id": "pdf_text",
+  "icon": "🔤",
+  "title": "PDF → Text",
+  "subtitle": "Text extrahieren · poppler (Layout erhalten)",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "txt",
+  "timeout": 300,
+  "cmd": [
+    "pdftotext",
+    "-layout",
+    "{input}",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pdftotext"
+    ],
+    "apt": "poppler-utils"
+  }
+}

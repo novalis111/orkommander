@@ -1,0 +1,39 @@
+{
+  "id": "video_extract_frames",
+  "icon": "🎬",
+  "title": "Video → Einzelbilder",
+  "subtitle": "Frames als PNG extrahieren · ffmpeg",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 600,
+  "cmd": [
+    "ffmpeg",
+    "-y",
+    "-i",
+    "{input}",
+    "-vf",
+    "fps={fps}",
+    "{out}/frame_%04d.png"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video-Datei"
+    },
+    {
+      "name": "fps",
+      "type": "number",
+      "label": "Frames/Sek (1 = 1 Bild/Sek)",
+      "default": 1
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

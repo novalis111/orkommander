@@ -1,0 +1,31 @@
+{
+  "id": "video_probe",
+  "icon": "🎬",
+  "title": "Video-Streams (technisch)",
+  "subtitle": "Codecs, Streams, Bitrate · ffprobe",
+  "group": "media",
+  "out_ext": "txt",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "ffprobe -hide_banner -show_format -show_streams {input} > {outfile} 2>&1"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video/Audio"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "ffprobe"
+    ],
+    "apt": "ffmpeg"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

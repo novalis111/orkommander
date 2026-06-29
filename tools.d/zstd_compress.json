@@ -1,0 +1,31 @@
+{
+  "id": "zstd_compress",
+  "icon": "⚡",
+  "title": "Mit zstd komprimieren",
+  "subtitle": "Schnell + stark · zstd",
+  "group": "manage",
+  "out_ext": "zst",
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "zstd -19 -o {outfile} {input}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "zstd"
+    ],
+    "apt": "zstd"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

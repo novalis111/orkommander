@@ -1,0 +1,31 @@
+{
+  "id": "img_grayscale",
+  "icon": "⚫",
+  "title": "Bild in Graustufen",
+  "subtitle": "Schwarz-Weiß umwandeln · ImageMagick",
+  "group": "edit",
+  "out_ext": "jpg",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "convert {input} -colorspace Gray {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "convert"
+    ],
+    "apt": "imagemagick"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

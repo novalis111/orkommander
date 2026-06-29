@@ -1,0 +1,30 @@
+{
+  "id": "json_pretty",
+  "icon": "📋",
+  "title": "JSON formatieren / prüfen",
+  "subtitle": "Einrücken + Syntax-Check → JSON · jq",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "json",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "jq . -- {input} > {outfile} 2>&1 || jq . {input} > {outfile} 2>&1 || echo 'ungültiges JSON' > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "JSON-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "jq"
+    ],
+    "apt": "jq"
+  }
+}

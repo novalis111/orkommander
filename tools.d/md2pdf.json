@@ -1,0 +1,31 @@
+{
+  "id": "md2pdf",
+  "icon": "📄",
+  "title": "Markdown → PDF",
+  "subtitle": "Schönes PDF (Lilith-Circle-Stil)",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "/home/ingo/orko/scripts/render_pdf.sh",
+    "{input}",
+    "--out-dir",
+    "{out}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Markdown-Datei (.md)"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pandoc"
+    ],
+    "apt": "pandoc"
+  }
+}

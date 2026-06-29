@@ -1,0 +1,46 @@
+{
+  "id": "pdf_ocr",
+  "icon": "👁",
+  "title": "PDF durchsuchbar machen (OCR)",
+  "subtitle": "Scan → durchsuchbares PDF · ocrmypdf+tesseract",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "pdf",
+  "timeout": 1800,
+  "cmd": [
+    "ocrmypdf",
+    "-l",
+    "{lang}",
+    "--skip-text",
+    "{input}",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "PDF (Scan)"
+    },
+    {
+      "name": "lang",
+      "type": "select",
+      "label": "Sprache",
+      "options": [
+        "deu",
+        "eng",
+        "deu+eng",
+        "fra",
+        "spa",
+        "ita"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ocrmypdf"
+    ],
+    "apt": "ocrmypdf"
+  }
+}

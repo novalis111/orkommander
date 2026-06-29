@@ -1,0 +1,40 @@
+{
+  "id": "video_to_gif",
+  "icon": "🎞️",
+  "title": "Video → GIF",
+  "subtitle": "Clip als animiertes GIF · ffmpeg",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "gif",
+  "timeout": 600,
+  "cmd": [
+    "ffmpeg",
+    "-y",
+    "-i",
+    "{input}",
+    "-vf",
+    "fps={fps},scale=480:-1:flags=lanczos",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video-Datei"
+    },
+    {
+      "name": "fps",
+      "type": "number",
+      "label": "Bilder/Sek (GIF)",
+      "default": 12
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

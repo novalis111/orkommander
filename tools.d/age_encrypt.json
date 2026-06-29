@@ -1,0 +1,35 @@
+{
+  "id": "age_encrypt",
+  "icon": "🔐",
+  "title": "Mit age verschlüsseln",
+  "subtitle": "Modern, passwort-basiert · age",
+  "group": "data",
+  "out_ext": "age",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "age -p -o {outfile} {input}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "age"
+    ],
+    "apt": "age"
+  },
+  "confirm": {
+    "level": "soft",
+    "text": "age fragt interaktiv nach einer Passphrase — dieser Job läuft nicht-interaktiv und schlägt ggf. fehl. Für GUI-Passphrase besser den Verschlüsseln-Dialog nutzen."
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

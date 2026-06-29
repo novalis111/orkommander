@@ -1,0 +1,31 @@
+{
+  "id": "qr_make",
+  "icon": "🔳",
+  "title": "QR-Code erzeugen",
+  "subtitle": "Text/URL → QR-Bild · qrencode",
+  "kind": "render",
+  "engine": "cli",
+  "image_out": true,
+  "needs_input": false,
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "qrencode -s 8 -o '{out}/qr.png' {prompt}"
+  ],
+  "fields": [
+    {
+      "name": "prompt",
+      "type": "textarea",
+      "label": "Text oder URL für den QR-Code",
+      "placeholder": "https://… oder beliebiger Text"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "qrencode"
+    ],
+    "apt": "qrencode"
+  }
+}

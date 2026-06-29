@@ -1,0 +1,40 @@
+{
+  "id": "encoding_convert",
+  "icon": "🔤",
+  "title": "Zeichensatz → UTF-8",
+  "subtitle": "Encoding-Reparatur (Latin-1/CP1252→UTF-8) · iconv",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "iconv -f {from_enc} -t UTF-8//TRANSLIT {input} > {out}/utf8_\"$(basename -- {input})\" 2>{out}/err.txt || mv {out}/err.txt {out}/fehler.txt"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Textdatei"
+    },
+    {
+      "name": "from_enc",
+      "type": "select",
+      "label": "Quell-Encoding",
+      "options": [
+        "LATIN1",
+        "CP1252",
+        "ISO-8859-15",
+        "UTF-16"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "iconv"
+    ],
+    "apt": "libc-bin"
+  }
+}

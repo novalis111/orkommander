@@ -1,0 +1,43 @@
+{
+  "id": "doc_convert",
+  "icon": "📑",
+  "title": "Dokument umwandeln",
+  "subtitle": "MD/DOCX/HTML/EPUB/… · pandoc",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "pandoc {input} -o '{out}/konv.{docfmt}'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Dokument (md/docx/html/…)"
+    },
+    {
+      "name": "docfmt",
+      "type": "select",
+      "label": "Zielformat",
+      "options": [
+        "docx",
+        "html",
+        "md",
+        "epub",
+        "odt",
+        "rst",
+        "pptx"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "pandoc"
+    ],
+    "apt": "pandoc"
+  }
+}

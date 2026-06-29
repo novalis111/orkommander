@@ -1,0 +1,30 @@
+{
+  "id": "code_highlight",
+  "icon": "🌈",
+  "title": "Code → HTML (Syntax)",
+  "subtitle": "Quellcode farbig als HTML · bat",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "html",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "batcat --color=always --style=numbers -- {input} 2>/dev/null | aha 2>/dev/null > {outfile} || batcat --style=plain -- {input} > {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Code-/Textdatei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "batcat"
+    ],
+    "apt": "bat"
+  }
+}

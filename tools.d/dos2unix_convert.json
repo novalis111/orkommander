@@ -1,0 +1,31 @@
+{
+  "id": "dos2unix_convert",
+  "icon": "↩️",
+  "title": "Zeilenenden → Unix (LF)",
+  "subtitle": "CRLF nach LF · dos2unix",
+  "group": "data",
+  "out_ext": "txt",
+  "timeout": 60,
+  "cmd": [
+    "bash",
+    "-c",
+    "cp {input} {outfile} && dos2unix -q {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Textdatei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "dos2unix"
+    ],
+    "apt": "dos2unix"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

@@ -1,0 +1,44 @@
+{
+  "id": "video_convert",
+  "icon": "📹",
+  "title": "Video → MP4",
+  "subtitle": "In MP4 (H.264) umwandeln · ffmpeg",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "out_ext": "mp4",
+  "timeout": 1800,
+  "cmd": [
+    "ffmpeg",
+    "-y",
+    "-i",
+    "{input}",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "medium",
+    "-crf",
+    "23",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-movflags",
+    "+faststart",
+    "{outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Video-Datei"
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "ffmpeg"
+    ],
+    "apt": "ffmpeg"
+  }
+}

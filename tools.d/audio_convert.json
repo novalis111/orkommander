@@ -1,0 +1,40 @@
+{
+  "id": "audio_convert",
+  "icon": "🔊",
+  "title": "Audio umwandeln/normalisieren",
+  "subtitle": "Format + Lautstärke-Normalisierung · sox",
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true,
+  "timeout": 600,
+  "cmd": [
+    "bash",
+    "-c",
+    "sox {input} '{out}/konv.{imgfmt}' norm 2>/dev/null || sox {input} '{out}/konv.{imgfmt}'"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Audio-Datei"
+    },
+    {
+      "name": "imgfmt",
+      "type": "select",
+      "label": "Zielformat",
+      "options": [
+        "mp3",
+        "wav",
+        "ogg",
+        "flac"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "requires": {
+    "binaries": [
+      "sox"
+    ],
+    "apt": "sox"
+  }
+}

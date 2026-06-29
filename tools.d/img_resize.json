@@ -1,0 +1,37 @@
+{
+  "id": "img_resize",
+  "icon": "📐",
+  "title": "Bild skalieren",
+  "subtitle": "Auf max. Kantenlänge · ImageMagick",
+  "group": "edit",
+  "out_ext": "jpg",
+  "timeout": 120,
+  "cmd": [
+    "bash",
+    "-c",
+    "convert {input} -resize {maxpx}x{maxpx}\\> {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "Bild"
+    },
+    {
+      "name": "maxpx",
+      "type": "number",
+      "label": "Max. Kantenlänge (px)",
+      "default": 1600
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "convert"
+    ],
+    "apt": "imagemagick"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}

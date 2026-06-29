@@ -1,0 +1,31 @@
+{
+  "id": "html_to_pdf",
+  "icon": "📄",
+  "title": "HTML → PDF",
+  "subtitle": "Webseite/HTML als PDF · WeasyPrint",
+  "group": "media",
+  "out_ext": "pdf",
+  "timeout": 300,
+  "cmd": [
+    "bash",
+    "-c",
+    "weasyprint {input} {outfile}"
+  ],
+  "fields": [
+    {
+      "name": "image",
+      "type": "file",
+      "label": "HTML-Datei"
+    }
+  ],
+  "requires": {
+    "binaries": [
+      "weasyprint"
+    ],
+    "apt": "weasyprint"
+  },
+  "schema_version": 1,
+  "kind": "render",
+  "engine": "cli",
+  "needs_input": true
+}
