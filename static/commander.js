@@ -3521,6 +3521,50 @@ function pvTogglePin(key){
   localStorage.setItem('pvTbPins', JSON.stringify(p));
   cmdPhotoViewerRender();
 }
+// ════════════════════════════════════════════════════════════════════════
+// SSOT IMAGE-TOOL-REGISTRY — EINE Quelle für alle Bild-Werkzeuge. Speist Toolbox UND
+// (perspektivisch) das Rechtsklick-Menü. Jeder Eintrag: {id, label, icon, cat}. Die
+// Ausführung läuft generisch über pvApplyTool(id) → /api/render (tools.d-Plugin auf das
+// aktuelle Viewer-Bild). Neue Tools NUR hier eintragen — Toolbox-Gruppen entstehen daraus.
+// ════════════════════════════════════════════════════════════════════════
+const PV_IMAGE_TOOLS = [
+  // KI-Bild (generativ / Restaurierung)
+  {id:'kontext',        label:'Bearbeiten (Anweisung)', icon:'🪄', cat:'ai-edit'},
+  {id:'upscale',        label:'Hochskalieren',          icon:'🔍', cat:'ai-edit'},
+  {id:'flux_img2img',   label:'Bild aus Bild',          icon:'🖼️', cat:'ai-edit'},
+  {id:'inpaint',        label:'Inpaint (Maske)',        icon:'🩹', cat:'ai-edit'},
+  {id:'outpaint',       label:'Erweitern (Outpaint)',   icon:'🪟', cat:'ai-edit'},
+  {id:'controlnet',     label:'Komposition (ControlNet)', icon:'🎛️', cat:'ai-edit'},
+  {id:'face_swap',      label:'Gesicht einsetzen',      icon:'🧑', cat:'ai-edit'},
+  {id:'supir',          label:'Restaurieren (SUPIR)',   icon:'💎', cat:'ai-edit'},
+  {id:'rembg',          label:'Hintergrund weg',        icon:'✂️', cat:'convert'},
+  // Umwandeln / Werkzeuge (deterministisch)
+  {id:'img_convert',    label:'Format / verkleinern',   icon:'🔁', cat:'convert'},
+  {id:'img_webp',       label:'Als WebP',               icon:'🌐', cat:'convert'},
+  {id:'img_optimize',   label:'Verlustfrei optimieren', icon:'🪶', cat:'convert'},
+  {id:'img_grayscale',  label:'Graustufen',             icon:'◑', cat:'convert'},
+  {id:'images_to_pdf',  label:'Als PDF',                icon:'📄', cat:'convert'},
+  {id:'ocr',            label:'Text auslesen (OCR)',    icon:'🔤', cat:'extract'},
+  {id:'qr_read',        label:'QR/Barcode lesen',       icon:'🔳', cat:'extract'},
+  {id:'exif_info',      label:'Metadaten anzeigen',     icon:'🏷️', cat:'extract'},
+  {id:'exif_strip',     label:'Metadaten entfernen',    icon:'🧹', cat:'extract'},
+];
+const PV_TOOL_CATS = [
+  {cat:'ai-edit',  key:'tools-ai',      label:'KI-Bild'},
+  {cat:'convert',  key:'tools-convert', label:'Umwandeln'},
+  {cat:'extract',  key:'tools-extract', label:'Auslesen'},
+];
+// Tool-Gruppen aus der Registry generieren (eine Gruppe je Kategorie, als Button-Grid).
+function pvToolGroups(){
+  return PV_TOOL_CATS.map(c=>{
+    const tools=PV_IMAGE_TOOLS.filter(t=>t.cat===c.cat);
+    const body=`<div class="pv-tb-grid2">${tools.map(t=>
+      `<button class="pv-tb-btn" data-tool="${esc(t.id)}" title="${esc(t.label)}"><span class="pv-tool-ic">${t.icon}</span>${esc(t.label)}</button>`
+    ).join('')}</div>`;
+    return {key:c.key, label:c.label, body};
+  });
+}
+
 // Liefert die Gruppen-Definitionen (key, label, body-HTML). Reine Daten — Pin-Status entscheidet Platzierung.
 function pvToolboxGroups(rate, reject, rejectCount){
   return [
@@ -3558,12 +3602,7 @@ function pvToolboxGroups(rate, reject, rejectCount){
       `<div class="pv-tb-grid2">
         <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags<kbd>G</kbd></button>
         <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche<kbd>/</kbd></button></div>`},
-    {key:'convert', label:'Konvertieren', body:
-      `<div class="pv-tb-grid2">
-        <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
-        <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
-        <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
-        <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button></div>`},
+    ...pvToolGroups(),   // KI-Bild · Umwandeln · Auslesen aus der SSOT-Registry (pinbar)
     {key:'film', label:'Filmstreifen', cls:'pv-tb-film', body:
       `<div class="pv-film-row"><span class="pv-film-key">Ansicht</span><div class="pv-tb-seg pv-tb-seg-3">
         <button class="pv-seg-btn${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Streifen unten">▬</button>
@@ -3575,13 +3614,15 @@ function pvToolboxGroups(rate, reject, rejectCount){
         <button class="pv-seg-btn${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">L</button></div></div>`},
   ];
 }
-// Eine Gruppe rendern (mit Pin-Toggle in der Kopfzeile).
+// Eine Gruppe rendern (mit Pin-Toggle in der Kopfzeile, Matrix-Style-Glyph via CSS).
 function pvTbGroupHtml(g, pinned){
   return `<div class="pv-tb-group${g.cls?' '+g.cls:''}" data-grp="${g.key}">
     <div class="pv-tb-grp-label">${esc(g.label)}
-      <button class="pv-grp-pin${pinned?' on':''}" data-pin="${g.key}" title="${pinned?'Aus der Toolbox lösen':'An die Toolbox heften'}">${pinned?'📌':'📍'}</button>
+      <button class="pv-grp-pin${pinned?' on':''}" data-pin="${g.key}" aria-pressed="${pinned}" title="${pinned?'Aus der Toolbox lösen':'An die Toolbox heften'}"></button>
     </div>${g.body}</div>`;
 }
+// „Mehr"-Aufklappzustand wird PERSISTIERT (User steuert ihn selbst — Pin/Unpin lässt ihn in Ruhe).
+function pvMoreOpen(){ return localStorage.getItem('pvTbMoreOpen')==='1'; }
 // Body: gepinnte Gruppen oben, ungepinnte unter „Mehr Werkzeuge".
 function pvToolboxBody(rate, reject, rejectCount){
   const groups=pvToolboxGroups(rate, reject, rejectCount);
@@ -3589,8 +3630,8 @@ function pvToolboxBody(rate, reject, rejectCount){
   const pinned=groups.filter(g=>pins.includes(g.key));
   const rest=groups.filter(g=>!pins.includes(g.key));
   const pinnedHtml=pinned.map(g=>pvTbGroupHtml(g, true)).join('') || '<div class="pv-tb-emptyhint">Keine Gruppe angeheftet — unter „Mehr" anheften.</div>';
-  const restHtml=rest.length?`<details class="pv-tb-more pv-tb-more-main"${rest.length<=2?' open':''}>
-    <summary>Mehr Werkzeuge</summary>${rest.map(g=>pvTbGroupHtml(g, false)).join('')}</details>`:'';
+  const restHtml=rest.length?`<details class="pv-tb-more pv-tb-more-main"${pvMoreOpen()?' open':''} data-pv-more>
+    <summary>Mehr Werkzeuge</summary><div class="pv-tb-scroll">${rest.map(g=>pvTbGroupHtml(g, false)).join('')}</div></details>`:'';
   return pinnedHtml + restHtml;
 }
 
@@ -3699,6 +3740,9 @@ function cmdPhotoViewerWire(el){
   el.querySelectorAll('[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
   el.querySelectorAll('[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
   el.querySelectorAll('[data-pin]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvTogglePin(b.dataset.pin); });
+  el.querySelectorAll('[data-tool]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvApplyTool(b.dataset.tool); });  // SSOT-Registry-Tools
+  const moreEl=el.querySelector('[data-pv-more]');
+  if(moreEl) moreEl.ontoggle=()=>{ localStorage.setItem('pvTbMoreOpen', moreEl.open?'1':'0'); };  // Aufklappzustand merken
   el.focus && el.setAttribute('tabindex','0');
   el.focus();
 }
@@ -3879,11 +3923,7 @@ function cmdPvAction(act){
   if(act==='rotate-r'){ pvRotateAndSave(90); return; }
   if(act==='flip-h'){ pvFlipAndSave(); return; }
   if(act==='crop'){ pvCropStart(); return; }
-  // ── tools.d ──
-  if(act==='tool-gray'){ pvApplyTool('img_grayscale'); return; }
-  if(act==='tool-webp'){ pvApplyTool('img_webp'); return; }
-  if(act==='tool-strip-exif'){ pvApplyTool('exif_strip'); return; }
-  if(act==='tool-ocr'){ pvApplyTool('ocr'); return; }
+  // tools.d-Bild-Tools laufen jetzt über die SSOT-Registry (data-tool → pvApplyTool), nicht mehr hier.
 }
 
 function cmdPhotoViewerClose(){

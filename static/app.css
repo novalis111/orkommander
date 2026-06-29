@@ -1855,8 +1855,8 @@ body.pv-active{overflow:hidden}
 /* Info-Panel RECHTS (Toolbox liegt jetzt links) — max-width begrenzt, scrollt bei langem Inhalt. */
 .pv-info{position:absolute; top:64px; right:14px; z-index:var(--z-local-7); width:300px; max-width:34vw;
   max-height:calc(100vh - 200px); overflow-y:auto; scrollbar-width:thin;
-  background:rgba(6,12,13,.86); border:1px solid var(--bd); border-right:2px solid var(--cyan);
-  border-radius:11px; padding:13px 15px; backdrop-filter:blur(8px); box-shadow:0 10px 34px #000a}
+  background:rgba(6,12,13,.62); border:1px solid var(--bd); border-right:2px solid var(--cyan);
+  border-radius:11px; padding:13px 15px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 10px 34px #000a}
 .pv-info-row{display:flex; justify-content:space-between; gap:18px; padding:4px 0; font-size:12.5px;
   font-family:'JetBrains Mono',monospace; border-bottom:1px solid #1d6e6e1f}
 .pv-info-row:last-child{border-bottom:none}
@@ -2102,17 +2102,17 @@ body.pv-active{overflow:hidden}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
 
 /* ── PV-Toolbox (Werkzeug-Widget, rechts, collapsible) ── */
-.pv-toolbox{position:absolute; top:64px; left:14px; bottom:130px; z-index:var(--z-local-9); width:248px;
-  display:flex; flex-direction:column;
-  background:rgba(6,12,13,.88); backdrop-filter:blur(10px);
+/* Höhe folgt dem INHALT (bottom:auto), nur ein Deckel begrenzt sie. „Mehr" darf bis zum
+   Deckel wachsen; danach ist die Box wieder klein. Leicht transluzent (Matrix-Stil). */
+.pv-toolbox{position:absolute; top:64px; left:14px; bottom:auto; max-height:calc(100vh - 200px);
+  z-index:var(--z-local-9); width:248px; display:flex; flex-direction:column;
+  background:rgba(6,12,13,.66); backdrop-filter:blur(16px) saturate(1.1);
   border:1px solid var(--cyan-dim); border-radius:14px;
-  box-shadow:0 20px 60px #000c, 0 0 30px #5fe3d81a;
+  box-shadow:0 20px 60px #000b, 0 0 30px #5fe3d81a;
   transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
-  transform-origin:top left;
-  overflow:hidden}
+  transform-origin:top left; overflow:hidden}
 .pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none}
 .pv-toolbox.open{transform:none; opacity:1}
-.pv-toolbox.open.collapsed{bottom:auto}                                  /* eingeklappt: Höhe folgt dem Header */
 .pv-toolbox.open.collapsed .pv-tb-body{max-height:0; padding-top:0; padding-bottom:0; opacity:0; overflow:hidden}
 .pv-toolbox.open.collapsed .pv-tb-collapse{transform:rotate(180deg)}
 .pv-nochrome .pv-toolbox{opacity:0; pointer-events:none; transition:opacity .25s ease}
@@ -2126,9 +2126,8 @@ body.pv-active{overflow:hidden}
   line-height:1}
 .pv-tb-collapse:hover{color:var(--cyan)}
 
-.pv-tb-body{flex:1; overflow-y:auto; overflow-x:hidden; padding:8px 10px 10px;
-  scrollbar-width:thin; max-height:calc(100vh - 220px);
-  transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
+.pv-tb-body{flex:0 1 auto; overflow-y:auto; overflow-x:hidden; padding:8px 10px 10px;
+  scrollbar-width:thin; transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
 .pv-tb-body::-webkit-scrollbar{width:5px}
 .pv-tb-body::-webkit-scrollbar-thumb{background:var(--bd); border-radius:3px}
 
@@ -2192,14 +2191,30 @@ body.pv-active{overflow:hidden}
 .pv-tb-more-main[open]>summary::before{content:'▾ '}
 .pv-tb-more-main>summary:hover{color:var(--cyan)}
 .pv-tb-more-main[open]>.pv-tb-group{animation:pv-fade-in .2s ease}
-/* Pin-Toggle pro Gruppe (📌 angeheftet / 📍 lösbar) */
-.pv-grp-pin{background:none; border:none; cursor:pointer; font-size:12px; line-height:1; padding:2px 4px;
-  border-radius:5px; opacity:.4; transition:.14s; filter:grayscale(.4)}
+/* Pin-Toggle pro Gruppe — Matrix-Style-Glyph (CSS, kein Emoji). Gefüllter Punkt = angeheftet,
+   hohler Ring = lösbar. Türkis-Glow im Cyber-Grimoire-Stil. */
+.pv-grp-pin{position:relative; width:16px; height:16px; flex-shrink:0; background:none; cursor:pointer;
+  border:1.5px solid var(--cyan-dim); border-radius:50%; padding:0; opacity:.45; transition:.16s}
+.pv-grp-pin::after{content:''; position:absolute; inset:3.5px; border-radius:50%; background:var(--cyan);
+  transform:scale(0); transition:transform .16s cubic-bezier(.3,1.4,.5,1)}
 .pv-tb-group:hover .pv-grp-pin{opacity:.85}
-.pv-grp-pin:hover{opacity:1; background:#5fe3d818; filter:none; transform:scale(1.15)}
-.pv-grp-pin.on{opacity:.9; filter:none}
+.pv-grp-pin:hover{opacity:1; border-color:var(--cyan); box-shadow:0 0 9px #5fe3d855}
+.pv-grp-pin.on{opacity:1; border-color:var(--cyan); box-shadow:0 0 10px #5fe3d877}
+.pv-grp-pin.on::after{transform:scale(1)}
 .pv-tb-emptyhint{font-size:10px; color:var(--ash); opacity:.6; padding:14px 8px; text-align:center; line-height:1.5;
   font-family:'JetBrains Mono',monospace}
+/* Registry-Tool-Buttons: Icon + Label, linksbündig, kompakt (lange Tool-Liste lesbar). */
+.pv-tb-grid2 .pv-tb-btn[data-tool]{justify-content:flex-start; text-align:left; gap:6px;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:10.5px}
+.pv-tool-ic{flex-shrink:0; width:15px; text-align:center; font-size:12px}
+/* Matrix-Scroll-Region für „Mehr Werkzeuge" — eigener Scrollbereich, damit lange Tool-Listen
+   nicht die ganze Toolbox sprengen. Dünne Cyber-Scrollbar. */
+.pv-tb-scroll{max-height:42vh; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; padding-right:2px;
+  margin-top:4px}
+.pv-tb-scroll::-webkit-scrollbar{width:6px}
+.pv-tb-scroll::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--cyan-dim),#0f3a3d);
+  border-radius:3px; box-shadow:0 0 6px #5fe3d822}
+.pv-tb-scroll::-webkit-scrollbar-track{background:#06100f}
 /* Filmstreifen-Settings: Label + Segment je Zeile, sauber ausgerichtet (Matrix-Style). */
 .pv-tb-film{gap:6px}
 .pv-film-row{display:flex; align-items:center; gap:8px}
