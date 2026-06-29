@@ -2792,6 +2792,187 @@ async def sidecar_set(root: str = Form(...), path: str = Form(...),
     return JSONResponse({"meta": cur})
 
 
+# ── Embed-Index-Service (Fundament W0.3) ──
+# Semantischer Datei-Index als regenerierbarer Cache in ~/.cache/orkommander (NIE im
+# Sync-Pfad). EIN Index für semantik/dokument/foto-Suche. Inkrementell (mtime+sha-Skip),
+# numpy-Matmul-Cosine-Ranking (KEIN FAISS — Build-Drift). SSOT bleibt die Datei selbst.
+SEMANTIC_DB = HOME / ".cache" / "orkommander" / "semantic.db"
+_INDEX_EXT = {".txt", ".md", ".markdown", ".rst", ".org", ".tex",
+              ".py", ".js", ".ts", ".jsx", ".tsx", ".json", ".yaml", ".yml",
+              ".html", ".css", ".sh", ".go", ".rs", ".java", ".c", ".cpp", ".h",
+              ".csv", ".log", ".ini", ".toml", ".cfg"}
+_INDEX_MAX_BYTES = 2_000_000          # Text-Dateien <2MB (wie fs_search)
+_INDEX_CHUNK_CHARS = 2000             # Chunk-Größe für Embedding
+
+
+def _semantic_conn():
+    """Öffnet (und initialisiert) die semantic.db. Regenerierbar — Schema-Drop bei Bedarf."""
+    import sqlite3
+    SEMANTIC_DB.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(SEMANTIC_DB))
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chunks ("
+        " path TEXT, root TEXT, rel TEXT, mtime INTEGER, sha TEXT,"
+        " kind TEXT, chunk_idx INTEGER, text TEXT, vector BLOB,"
+        " PRIMARY KEY (path, chunk_idx))")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_path ON chunks(path)")
+    return conn
+
+
+def _file_sha(p: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for blk in iter(lambda: f.read(65536), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def _chunk_text(text: str) -> list[str]:
+    """Zerlegt Text in ~2000-Zeichen-Chunks an Absatzgrenzen (grob, KISS)."""
+    text = text.strip()
+    if len(text) <= _INDEX_CHUNK_CHARS:
+        return [text] if text else []
+    chunks, cur = [], []
+    size = 0
+    for para in text.split("\n\n"):
+        if size + len(para) > _INDEX_CHUNK_CHARS and cur:
+            chunks.append("\n\n".join(cur))
+            cur, size = [], 0
+        cur.append(para)
+        size += len(para)
+    if cur:
+        chunks.append("\n\n".join(cur))
+    return [c for c in chunks if c.strip()]
+
+
+def _semantic_build(base: Path, root: str) -> dict:
+    """Inkrementeller Index-Build über einen Ordner. Skippt unveränderte Dateien
+    (mtime+sha). Embeddet neue/geänderte Chunks via orkoprox_embed. Gibt Statistik."""
+    import struct
+    conn = _semantic_conn()
+    indexed = skipped = removed = 0
+    seen_paths = set()
+    pending: list[tuple] = []          # (path, root, rel, mtime, sha, kind, idx, text)
+    pending_texts: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if not _is_blocked(Path(dirpath) / d)]
+        for fn in filenames:
+            fp = Path(dirpath) / fn
+            if _is_blocked(fp) or fp.suffix.lower() not in _INDEX_EXT:
+                continue
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            if st.st_size > _INDEX_MAX_BYTES:
+                continue
+            spath = str(fp)
+            seen_paths.add(spath)
+            mtime = int(st.st_mtime)
+            row = conn.execute(
+                "SELECT mtime, sha FROM chunks WHERE path=? LIMIT 1", (spath,)).fetchone()
+            if row and row[0] == mtime:
+                skipped += 1
+                continue
+            sha = _file_sha(fp)
+            if row and row[1] == sha:
+                conn.execute("UPDATE chunks SET mtime=? WHERE path=?", (mtime, spath))
+                skipped += 1
+                continue
+            try:
+                text = fp.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            conn.execute("DELETE FROM chunks WHERE path=?", (spath,))
+            rel = str(fp.relative_to(base))
+            for ci, chunk in enumerate(_chunk_text(text)):
+                pending.append((spath, root, rel, mtime, sha, "text", ci, chunk))
+                pending_texts.append(chunk)
+            indexed += 1
+    # Entfernte Dateien aus dem Index löschen
+    for (old_path,) in conn.execute(
+            "SELECT DISTINCT path FROM chunks WHERE path LIKE ?", (str(base) + "%",)).fetchall():
+        if old_path not in seen_paths and Path(old_path).is_relative_to(base):
+            if not Path(old_path).exists():
+                conn.execute("DELETE FROM chunks WHERE path=?", (old_path,))
+                removed += 1
+    # Embeddings in Batches holen + speichern
+    if pending_texts:
+        vecs = orkoprox_embed(pending_texts)
+        for (rowmeta, vec) in zip(pending, vecs):
+            blob = struct.pack(f"{len(vec)}f", *vec)
+            conn.execute(
+                "INSERT OR REPLACE INTO chunks"
+                " (path, root, rel, mtime, sha, kind, chunk_idx, text, vector)"
+                " VALUES (?,?,?,?,?,?,?,?,?)", (*rowmeta, blob))
+    conn.commit()
+    conn.close()
+    return {"indexed": indexed, "skipped": skipped, "removed": removed,
+            "chunks": len(pending_texts)}
+
+
+def _semantic_query(base: Path, query: str, top_k: int = 20) -> list[dict]:
+    """Semantische Suche im Index unter `base`: Query embedden + numpy-Cosine-Rank."""
+    import struct
+    import numpy as np
+    conn = _semantic_conn()
+    rows = conn.execute(
+        "SELECT path, rel, chunk_idx, text, vector FROM chunks WHERE path LIKE ?",
+        (str(base) + "%",)).fetchall()
+    conn.close()
+    if not rows:
+        return []
+    qvec = np.asarray(orkoprox_embed([query])[0], dtype=np.float32)
+    qn = qvec / (np.linalg.norm(qvec) + 1e-9)
+    mat = np.stack([
+        np.frombuffer(r[4], dtype=np.float32) for r in rows])
+    mat = mat / (np.linalg.norm(mat, axis=1, keepdims=True) + 1e-9)
+    scores = mat @ qn
+    order = np.argsort(-scores)[:top_k]
+    out = []
+    for i in order:
+        r = rows[int(i)]
+        out.append({"path": r[0], "rel": r[1], "chunk_idx": r[2],
+                    "snippet": (r[3] or "")[:240], "score": round(float(scores[int(i)]), 4)})
+    return out
+
+
+@app.post(f"{ROOT}/api/semantic/build")
+async def semantic_build(root: str = Form(...), path: str = Form("")) -> JSONResponse:
+    """Baut/aktualisiert den semantischen Index über einen lokalen Ordner (inkrementell)."""
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(400, "Kein Ordner")
+    loop = asyncio.get_event_loop()
+    try:
+        stats = await loop.run_in_executor(None, lambda: _semantic_build(base, root))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Index-Build fehlgeschlagen: {str(e)[:140]}")
+    return JSONResponse(stats)
+
+
+@app.get(f"{ROOT}/api/semantic/search")
+async def semantic_search(root: str = "", path: str = "", q: str = "",
+                          top_k: int = 20) -> JSONResponse:
+    """Semantische Suche im Index unter dem Ordner (Bedeutung, nicht Substring)."""
+    q = q.strip()
+    if not q:
+        return JSONResponse({"hits": []})
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    base = _safe(root, path)
+    loop = asyncio.get_event_loop()
+    try:
+        hits = await loop.run_in_executor(
+            None, lambda: _semantic_query(base, q, min(top_k, 50)))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Suche fehlgeschlagen: {str(e)[:140]}")
+    return JSONResponse({"hits": hits})
+
+
 @app.post(f"{ROOT}/api/fs/save")
 async def fs_save(root: str = Form(...), path: str = Form(...),
                   content: str = Form("")) -> JSONResponse:    # leerer Inhalt ist erlaubt
