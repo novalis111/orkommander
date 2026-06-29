@@ -2356,6 +2356,23 @@ def _is_mounted(path: Path) -> bool:
     return subprocess.run(["mountpoint", "-q", str(path)], capture_output=True).returncode == 0
 
 
+def _restore_mounts() -> None:
+    """Beim Server-Start vorhandene, noch AKTIVE rclone-Mounts wieder in ROOTS aufnehmen.
+    ROOTS lebt nur im Speicher — ohne das wäre nach jedem Restart der Mount 'verschwunden'
+    (Mount auf Platte da, aber dem Server unbekannt). Macht Mounts restart-fest."""
+    if not MOUNTS_DIR.is_dir():
+        return
+    for d in MOUNTS_DIR.iterdir():
+        try:
+            if d.name.startswith("rc_") and d.is_dir() and _is_mounted(d):
+                ROOTS[f"mnt_{d.name}"] = d   # rc_<name> -> mnt_rc_<name>
+        except OSError:
+            continue
+
+
+_restore_mounts()
+
+
 def _gvfs_ready() -> bool:
     """gio/SMB braucht laufenden gvfsd-fuse + DBus-Session-Bus (siehe systemd-Override gvfs.conf)."""
     import subprocess
