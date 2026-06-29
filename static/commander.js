@@ -4288,29 +4288,27 @@ async function pvRotateAndSave(deg){
     ctx.translate(cv.width/2,cv.height/2); ctx.rotate(rad);
     ctx.drawImage(src,-src.naturalWidth/2,-src.naturalHeight/2);
     if(t) t.remove();
+    // Im ORIGINAL-Format + unter ORIGINAL-Namen exportieren → in-place überschreiben,
+    // KEINE _r90-Kopien, die den Ordner fluten (Owner). JPEG bleibt JPEG, PNG bleibt PNG.
+    const origName=c.rel.split('/').pop();
+    const ext=(origName.split('.').pop()||'png').toLowerCase();
+    const mime=(ext==='jpg'||ext==='jpeg')?'image/jpeg':(ext==='webp')?'image/webp':'image/png';
     cv.toBlob(async(blob)=>{
       const folder=c.rel.split('/').slice(0,-1).join('/');
-      const baseN=c.rel.split('/').pop().replace(/\.[^.]+$/,'');
-      const name=baseN+(deg>0?'_r90':'_l90')+'.png';
       const fd=new FormData(); fd.append('root',c.root); fd.append('path',folder);
-      fd.append('name',name); fd.append('image',blob,name);
-      let r;
+      fd.append('name',origName); fd.append('image',blob,origName); fd.append('overwrite','1');
       try{ const resp=await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd});
         if(!resp.ok) throw new Error('HTTP '+resp.status);
-        r=await resp.json();
+        await resp.json();
       }catch(e){
         if(liveImg) liveImg.style.transform=`translate(${PV.x||0}px,${PV.y||0}px) scale(${PV.scale||1})`;  // Animation zurück
         toast('⚠','Speichern fehlgeschlagen',''+e,null,null,true); return;
       }
-      toast('💾','Gedreht gespeichert',r.name||name,null,null,false);
-      // 3) Ergebnis in den Viewer holen: in die Liste einfügen + dorthin springen (sofort sichtbar).
-      const newRel=r.rel || (folder?folder+'/':'')+ (r.name||name);
-      const exists=PV.list.findIndex(x=>x.root===c.root && x.rel===newRel);
-      if(exists>=0){ PV.idx=exists; }
-      else { PV.list.splice(PV.idx+1,0,{root:c.root, rel:newRel}); PV.idx=PV.idx+1; }
-      pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
+      toast('🔄','Gedreht',origName,null,null,false);
+      // Dasselbe Bild neu laden (Cache umgehen) — kein neuer Listeneintrag, kein Fluten.
+      PV._full=false; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
       if(typeof cmdLoad==='function' && typeof CMD!=='undefined') cmdLoad(CMD.active);
-    },'image/png');
+    }, mime, 0.92);
   };
   src.onerror=()=>{ if(t) t.remove();
     if(liveImg) liveImg.style.transform=`translate(${PV.x||0}px,${PV.y||0}px) scale(${PV.scale||1})`;
@@ -4361,17 +4359,21 @@ function pvCropApply(box,img){
     const cv=document.createElement('canvas'); cv.width=Math.round(sw); cv.height=Math.round(sh);
     cv.getContext('2d').drawImage(full,sx,sy,sw,sh,0,0,sw,sh);
     $('#pv-crop')?.remove(); PV.cropActive=false;
+    // In-place überschreiben (Original-Name+Format) — keine _crop-Kopien, die den Ordner fluten.
+    const origName=c.rel.split('/').pop();
+    const ext=(origName.split('.').pop()||'png').toLowerCase();
+    const mime=(ext==='jpg'||ext==='jpeg')?'image/jpeg':(ext==='webp')?'image/webp':'image/png';
     cv.toBlob(async(blob)=>{
       const folder=c.rel.split('/').slice(0,-1).join('/');
-      const base=c.rel.split('/').pop().replace(/\.[^.]+$/,'');
-      const name=base+'_crop.png';
       const fd=new FormData(); fd.append('root',c.root); fd.append('path',folder);
-      fd.append('name',name); fd.append('image',blob,name);
-      try{ const r=await (await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd})).json();
-        toast('💾','Crop gespeichert',r.name||name,null,null,false);
+      fd.append('name',origName); fd.append('image',blob,origName); fd.append('overwrite','1');
+      try{ const resp=await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd});
+        if(!resp.ok) throw new Error('HTTP '+resp.status); await resp.json();
+        toast('✂','Zugeschnitten',origName,null,null,false);
+        PV._full=false; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
         if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(CMD.active); }
       }catch(e){ toast('⚠','Speichern fehlgeschlagen',''+e,null,null,true); }
-    },'image/png');
+    }, mime, 0.92);
   };
   full.onerror=()=>toast('⚠','Bild nicht ladbar','',null,null,true);
   full.src=pvRawUrl();
