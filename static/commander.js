@@ -2767,7 +2767,8 @@ async function cmdMountManager(){
     }catch(e){ /* Provider-Endpoint optional */ }
     const provSec=provHtml?`<div class="mnt-sec"><div class="mnt-h">🔗 SaaS / Provider</div>${provHtml}
       <div class="mnt-empty">API-Adapter (kein Mount) — zeigt externe Dienste als Dateibaum. Aktiv via Key in <code>.env</code>.</div></div>`:'';
-    body.innerHTML=`${provSec}<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}</div>
+    body.innerHTML=`${provSec}<div class="mnt-sec"><div class="mnt-h">☁ Cloud / Netzwerk (rclone)</div>${cloud}
+        <button class="mnt-btn mnt-cloud-add" id="cloud-wizard">＋ Nextcloud / Cloud verbinden (geführt)</button></div>
       <div class="mnt-sec"><div class="mnt-h">🔌 Wechseldatenträger</div>${usb}</div>
       <div class="mnt-sec"><div class="mnt-h">🖧 Netzwerk-Freigabe (SMB)</div>
         <div class="mnt-smb">
@@ -2788,6 +2789,7 @@ async function cmdMountManager(){
     $('#smb-pass')&&($('#smb-pass').onkeydown=e=>{ e.stopPropagation(); if(e.key==='Enter') smbGo.click(); });
     $('#smb-url')&&($('#smb-url').onkeydown=e=>e.stopPropagation());
     $('#smb-user')&&($('#smb-user').onkeydown=e=>e.stopPropagation());
+    const cw=$('#cloud-wizard'); if(cw) cw.onclick=()=>cmdCloudWizard(refresh);
     body.querySelectorAll('[data-mount-rc]').forEach(b=>b.onclick=()=>doMount('rclone', b.dataset.mountRc, b));
     body.querySelectorAll('[data-mount-usb]').forEach(b=>b.onclick=()=>doMount('usb', b.dataset.mountUsb, b));
     body.querySelectorAll('[data-prov-open]').forEach(b=>b.onclick=()=>{   // SaaS-Provider in aktivem Pane öffnen
@@ -2809,6 +2811,98 @@ async function cmdMountManager(){
     if(d.root_key) sideGo(d.root_key, '');        // direkt hinspringen
   };
   refresh();
+}
+
+// ── Geführter Cloud-Mount-Assistent (Nextcloud/WebDAV) ──
+// Legt ein rclone-WebDAV-Remote an + mountet live (FUSE, KEIN Voll-Sync). Begleitet
+// Schritt für Schritt; erklärt App-Passwort; Orko-Hilfe-Knopf. onDone() = Liste neu laden.
+function cmdCloudWizard(onDone){
+  let el=$('#cloud-wiz'); if(el) el.remove();
+  el=document.createElement('div'); el.id='cloud-wiz'; el.className='scrim open cw-scrim';
+  // Default-Name aus Host ableiten, sobald URL getippt wird.
+  el.innerHTML=`
+    <div class="cw-box">
+      <div class="cw-head"><span class="cw-ic">☁</span><h2>Cloud verbinden</h2>
+        <button class="cw-help" id="cw-help" title="Orko erklärt's">✨ Hilfe</button>
+        <button class="cw-x" id="cw-x" title="Schließen">✕</button></div>
+      <div class="cw-intro">Bindet einen Cloud-Ordner <b>live</b> ein — die Dateien bleiben in der Cloud,
+        nichts wird komplett heruntergeladen (nur Geöffnetes wird kurz zwischengespeichert).</div>
+      <div class="cw-field">
+        <label>Anbieter</label>
+        <div class="cw-providers">
+          <button class="cw-prov on" data-prov="nextcloud">☁ Nextcloud</button>
+          <button class="cw-prov" data-prov="owncloud">☁ ownCloud</button>
+          <button class="cw-prov" data-prov="webdav">🌐 WebDAV (allgemein)</button>
+        </div>
+      </div>
+      <div class="cw-field">
+        <label for="cw-host">Server-Adresse</label>
+        <input id="cw-host" placeholder="https://cloud.example.com" autocomplete="off">
+        <small class="cw-hint" id="cw-urlhint">Nextcloud: nur die Basis-Adresse — den WebDAV-Pfad ergänze ich automatisch.</small>
+      </div>
+      <div class="cw-row2">
+        <div class="cw-field"><label for="cw-user">Benutzername</label>
+          <input id="cw-user" placeholder="dein-login" autocomplete="off"></div>
+        <div class="cw-field"><label for="cw-pass">App-Passwort</label>
+          <input id="cw-pass" type="password" placeholder="App-Passwort" autocomplete="new-password"></div>
+      </div>
+      <div class="cw-apphint">🔐 <b>Nicht dein normales Passwort!</b> Erstelle in Nextcloud ein App-Passwort:
+        <i>Einstellungen → Sicherheit → „App-Passwort/Token erstellen"</i>. Das kannst du jederzeit einzeln widerrufen.</div>
+      <div class="cw-field"><label for="cw-name">Name in orkommander</label>
+        <input id="cw-name" placeholder="meine-cloud" autocomplete="off">
+        <small class="cw-hint">Erscheint als Mountpoint in der Seitenleiste.</small></div>
+      <div class="cw-err" id="cw-err"></div>
+      <div class="cw-bar">
+        <button class="cw-cancel" id="cw-cancel">Abbrechen</button>
+        <button class="cw-go" id="cw-go">▸ Verbinden & einbinden</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const close=()=>el.remove();
+  el.onclick=(ev)=>{ if(ev.target===el) close(); };
+  $('#cw-x').onclick=close; $('#cw-cancel').onclick=close;
+  overlayEsc&&overlayEsc(el, close);
+  ['cw-host','cw-user','cw-pass','cw-name'].forEach(id=>{ const e=$('#'+id); if(e) e.onkeydown=ev=>ev.stopPropagation(); });
+  let prov='nextcloud';
+  el.querySelectorAll('.cw-prov').forEach(b=> b.onclick=()=>{ prov=b.dataset.prov;
+    el.querySelectorAll('.cw-prov').forEach(x=>x.classList.toggle('on', x===b));
+    $('#cw-urlhint').textContent = prov==='webdav'
+      ? 'Volle WebDAV-URL inkl. Pfad eingeben.'
+      : 'Nur die Basis-Adresse — den WebDAV-Pfad ergänze ich automatisch.'; });
+  // Name aus Host vorschlagen
+  $('#cw-host').oninput=()=>{ const n=$('#cw-name'); if(n.dataset.touched) return;
+    try{ const h=new URL($('#cw-host').value).hostname.split('.')[0]; if(h) n.value=h.toLowerCase().replace(/[^a-z0-9_-]/g,''); }catch(e){} };
+  $('#cw-name').oninput=function(){ this.dataset.touched='1'; };
+  // Orko-Hilfe
+  $('#cw-help').onclick=()=>toast('✨','Cloud verbinden',
+    'Server-Adresse = Login-URL deiner Cloud. Benutzer = dein Login. App-Passwort in der Cloud unter Sicherheit erstellen (nie das Hauptpasswort). Dann „Verbinden".', null,null,false);
+
+  $('#cw-go').onclick=async()=>{
+    const host=$('#cw-host').value.trim(), user=$('#cw-user').value.trim(),
+          pass=$('#cw-pass').value, name=$('#cw-name').value.trim();
+    const err=$('#cw-err'); err.textContent='';
+    if(!host||!user||!pass||!name){ err.textContent='Bitte alle Felder ausfüllen.'; return; }
+    if(!/^[a-z0-9_-]+$/i.test(name)){ err.textContent='Name nur Buchstaben/Zahlen/_/-.'; return; }
+    // Nextcloud/ownCloud: WebDAV-Pfad automatisch ergänzen, wenn nur Basis-URL.
+    let url=host.replace(/\/+$/,'');
+    if((prov==='nextcloud'||prov==='owncloud') && !/remote\.php/.test(url)){
+      url=`${url}/remote.php/dav/files/${encodeURIComponent(user)}/`;
+    }
+    const go=$('#cw-go'); go.disabled=true; go.textContent='⟳ verbinde …';
+    try{
+      const fd=new FormData();
+      fd.append('provider',prov); fd.append('name',name); fd.append('url',url);
+      fd.append('user',user); fd.append('password',pass);
+      const r=await fetch(`${ROOT}/api/mounts/cloud-setup`,{method:'POST',body:fd});
+      if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){}
+        err.textContent=m; go.disabled=false; go.textContent='▸ Verbinden & einbinden'; return; }
+      const d=await r.json();
+      toast('☁','Cloud eingebunden', (d.label||name)+(d.pending?' (erscheint gleich)':''), null,null,false);
+      ROOTS_CACHE=null; renderTree(); if(d.root_key) sideGo(d.root_key,'');
+      close(); if(onDone) onDone();
+    }catch(e){ err.textContent='Verbindung fehlgeschlagen.'; go.disabled=false; go.textContent='▸ Verbinden & einbinden'; }
+  };
+  $('#cw-host').focus();
 }
 async function treeRenderLevel(container, path, depth){
   if(!container) return;

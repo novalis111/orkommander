@@ -2473,6 +2473,66 @@ async def mounts_mount(kind: str = Form(...), name: str = Form(""),
     raise HTTPException(400, "Unbekannter Mount-Typ")
 
 
+@app.post(f"{ROOT}/api/mounts/cloud-setup")
+async def mounts_cloud_setup(provider: str = Form(...), name: str = Form(...),
+                             url: str = Form(...), user: str = Form(...),
+                             password: str = Form(...)) -> JSONResponse:
+    """Geführter Cloud-Mount (Nextcloud/WebDAV): legt EIN rclone-WebDAV-Remote an und
+    mountet es live (FUSE, kein Voll-Sync). Passwort wird via `rclone obscure` verschleiert
+    abgelegt (rclone-Standard) und NIE im Klartext geloggt.
+
+    provider: 'nextcloud' | 'owncloud' | 'webdav'. url: Basis-URL (Nextcloud:
+    https://host/remote.php/dav/files/<user>/). Danach erscheint mnt_rc_<name> als Root.
+    """
+    name = name.strip()
+    if not _RNAME_RE.match(name):
+        raise HTTPException(400, "Ungültiger Remote-Name (nur a-z, 0-9, _-)")
+    if name in {r["name"] for r in _rclone_remotes()}:
+        raise HTTPException(409, f"Remote '{name}' existiert schon — anderen Namen wählen oder direkt mounten")
+    url = url.strip()
+    if not (url.startswith("https://") or url.startswith("http://")):
+        raise HTTPException(400, "URL muss mit http(s):// beginnen")
+    vendor = {"nextcloud": "nextcloud", "owncloud": "owncloud"}.get(provider, "other")
+    # Passwort verschleiern (rclone obscure) — Eingabe via stdin, nicht als Argument (Prozessliste!).
+    try:
+        obsc = await asyncio.create_subprocess_exec(
+            "rclone", "obscure", "-",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await obsc.communicate(password.encode())
+        if obsc.returncode != 0:
+            raise HTTPException(500, "rclone obscure fehlgeschlagen")
+        obscured = out.decode().strip()
+    except FileNotFoundError:
+        raise HTTPException(503, "rclone ist nicht installiert")
+    # Remote anlegen (config create) — obscured Passwort, kein Klartext in der Prozessliste.
+    create = await asyncio.create_subprocess_exec(
+        "rclone", "config", "create", name, "webdav",
+        "url", url, "vendor", vendor, "user", user, "pass", obscured,
+        "--obscure", "false",   # pass ist schon obscured
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    _o, cerr = await create.communicate()
+    if create.returncode != 0:
+        raise HTTPException(502, f"Remote anlegen fehlgeschlagen: {cerr.decode()[:160]}")
+    # Jetzt mounten (gleiche Logik wie mounts_mount kind=rclone).
+    mp = MOUNTS_DIR / f"rc_{name}"
+    mp.mkdir(parents=True, exist_ok=True)
+    RCLONE_CACHE.mkdir(parents=True, exist_ok=True)
+    await asyncio.create_subprocess_exec(
+        "rclone", "mount", f"{name}:", str(mp), "--daemon", "--daemon-wait", "20s",
+        "--vfs-cache-mode", "full", "--dir-cache-time", "30s", "--poll-interval", "10s",
+        "--vfs-cache-max-age", "12h", "--vfs-cache-max-size", "10G",
+        "--cache-dir", str(RCLONE_CACHE),
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    for _ in range(30):
+        await asyncio.sleep(0.5)
+        if _is_mounted(mp):
+            ROOTS[f"mnt_rc_{name}"] = mp
+            return JSONResponse({"ok": True, "root_key": f"mnt_rc_{name}", "label": name})
+    # Daemon läuft weiter; Mount erscheint gleich. Remote ist angelegt -> kein harter Fehler.
+    ROOTS[f"mnt_rc_{name}"] = mp
+    return JSONResponse({"ok": True, "pending": True, "root_key": f"mnt_rc_{name}", "label": name})
+
+
 @app.post(f"{ROOT}/api/mounts/unmount")
 async def mounts_unmount(root_key: str = Form(...)) -> JSONResponse:
     import subprocess
