@@ -9,8 +9,12 @@ Rechtsklick → das passende Werkzeug läuft. Selbst gehostet, ohne Cloud-Zwang.
 
 ## Was es kann
 
-- **Two-Pane-Commander**: Tabs pro Pane (Dateien · Markdown-Editor · KI-Chat), Maus + Tastatur
+- **Two-Pane-Commander**: Tabs pro Pane (Dateien · Markdown-Editor · KI-Chat · **Foto-Cockpit**), Maus + Tastatur
   (Total-Commander-Defaults: F3–F8, Tab, Strg+T/W) + Touch.
+- **Foto-Cockpit** (Bild öffnen → eigener Tab): 1:1-Pixel-Viewer (Zoom/Pan/Fit), EXIF-Overlay,
+  RGB-Histogramm, Pixel-Lupe, Sterne-Rating + Pick/Reject (als XMP/Sidecar, Lightroom-kompatibel),
+  KI-Vision-Tags & Caption, **semantische Foto-Suche** („Strand bei Sonnenuntergang") und
+  **Geo-Weltkarte** (offline-Vektor, optional OSM-Tiles) — alles Tastatur-First.
 - **60+ Werkzeuge per Rechtsklick** — dateityp-erkannt:
   - **Bild**: KI-Generierung/Edit/Upscale/Inpaint/Outpaint (FLUX) · WebP/HEIC/SVG/Format · Metadaten
   - **PDF**: OCR-durchsuchbar · Text · komprimieren · Seiten · drehen · → Bilder

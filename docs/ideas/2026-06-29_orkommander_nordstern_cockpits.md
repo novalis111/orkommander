@@ -3,9 +3,31 @@ plan_id: 2026-06-29_orkommander_nordstern_cockpits
 repo: orkommander
 created: '2026-06-29'
 updated: '2026-06-29'
-status: approved
+status: completed
 owner: ingo
 external_blockers: []
+wrap_2026-06-29: >-
+  Welle 1 (Foto-Cockpit) GRÜN + live deployt (orkommander.service, 127.0.0.1:7860).
+  Commits: 68be01c (Pre-Push-Gates ENTERPRISE GRADE — Owner-Direktive mid-welle, war
+  KEIN Gate/Hook/Test im Repo), d695108 (photo-Pane Viewer + EXIF/Histogramm/Lupe/
+  Rating + photo/* Routen), 0f45bd0 (Geo-Karte Leaflet vendored + semantische Foto-
+  Suche). Geliefert: photo-Tab via registerPaneType (1:1-Pixel-Zoom/Pan/Fit, Tastatur-
+  First Space/←→/+/-/0/F/I/H/L/M/0-5/P/X/G), EXIF-Overlay + RGB-Histogramm + Pixel-
+  Lupe, Sterne-Rating+Pick/Reject via Sidecar+XMP-Roundtrip, KI-Vision-Tags/Caption
+  (orkoprox vision_x, AI-Act-Badge), semantische Foto-Suche (Caption->embed->Cosine
+  in semantic.db kind='photo', DRY: ein Index/numpy-Cosine, kein FAISS), Geo-Weltkarte
+  HYBRID (Leaflet 1.9.4 vendored, OSM nur mit ENABLE_OSM_TILES). Generativ +
+  Gesichts-Cluster ehrlich gegated (501-Anschluss, Art.9/AI-Act, default OFF).
+  photo_routes.py entkoppelt via register_photo_routes(app, deps). PT plan 70 -> real
+  ~62 (W0-Fundament sparte massiv; +Gates ausserhalb Plan-PT). Live-Verify: alle 8
+  photo-Routen mit echtem Bild grün (Sidecar+XMP verifiziert), Foto-Suche semantischer
+  Rank korrekt am echten orkoprox (Meer->strand 0.64, Gipfel->berg 0.82), Chrome-MCP
+  voller Flow (EXIF+Histogramm+Geo 3 Pins, 0 Konsolen-Fehler). make check ALLE GRÜN.
+  Owner-TODOs: ENABLE_OSM_TILES/ENABLE_PHOTO_GENERATIVE/ENABLE_FACE_CLUSTER in .env
+  bewusst aktivieren wenn gewünscht (default OFF). HUB-RESTPOSTEN: Compendium-Promotion
+  (register_*_routes(deps)-Muster, semantic.db kind-Filter-DRY, Gate-Baseline-Pattern),
+  nächster Wellen-Schnitt (W2 System+Daten-Cockpit), sync_wave_status.py kennt Repo-
+  Slug 'orkommander' nicht (Hub-Skript-Registry ergänzen).
 waves:
   - wave_id: 0
     name: Fundament (Pane-Kernel, KI-Layer, Sidecar, Embed-Index, Grid/Gauge, PWA+StrgW)
@@ -71,6 +93,7 @@ waves:
       NIE importiert; openLightbox langfristig deprecaten). Sidecar SSOT +
       Cache-Index. Disziplin-Deckel: Auto-Enhance/rembg/RAW = One-Shot/Preview,
       KEIN Develop-Ausbau (sonst Spezialsoftware = 20%).
+    status: completed
   - wave_id: 2
     name: System-Cockpit + Daten-Cockpit (gleichrangig, disjunkt)
     inventur: >-

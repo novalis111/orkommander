@@ -107,6 +107,10 @@ ORKOPROX_MODEL=chat
 # ORKO_USERS=name:pbkdf2hash,...
 # Mission-Control / tmux-Agent-Spawn (optional, RCE — nur vertrautes Netz):
 # ENABLE_TMUX_SPAWN=true
+# Foto-Cockpit (alle default AUS):
+# ENABLE_OSM_TILES=true        # Geo-Karte mit OpenStreetMap-Kacheln (sonst offline-Vektor)
+# ENABLE_PHOTO_GENERATIVE=true # generatives Inpaint/Outpaint (braucht Bild-Gen-Endpoint)
+# ENABLE_FACE_CLUSTER=true     # Gesichts-Cluster — DSGVO Art. 9 (besondere Kategorie), Einwilligung nötig
 ```
 
 ## 5. Passwort-Auth (optional)
