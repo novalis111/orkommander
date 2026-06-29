@@ -3236,7 +3236,7 @@ function isPhotoRel(rel){ const m=/\.([a-z0-9]+)$/i.exec(rel||''); return m && P
 const PV = {
   open:false, root:'', list:[], idx:0, filter:'all',  // filter: all|stars|reject
   scale:1, x:0, y:0, fit:'fit', natW:0, natH:0,
-  showInfo:false, showHist:false, showPanel:null,      // panel: null|'hist'|'geo'|'tags'
+  showInfo:false, showHist:false, showPanel:null, loupe:false,   // panel: null|'hist'|'geo' · loupe = Cursor-Overlay
   chrome:true,                                          // Topbar/Filmstrip sichtbar?
   exif:null, hist:null, meta:null, _hideTimer:null, _drag:null,
 };
@@ -3328,8 +3328,9 @@ function cmdPhotoViewerWire(el){
   stage.onpointerdown=(ev)=>{ if(ev.button!==0) return; PV._drag={x:ev.clientX,y:ev.clientY,ox:PV.x,oy:PV.y};
     stage.setPointerCapture(ev.pointerId); stage.classList.add('grab'); };
   stage.onpointermove=(ev)=>{ if(PV._drag){ PV.x=PV._drag.ox+(ev.clientX-PV._drag.x); PV.y=PV._drag.oy+(ev.clientY-PV._drag.y); pvApply(); }
-    if(PV.showPanel==='loupe') cmdPvLoupe(ev); pvChromeWake(); };
+    if(PV.loupe) cmdPvLoupe(ev); pvChromeWake(); };
   stage.onpointerup=(ev)=>{ if(PV._drag){ PV._drag=null; stage.classList.remove('grab'); try{stage.releasePointerCapture(ev.pointerId);}catch(_){}} };
+  stage.onpointerleave=()=>{ const lp=$('#photo-viewer [data-pv-loupe]'); if(lp) lp.style.display='none'; };
   stage.ondblclick=()=>{ if(PV.fit==='100') pvFit(); else pvFull(); };
 
   el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv); });
@@ -3535,10 +3536,21 @@ function cmdPvRenderInfo(){
 
 // ── Sekundär-Panel (Histogramm / Geo / Lupe) ──
 function pvTogglePanel(which){
+  // Die Lupe ist KEIN Seitenpanel, sondern ein Cursor-Overlay (folgt der Maus über
+  // dem Bild). Sie darf kein leeres .pv-panel öffnen.
+  if(which==='loupe'){ return pvToggleLoupe(); }
   PV.showPanel = (PV.showPanel===which) ? null : which;
   cmdPhotoViewerRender();
   if(PV.showPanel==='hist') cmdPvLoadHist();
   if(PV.showPanel==='geo') cmdPvRenderGeo();
+}
+// Lupe ein/aus: Cursor-Overlay (vergrößerter Pixel-Ausschnitt beim Hovern). Kein Panel.
+function pvToggleLoupe(){
+  PV.loupe=!PV.loupe;
+  const lp=$('#photo-viewer [data-pv-loupe]');
+  if(lp && !PV.loupe) lp.style.display='none';
+  const el=$('#photo-viewer'); if(el) el.classList.toggle('pv-loupe-on', PV.loupe);
+  if(PV.loupe) toast('🔍','Lupe an','Maus über das Bild bewegen — nochmal L zum Ausschalten');
 }
 async function cmdPvLoadHist(){
   const c=pvCur();
