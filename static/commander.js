@@ -50,6 +50,27 @@ function cmdUpdateHash(){
   cmdSaveSession();                       // gleicher Zustand persistiert (ueberlebt Reload ohne Hash)
 }
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
+
+// ── Pane-Typ-Registry (Fundament W0.5) ──
+// Polymorphe Panes: jeder Tab hat einen `type`. Statt den Dispatch in cmdRender/tabIcon/
+// tabLabel hartzucodieren, registrieren Pane-Typen sich hier. Ein neues Cockpit (photo,
+// data, sysmon, git, docs, omni) braucht dann nur registerPaneType(...) — KEIN Editieren
+// von cmdRender. Default-Typ ist 'files' (klassische Datei-Liste, render=null = Inline-Pfad).
+//   spec: { type, icon, label(tb)->string, render(i,box,tabbar) | null }
+const PANE_TYPES = {};
+function registerPaneType(spec){ PANE_TYPES[spec.type] = spec; }
+function paneSpec(tb){ return PANE_TYPES[tb && tb.type] || PANE_TYPES.files; }
+
+// Bestehende Typen registrieren (verhaltensneutral — identisch zum bisherigen Hardcode).
+registerPaneType({ type:'files', icon:'📁',
+  label:(tb)=> (tb.path.split('/').pop()||tb.root), render:null });
+registerPaneType({ type:'editor', icon:'📝',
+  label:(tb)=> (tb.path.split('/').pop()||'Editor'),
+  render:(i,box,tabbar)=> cmdRenderEditor(i, box, tabbar) });
+registerPaneType({ type:'chat', icon:'💬',
+  label:(tb)=> (tb.title||'Chat'),
+  render:(i,box,tabbar)=> cmdRenderChat(i, box, tabbar) });
+
 // Entprelltes Hash-Update bei Cursor-Bewegung/Pane-Wechsel (kein replaceState pro Tastendruck).
 let _hashTimer=null;
 function cmdUpdateHashSoon(){ clearTimeout(_hashTimer); _hashTimer=setTimeout(cmdUpdateHash, 400); }
@@ -642,16 +663,14 @@ function cmdRender(i){
   // (sonst springt die Liste bei jedem Klick/Select nach oben).
   const prevList=box.querySelector('.cmd-list'); const prevScroll=prevList?prevList.scrollTop:0;
   const rootSel=CMD.roots.map(([k,l])=>`<option value="${k}" ${k===t.root?'selected':''}>${l}</option>`).join('');
-  // Tab-Leiste
-  const tabIcon=(tb)=> tb.type==='editor'?'📝':tb.type==='chat'?'💬':'📁';
-  const tabLabel=(tb)=> tb.type==='editor'?(tb.path.split('/').pop()||'Editor')
-                      : tb.type==='chat'?(tb.title||'Chat')
-                      : (tb.path.split('/').pop()||tb.root);
+  // Tab-Leiste (Icon + Label über die Pane-Typ-Registry — neue Cockpits ohne cmdRender-Edit)
+  const tabIcon=(tb)=> paneSpec(tb).icon;
+  const tabLabel=(tb)=> paneSpec(tb).label(tb);
   const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab t-${tb.type||'files'} ${ti===p.at?'on':''}" data-t="${ti}"><span class="ct-ic">${tabIcon(tb)}</span>${esc(tabLabel(tb))}<i data-ct="${ti}" title="Tab schließen">×</i></span>`).join('')
     +`<span class="cmd-tab add" data-newtab="1" title="Neuer Tab (Strg+T)">+</span>`;
-  // ── Polymorphe Panes: editor-/chat-Tabs haben eigenen Render-Pfad (nicht die Datei-Liste) ──
-  if(t.type==='editor'){ return cmdRenderEditor(i, box, tabbar); }
-  if(t.type==='chat'){ return cmdRenderChat(i, box, tabbar); }
+  // ── Polymorphe Panes: Typen mit eigenem Render-Pfad (editor/chat/…) über die Registry ──
+  const spec=paneSpec(t);
+  if(spec.render){ return spec.render(i, box, tabbar); }
   // t.entries IST bereits sortiert (cmdSortEntries beim Laden) -> direkt iterieren,
   // Index stimmt mit cur/sel ueberein (kein Huepfen bei Tastatur-Navigation).
   const s = cmdSort(t);
@@ -2083,6 +2102,10 @@ function cmdKeys(ev){
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
+  // Strg+W = aktiven Tab schliessen (greift NUR als installierte PWA/standalone — im Browser-Tab
+  // ist Strg+W ein geschuetzter Shortcut, den der Browser selbst verarbeitet; preventDefault ist
+  // dort wirkungslos und der Handler ein harmloser No-Op).
+  if(mod && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }
   if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }  // Strg+Shift+T = Tab wiederherstellen
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
