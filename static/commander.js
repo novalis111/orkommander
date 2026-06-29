@@ -3589,6 +3589,7 @@ function pvVisibleIdxs(){
   return PV.list.map((_,i)=>i);
 }
 function pvGo(delta){
+  if(PV.mapLoading) return;   // Karte lädt im Vordergrund -> kein Durchblättern (sieht man nicht)
   const vis=pvVisibleIdxs(); if(!vis.length) return;
   let pos=vis.indexOf(PV.idx); if(pos<0) pos=0;
   pos=(pos+delta+vis.length)%vis.length; PV.idx=vis[pos];
@@ -3854,9 +3855,16 @@ function cmdPvRenderMap(){
   const cont=$('#photo-viewer [data-pv-mapview]'); if(!cont || !PV.mapView) return;
   if(typeof photoGeoRender!=='function'){ cont.innerHTML='<div class="pv-map-msg">Karten-Modul nicht geladen.</div>'; return; }
   const c=pvCur(); const dir=String(c.rel).split('/').slice(0,-1).join('/'); const curName=String(c.rel).split('/').pop();
-  photoGeoRender(cont, { root:c.root, dirPath:dir, currentRel:curName,
+  // Lade-Widget zeigen + Blättern blockieren, solange die Karte lädt (sieht man eh nicht).
+  PV.mapLoading=true;
+  cont.innerHTML=`<div class="pv-map-load"><div class="pv-map-spin"></div>
+    <div class="pv-map-lt">Karte wird geladen …</div>
+    <div class="pv-map-ls">Geo-Daten der Fotos werden gesammelt</div></div>`;
+  const done=()=>{ PV.mapLoading=false; };
+  const p=photoGeoRender(cont, { root:c.root, dirPath:dir, currentRel:curName,
     onPick:(rel)=>{ const full=dir?(dir+'/'+rel):rel; const ix=PV.list.findIndex(x=>x.rel===full);
       if(ix>=0){ PV.idx=ix; PV.mapView=false; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); } } });
+  if(p&&p.then){ p.then(done).catch(done); } else { done(); }
 }
 
 // ── KI-Vision-Tags ──

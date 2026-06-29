@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 from fastapi import Form, HTTPException
 from fastapi.responses import JSONResponse
@@ -156,28 +157,64 @@ def register_photo_routes(app, deps: dict) -> None:  # noqa: ANN001
     # Route 3: Geo-Index (Ordner rekursiv)
     # ------------------------------------------------------------------
 
+    _GEO_CACHE = Path.home() / ".cache" / "orkommander" / "geo"
+
     @app.get(f"{ROOT}/api/photo/geo-index")
-    async def photo_geo_index(root: str, path: str):
+    async def photo_geo_index(root: str, path: str, refresh: int = 0):
         base = safe(root, path)
         if not base.is_dir(): raise HTTPException(400, "Kein Verzeichnis")
         if not shutil.which("exiftool"):
             return JSONResponse({"points": [], "count": 0, "capped": False, "error": "exiftool fehlt"})
 
-        def _run():
-            return subprocess.run(
-                [
-                    "exiftool", "-j", "-n", "-c", "%.6f",
-                    "-GPSLatitude", "-GPSLongitude", "-DateTimeOriginal",
-                    "-r", str(base),
-                ],
-                capture_output=True, timeout=120, text=True,
-            )
-
-        proc = await run_blocking(_run)
+        # Cache: geo-index ist über WebDAV teuer (exiftool liest N Dateien). Ergebnis in
+        # ~/.cache/orkommander/geo/<key>.json, key = root+path+Ordner-mtime -> invalidiert
+        # automatisch, wenn sich der Ordner ändert. refresh=1 erzwingt Neuaufbau.
         try:
-            entries = json.loads(proc.stdout) if proc.stdout.strip() else []
+            dir_mtime = int(base.stat().st_mtime)
+        except OSError:
+            dir_mtime = 0
+        import hashlib
+        ckey = hashlib.sha256(f"{root}|{path}|{dir_mtime}".encode()).hexdigest()[:20]
+        cfile = _GEO_CACHE / f"{ckey}.json"
+        if not refresh and cfile.is_file():
+            try:
+                return JSONResponse(json.loads(cfile.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                pass
+
+        # -fast2: nur Datei-Header lesen (EXIF/GPS liegt vorne) statt ganze Datei scannen.
+        # -ext je Bildtyp: keine Videos/Sidecars/Fremddateien. Timeout großzügig, Teilergebnis
+        # bei Überschreitung (TimeoutExpired liefert partial stdout) — nie 500.
+        ext_args = []
+        for e in ("jpg", "jpeg", "png", "tiff", "heic", "webp", "dng", "cr2", "cr3", "nef", "arw"):
+            ext_args += ["-ext", e]
+
+        def _run():
+            try:
+                return subprocess.run(
+                    ["exiftool", "-j", "-n", "-c", "%.6f", "-fast2",
+                     "-GPSLatitude", "-GPSLongitude", "-DateTimeOriginal",
+                     *ext_args, "-r", str(base)],
+                    capture_output=True, timeout=240, text=True,
+                ), False
+            except subprocess.TimeoutExpired as te:
+                # Teilergebnis: was exiftool bis zum Timeout ausgegeben hat.
+                out = te.stdout.decode("utf-8", "replace") if isinstance(te.stdout, bytes) else (te.stdout or "")
+                return type("P", (), {"stdout": out})(), True
+
+        proc, timed_out = await run_blocking(_run)
+        raw = (proc.stdout or "").strip()
+        # Bei Teilausgabe ist das JSON evtl. abgeschnitten -> bis zur letzten '}' + ']' reparieren.
+        try:
+            entries = json.loads(raw) if raw else []
         except json.JSONDecodeError:
+            cut = raw.rfind("}")
             entries = []
+            if cut > 0:
+                try:
+                    entries = json.loads(raw[:cut + 1] + "]")
+                except (json.JSONDecodeError, ValueError):
+                    entries = []
 
         CAP = 5000
         points = []; capped = False
@@ -189,7 +226,15 @@ def register_photo_routes(app, deps: dict) -> None:  # noqa: ANN001
             date = e.get("DateTimeOriginal")
             if len(points) >= CAP: capped = True; break
             points.append({"rel": rel, "lat": float(lat), "lon": float(lon), "date": date})
-        return JSONResponse({"points": points, "count": len(points), "capped": capped})
+        result = {"points": points, "count": len(points), "capped": capped, "partial": timed_out}
+        if not timed_out:                       # nur vollständige Ergebnisse cachen
+            try:
+                _GEO_CACHE.mkdir(parents=True, exist_ok=True)
+                tmp = cfile.with_suffix(".tmp")
+                tmp.write_text(json.dumps(result), encoding="utf-8"); tmp.replace(cfile)
+            except OSError:
+                pass
+        return JSONResponse(result)
 
     # ------------------------------------------------------------------
     # Route 4: GPS-Koordinaten setzen
