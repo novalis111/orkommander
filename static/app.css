@@ -1818,18 +1818,26 @@ body.pv-active{overflow:hidden}
   align-items:center; gap:var(--space-4); padding:11px 18px; min-height:56px; pointer-events:none;
   background:linear-gradient(180deg, rgba(6,10,11,.85) 0%, rgba(6,10,11,.4) 60%, transparent 100%);
   transition:transform .25s ease, opacity .25s ease}
-.pv-top button, .pv-top .pv-top-r, .pv-top .pv-titlebar{pointer-events:auto}
-/* Titel + Counter: ZENTRIERTES Matrix-Widget (dezent, kein gold-fett-Cinzel). */
-.pv-titlebar{position:absolute; left:50%; top:11px; transform:translateX(-50%);
-  display:inline-flex; align-items:center; gap:10px; max-width:60vw;
-  padding:6px 14px; border-radius:999px;
-  background:rgba(8,16,18,.5); backdrop-filter:blur(12px); border:1px solid var(--bd)}
+.pv-top .pv-titlebar, .pv-titlebar button{pointer-events:auto}
+/* Titel + Counter + Aktionen: EIN zentriertes Matrix-Widget (Titel, Zähler, Karte/Toolbox/Schließen). */
+.pv-titlebar{position:absolute; left:50%; top:10px; transform:translateX(-50%);
+  display:inline-flex; align-items:center; gap:8px; max-width:78vw;
+  padding:5px 6px 5px 15px; border-radius:999px;
+  background:rgba(8,16,18,.5); backdrop-filter:blur(14px) saturate(1.1); border:1px solid var(--bd)}
 .pv-title{font-family:'JetBrains Mono',monospace; font-weight:500; font-size:12.5px; color:var(--parch);
-  letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:42vw; opacity:.9}
+  letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:38vw; opacity:.9}
 .pv-count{font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--cyan);
   background:#5fe3d814; padding:2px 9px; border-radius:999px; flex-shrink:0; font-variant-numeric:tabular-nums;
   letter-spacing:.02em}
 .pv-count i{color:var(--ash); font-style:normal; margin:0 2px; opacity:.6}
+.pv-tb-div{width:1px; height:18px; background:var(--bd); flex-shrink:0; margin:0 1px}
+/* Kompakte Aktions-Buttons IN der Titel-Box (rund, Matrix-Style). */
+.pv-tbtn{display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px;
+  flex-shrink:0; background:transparent; border:none; border-radius:50%; color:var(--ash); cursor:pointer;
+  font-size:15px; line-height:1; transition:.14s}
+.pv-tbtn:hover{color:var(--cyan); background:rgba(29,110,110,.22)}
+.pv-tbtn.on{color:var(--cyan); background:#5fe3d818; box-shadow:0 0 10px #5fe3d833}
+.pv-tbtn-x:hover{color:var(--ember); background:#e0734a22}
 .pv-top-c{display:flex; align-items:center; gap:14px; flex-shrink:0}
 .pv-top-r{display:flex; align-items:center; gap:7px; flex:1; justify-content:flex-end}
 
@@ -2209,10 +2217,12 @@ body.pv-active{overflow:hidden}
 .pv-grp-pin.on::before{background:var(--cyan); border-color:var(--cyan); box-shadow:0 0 9px #5fe3d8aa}
 .pv-tb-emptyhint{font-size:10px; color:var(--ash); opacity:.6; padding:14px 8px; text-align:center; line-height:1.5;
   font-family:'JetBrains Mono',monospace}
-/* Registry-Tool-Buttons: Icon + Label, linksbündig, kompakt (lange Tool-Liste lesbar). */
-.pv-tb-grid2 .pv-tb-btn[data-tool]{justify-content:flex-start; text-align:left; gap:6px;
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:10.5px}
-.pv-tool-ic{flex-shrink:0; width:15px; text-align:center; font-size:12px}
+/* Registry-Tool-Buttons: 1-spaltige Liste, volle Breite, Icon + Label linksbündig.
+   Lange beschreibende Labels werden NICHT abgeschnitten (vorher 2-spaltig → geclippt). */
+.pv-tool-list{display:flex; flex-direction:column; gap:4px}
+.pv-tool-btn{width:100%; justify-content:flex-start !important; text-align:left; gap:9px; font-size:11px}
+.pv-tool-ic{flex-shrink:0; width:16px; text-align:center; font-size:13px}
+.pv-tool-lbl{flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 /* Matrix-Scroll-Region für „Mehr Werkzeuge" — eigener Scrollbereich, damit lange Tool-Listen
    nicht die ganze Toolbox sprengen. Dünne Cyber-Scrollbar. */
 .pv-tb-scroll{max-height:42vh; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; padding-right:2px;

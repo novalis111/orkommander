@@ -3554,12 +3554,13 @@ const PV_TOOL_CATS = [
   {cat:'convert',  key:'tools-convert', label:'Umwandeln'},
   {cat:'extract',  key:'tools-extract', label:'Auslesen'},
 ];
-// Tool-Gruppen aus der Registry generieren (eine Gruppe je Kategorie, als Button-Grid).
+// Tool-Gruppen aus der Registry generieren (eine Gruppe je Kategorie, 1-spaltige Liste —
+// die Labels sind beschreibend und sollen NICHT abgeschnitten werden).
 function pvToolGroups(){
   return PV_TOOL_CATS.map(c=>{
     const tools=PV_IMAGE_TOOLS.filter(t=>t.cat===c.cat);
-    const body=`<div class="pv-tb-grid2">${tools.map(t=>
-      `<button class="pv-tb-btn" data-tool="${esc(t.id)}" title="${esc(t.label)}"><span class="pv-tool-ic">${t.icon}</span>${esc(t.label)}</button>`
+    const body=`<div class="pv-tool-list">${tools.map(t=>
+      `<button class="pv-tb-btn pv-tool-btn" data-tool="${esc(t.id)}" title="${esc(t.label)}"><span class="pv-tool-ic">${t.icon}</span><span class="pv-tool-lbl">${esc(t.label)}</span></button>`
     ).join('')}</div>`;
     return {key:c.key, label:c.label, body};
   });
@@ -3669,14 +3670,13 @@ function cmdPhotoViewerRender(){
     </div>
 
     <header class="pv-top" data-pv-top>
-      <div class="pv-titlebar" title="${esc(c.rel)}">
-        <span class="pv-title">${esc(name)}</span>
+      <div class="pv-titlebar">
+        <span class="pv-title" title="${esc(c.rel)}">${esc(name)}</span>
         <span class="pv-count">${PV.idx+1}<i>/</i>${total}</span>
-      </div>
-      <div class="pv-top-r">
-        <button class="pv-btn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍</button>
-        <button class="pv-btn${PV.toolboxOpen?' on':''}" data-pv="tbtoggle" title="Werkzeuge (W)">⚙</button>
-        <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
+        <span class="pv-tb-div"></span>
+        <button class="pv-tbtn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍</button>
+        <button class="pv-tbtn${PV.toolboxOpen?' on':''}" data-pv="tbtoggle" title="Werkzeuge (W)">⚙</button>
+        <button class="pv-tbtn pv-tbtn-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
     </header>
 
