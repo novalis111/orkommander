@@ -4094,8 +4094,7 @@ function cmdPvLoupe(ev){
 function cmdPvToggleMap(){
   PV.mapView=!PV.mapView;
   if(PV.mapView){ PV.showPanel=null; PV.loupe=false; }   // andere Overlays aus
-  cmdPhotoViewerRender();
-  if(PV.mapView) cmdPvRenderMap();
+  cmdPhotoViewerRender();   // rendert die Karte selbst (if PV.mapView cmdPvRenderMap) — kein Doppel-Aufruf
 }
 function cmdPvRenderMap(){
   const cont=$('#photo-viewer [data-pv-mapview]'); if(!cont || !PV.mapView) return;
