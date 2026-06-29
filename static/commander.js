@@ -475,16 +475,21 @@ function cmdWireTabs(box, i, p){
   // Auf mousedown + stopPropagation feuert die Aktion VOR dem Pane-Re-Render -> EIN Klick genügt.
   const activate=()=>{ if(CMD.active!==i){ CMD.active=i; } };
   box.querySelectorAll('.cmd-tab').forEach(tb=>{
-    if(tb.dataset.newtab){ tb.onmousedown=(ev)=>{ ev.preventDefault(); ev.stopPropagation(); activate();
-      const cur=tab(i);
-      p.tabs.push({type:'files', root:cur.root||'orko_data', path:cur.type==='files'?cur.path:'', sel:new Set(), cur:0, entries:[], parent:''});
-      p.at=p.tabs.length-1; cmdLoad(i); cmdRender(1-i); }; return; }
+    if(tb.dataset.newtab){ tb.onmousedown=(ev)=>{ ev.preventDefault(); ev.stopPropagation(); cmdNewTab(i); }; return; }
     tb.onmousedown=(ev)=>{
       ev.preventDefault(); ev.stopPropagation(); activate();
+      // Mittelklick (Maus-Power-User, Browser-Konvention) = diesen Tab schließen.
+      if(ev.button===1){ cmdCloseTab(i, +tb.dataset.t); cmdRender(1-i); return; }
+      if(ev.button!==0) return;
       if(ev.target.dataset.ct!=null){ cmdCloseTab(i, +ev.target.dataset.ct); cmdRender(1-i); return; }
       p.at=+tb.dataset.t; cmdActivateTab(i); cmdRender(1-i);
     };
+    tb.onauxclick=(ev)=>{ if(ev.button===1){ ev.preventDefault(); } };   // Mittelklick-Autoscroll unterdrücken
   });
+  // Doppelklick auf freien Platz der Tab-Leiste = neuer Tab (Browser-/Editor-Konvention).
+  // files-Pane = .cmd-tabs, andere Pane-Typen = .cmd-tabbar.
+  const bar=box.querySelector('.cmd-tabs, .cmd-tabbar');
+  if(bar){ bar.ondblclick=(ev)=>{ if(ev.target===bar){ ev.preventDefault(); cmdNewTab(i); } }; }
 }
 function cmdActivateTab(i){ const t=tab(i);
   if(!t.type || t.type==='files') cmdLoad(i); else cmdRender(i);   // editor/chat: kein Laden
@@ -727,7 +732,21 @@ async function cmdChatPoll(i, immediate){
 const _closedTabs=[];
 function _pushClosed(i, t){ if(!t || (t.type && t.type!=='files')) return;   // nur Datei-Tabs sinnvoll wiederherzustellen
   _closedTabs.push({pane:i, root:t.root, path:t.path}); if(_closedTabs.length>10) _closedTabs.shift(); }
+// Neuer Tab im Pane i (Datei-Tab, übernimmt Root/Pfad des aktuellen). Strg+Enter / +-Knopf / Doppelklick.
+function cmdNewTab(i){
+  if(CMD.active!==i) CMD.active=i;
+  const p=CMD.panes[i], cur=tab(i);
+  p.tabs.push({type:'files', root:cur.root||'orko_data', path:cur.type==='files'?cur.path:'', sel:new Set(), cur:0, entries:[], parent:''});
+  p.at=p.tabs.length-1; cmdLoad(i); cmdRender(1-i);
+}
+// Tab-Wechsel innerhalb des aktiven Pane (Alt+. / Alt+,). Umlaufend.
+function cmdCycleTab(i, delta){
+  const p=CMD.panes[i]; if(p.tabs.length<2) return;
+  p.at=(p.at+delta+p.tabs.length)%p.tabs.length;
+  cmdActivateTab(i); cmdRender(i);
+}
 function cmdCloseTab(i, ti){ const p=CMD.panes[i];
+  if(ti==null) ti=p.at;   // ohne Index: aktiven Tab schließen (Tastatur)
   _pushClosed(i, p.tabs[ti]);
   if(p.tabs.length<=1){ p.tabs[0]={type:'files', root:tab(i).root||'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}; cmdLoad(i); return; }
   const closing=p.tabs[ti];
@@ -750,8 +769,8 @@ function cmdRender(i){
   // Tab-Leiste (Icon + Label über die Pane-Typ-Registry — neue Cockpits ohne cmdRender-Edit)
   const tabIcon=(tb)=> paneSpec(tb).icon;
   const tabLabel=(tb)=> paneSpec(tb).label(tb);
-  const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab t-${tb.type||'files'} ${ti===p.at?'on':''}" data-t="${ti}"><span class="ct-ic">${tabIcon(tb)}</span>${esc(tabLabel(tb))}<i data-ct="${ti}" title="Tab schließen">×</i></span>`).join('')
-    +`<span class="cmd-tab add" data-newtab="1" title="Neuer Tab (Strg+T)">+</span>`;
+  const tabbar=p.tabs.map((tb,ti)=>`<span class="cmd-tab t-${tb.type||'files'} ${ti===p.at?'on':''}" data-t="${ti}" title="Mittelklick = schließen"><span class="ct-ic">${tabIcon(tb)}</span>${esc(tabLabel(tb))}<i data-ct="${ti}" title="Tab schließen (Alt+W)">×</i></span>`).join('')
+    +`<span class="cmd-tab add" data-newtab="1" title="Neuer Tab (Strg+Enter · Doppelklick)">+</span>`;
   // ── Polymorphe Panes: Typen mit eigenem Render-Pfad (editor/chat/…) über die Registry ──
   const spec=paneSpec(t);
   if(spec.render){ return spec.render(i, box, tabbar); }
@@ -2202,11 +2221,17 @@ function cmdKeys(ev){
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
-  // Strg+W = aktiven Tab schliessen (greift NUR als installierte PWA/standalone — im Browser-Tab
-  // ist Strg+W ein geschuetzter Shortcut, den der Browser selbst verarbeitet; preventDefault ist
-  // dort wirkungslos und der Handler ein harmloser No-Op).
-  if(mod && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }
-  if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }  // Strg+Shift+T = Tab wiederherstellen
+  // ── Tab-Steuerung (browser-sicher, Total-Commander-Stil) ──
+  // Strg+T/Strg+W fängt der BROWSER ab (geschützt) — JS sieht sie nie, außer als
+  // installierte PWA. Darum browser-freie Alt-Familie als Hauptweg, Strg-Varianten
+  // zusätzlich (greifen als PWA, im Browser harmloser No-Op).
+  if(mod && !ev.shiftKey && k==='Enter'){ ev.preventDefault(); cmdNewTab(i); return; }   // Strg+Enter = neuer Tab
+  if(ev.altKey && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }   // Alt+W = Tab schließen
+  if(ev.altKey && k==='.'){ ev.preventDefault(); cmdCycleTab(i, +1); return; }            // Alt+. = nächster Tab
+  if(ev.altKey && k===','){ ev.preventDefault(); cmdCycleTab(i, -1); return; }            // Alt+, = voriger Tab
+  if(ev.altKey && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }    // Alt+Shift+T = wiederherstellen
+  if(mod && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }         // Strg+W (PWA-Bonus)
+  if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }          // Strg+Shift+T (PWA-Bonus)
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='i'||k==='I')){ ev.preventDefault(); cmdPhotoSearchPane(i); return; }  // semantische Foto-Suche
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
@@ -2322,6 +2347,8 @@ function cmdHelpOverlay(){
     ['Tippen','Schnellsprung zur Datei'],['Strg+F  /','filtern'],['F2','umbenennen (inline)'],
     ['Strg+C / X / V','kopieren / ausschneiden / einfügen'],['F3','ansehen'],['F4','bearbeiten'],
     ['F5 / F6','kopieren / verschieben in anderen Pane'],['F7','neuer Ordner'],['F8 / Entf','löschen'],
+    ['Strg+Enter','neuer Tab'],['Alt+W','Tab schließen'],['Alt+, / Alt+.','voriger / nächster Tab'],
+    ['Alt+⇧+T','Tab wiederherstellen'],['Mittelklick','Tab schließen'],['Doppelklick','neuer Tab (Leiste)'],
     ['T','Baum ein/aus'],['?','diese Hilfe'],['Esc','schließen'],
   ];
   const el=document.createElement('div'); el.id='cmd-help'; el.className='cmd-help-ov';
@@ -3287,7 +3314,7 @@ function cmdPhotoViewerRender(){
         <button class="pv-flag${reject?' on':''}" data-pv="reject" title="Verwerfen (X) — markiert zum Aussortieren">✕ Verwerfen</button>
       </div>
       <div class="pv-top-r">
-        <button class="pv-btn" data-pv="zoom" title="Zoom 1:1 / Einpassen (Z)">${PV.fit==='100'?'1:1':'⊕ Fit'}</button>
+        <button class="pv-btn" data-pv="zoom" title="Zoom: Fit → 100% → 200% → 400% (Z)">${pvZoomLabel()}</button>
         <button class="pv-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ</button>
         <button class="pv-btn" data-pv="more" title="Weitere Werkzeuge (M)">⋯</button>
         <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
@@ -3309,7 +3336,7 @@ function cmdPhotoViewerRender(){
       <div class="pv-film" data-pv-film></div>
     </footer>
 
-    <div class="pv-hint" data-pv-hint>← → blättern · 0–5 Sterne · X verwerfen · Z Zoom · I Infos · Tab UI aus · Esc zu</div>`;
+    <div class="pv-hint" data-pv-hint>← → blättern · 0–5 Sterne · X verwerfen · Z Zoom (Fit→100→200→400%) · Mausrad zoomt am Cursor · I Infos · Tab UI aus · Esc zu</div>`;
   cmdPhotoViewerWire(el);
   cmdPvFilmstrip();
   cmdPvLoadMeta();          // EXIF + Sidecar des aktuellen Bildes
@@ -3327,11 +3354,13 @@ function cmdPhotoViewerWire(el){
   stage.onwheel=(ev)=>{ ev.preventDefault(); pvZoomAt(ev.deltaY<0?1.15:1/1.15, ev.clientX, ev.clientY); };
   stage.onpointerdown=(ev)=>{ if(ev.button!==0) return; PV._drag={x:ev.clientX,y:ev.clientY,ox:PV.x,oy:PV.y};
     stage.setPointerCapture(ev.pointerId); stage.classList.add('grab'); };
-  stage.onpointermove=(ev)=>{ if(PV._drag){ PV.x=PV._drag.ox+(ev.clientX-PV._drag.x); PV.y=PV._drag.oy+(ev.clientY-PV._drag.y); pvApply(); }
+  stage.onpointermove=(ev)=>{
+    const r=stage.getBoundingClientRect(); PV._mx=ev.clientX-r.left; PV._my=ev.clientY-r.top;  // Mausposition für Z/Doppelklick
+    if(PV._drag){ PV.x=PV._drag.ox+(ev.clientX-PV._drag.x); PV.y=PV._drag.oy+(ev.clientY-PV._drag.y); pvApply(); }
     if(PV.loupe) cmdPvLoupe(ev); pvChromeWake(); };
   stage.onpointerup=(ev)=>{ if(PV._drag){ PV._drag=null; stage.classList.remove('grab'); try{stage.releasePointerCapture(ev.pointerId);}catch(_){}} };
-  stage.onpointerleave=()=>{ const lp=$('#photo-viewer [data-pv-loupe]'); if(lp) lp.style.display='none'; };
-  stage.ondblclick=()=>{ if(PV.fit==='100') pvFit(); else pvFull(); };
+  stage.onpointerleave=()=>{ PV._mx=PV._my=null; const lp=$('#photo-viewer [data-pv-loupe]'); if(lp) lp.style.display='none'; };
+  stage.ondblclick=(ev)=>pvZoomCycle(ev.clientX, ev.clientY);   // Doppelklick zoomt auf den Klickpunkt
 
   el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv); });
   el.querySelectorAll('.pv-star').forEach(s=> s.onclick=(ev)=>{ ev.stopPropagation(); cmdPvRate(+s.dataset.star); });
@@ -3346,15 +3375,49 @@ function cmdPhotoViewerWire(el){
 function pvApply(){ const img=$('#photo-viewer [data-pv-img]'); if(!img) return;
   img.style.transform=`translate(${PV.x}px,${PV.y}px) scale(${PV.scale})`;
   img.style.imageRendering = PV.scale>=2 ? 'pixelated' : 'auto'; }
-function pvFit(){ const st=$('#photo-viewer [data-pv-stage]'); if(!st||!PV.natW) return;
+function pvFit(){ const st=$('#photo-viewer [data-pv-stage]'); if(!st) return;
+  // Naturmaße robust holen — falls noch nicht gecacht, direkt aus dem <img> (verhindert
+  // dass Zoom/Fit blockiert, wenn onload den Wert noch nicht gesetzt hat).
+  if(!PV.natW){ const im=$('#photo-viewer [data-pv-img]'); if(im && im.naturalWidth){ PV.natW=im.naturalWidth; PV.natH=im.naturalHeight; } }
+  if(!PV.natW){ PV.scale=1; PV.x=0; PV.y=0; PV.fit='fit'; pvApply(); pvSyncZoomBtn(); return; }
   const r=st.getBoundingClientRect(); const s=Math.min(r.width/PV.natW, r.height/PV.natH, 1);
   PV.scale=s>0?s:1; PV.x=0; PV.y=0; PV.fit='fit'; pvApply(); pvSyncZoomBtn(); }
-function pvFull(){ PV.scale=1; PV.x=0; PV.y=0; PV.fit='100'; pvApply(); pvSyncZoomBtn(); }
+// Zoom-Stufe direkt setzen und dabei auf den Punkt unter dem Cursor zentrieren
+// (oder Bildmitte, wenn keine Mausposition bekannt — z.B. per Tastatur).
+function pvZoomTo(targetScale, fitTag, cx, cy){
+  const st=$('#photo-viewer [data-pv-stage]'); if(!st){ PV.scale=targetScale; PV.x=0; PV.y=0; PV.fit=fitTag; return; }
+  const r=st.getBoundingClientRect();
+  let mx=0, my=0;
+  if(cx!=null && cy!=null){ mx=cx-r.left-r.width/2; my=cy-r.top-r.height/2; }
+  else if(PV._mx!=null){ mx=PV._mx-r.width/2; my=PV._my-r.height/2; }
+  const k=targetScale/PV.scale;
+  PV.x=mx-(mx-PV.x)*k; PV.y=my-(my-PV.y)*k; PV.scale=targetScale; PV.fit=fitTag;
+  pvApply(); pvSyncZoomBtn();
+}
+function pvFull(cx, cy){ pvZoomTo(1, '100', cx, cy); }
+// Z rotiert durch Fit -> 100% -> 200% -> 400% -> (zurück zu) Fit. Jeder Schritt ist
+// sichtbar (verdoppelt), bei jeder Bildgröße. Die Stufe steht im fit-Tag — robust,
+// unabhängig von den Naturmaßen (die beim ersten Render noch 0 sein können).
+const PV_ZOOM_STEPS=['fit','100','200','400'];
+function pvZoomCycle(cx, cy){
+  // Nach freiem Mausrad-Zoom (fit='free') startet der Cycle wieder bei 100%.
+  let i=PV_ZOOM_STEPS.indexOf(PV.fit);
+  const nextTag = (i<0) ? '100' : PV_ZOOM_STEPS[(i+1)%PV_ZOOM_STEPS.length];
+  if(nextTag==='fit') return pvFit(cx, cy);
+  pvZoomTo({'100':1,'200':2,'400':4}[nextTag], nextTag, cx, cy);
+}
 function pvZoomAt(f, cx, cy){ const st=$('#photo-viewer [data-pv-stage]'); if(!st) return;
   const r=st.getBoundingClientRect(); const mx=cx-r.left-r.width/2, my=cy-r.top-r.height/2;
   const ns=Math.max(0.05, Math.min(16, PV.scale*f)), k=ns/PV.scale;
   PV.x=mx-(mx-PV.x)*k; PV.y=my-(my-PV.y)*k; PV.scale=ns; PV.fit='free'; pvApply(); pvSyncZoomBtn(); }
-function pvSyncZoomBtn(){ const b=$('#photo-viewer [data-pv="zoom"]'); if(b) b.textContent = PV.fit==='100'?'1:1':(PV.fit==='fit'?'⊕ Fit':Math.round(PV.scale*100)+'%'); }
+function pvZoomLabel(){
+  if(PV.fit==='fit') return '⊕ Fit';
+  if(PV.fit==='100') return '100%';
+  if(PV.fit==='200') return '200%';
+  if(PV.fit==='400') return '400%';
+  return Math.round(PV.scale*100)+'%';   // freier Zoom (Mausrad)
+}
+function pvSyncZoomBtn(){ const b=$('#photo-viewer [data-pv="zoom"]'); if(b) b.textContent = pvZoomLabel(); }
 
 // ── Navigation (respektiert den aktiven Filter) ──
 function pvVisibleIdxs(){
@@ -3374,7 +3437,7 @@ function pvGo(delta){
 // ── Aktionen ──
 function cmdPvAction(act){
   if(act==='close') return cmdPhotoViewerClose();
-  if(act==='zoom'){ return PV.fit==='100'?pvFit():pvFull(); }
+  if(act==='zoom'){ return pvZoomCycle(); }
   if(act==='info'){ PV.showInfo=!PV.showInfo; cmdPhotoViewerRender(); return; }
   if(act==='reject') return cmdPvReject();
   if(act==='more') return cmdPvMoreMenu();
@@ -3708,7 +3771,7 @@ function cmdPhotoViewerKeys(ev){
     case '-': case '_': return P(()=>{ const r=$('#photo-viewer [data-pv-stage]').getBoundingClientRect(); pvZoomAt(0.8, r.left+r.width/2, r.top+r.height/2); });
     case '0': case '1': case '2': case '3': case '4': case '5': return P(()=>cmdPvRate(+k));
     case 'x': case 'X': return P(()=>cmdPvReject());
-    case 'z': case 'Z': return P(()=>{ PV.fit==='100'?pvFit():pvFull(); });
+    case 'z': case 'Z': return P(()=>pvZoomCycle());   // Fit -> 100% -> 200% -> 400% -> Fit
     case 'f': case 'F': return P(()=>pvFit());
     case 'i': case 'I': return P(()=>{ PV.showInfo=!PV.showInfo; cmdPhotoViewerRender(); });
     case 'h': case 'H': return P(()=>pvTogglePanel('hist'));
