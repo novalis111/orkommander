@@ -1687,3 +1687,20 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0d2024; color:var(--parch); border:1px solid var(--bd)}
 .leaflet-bar a{background:#0d2024; color:var(--cyan); border-color:var(--bd)}
 .leaflet-bar a:hover{background:#13474a}
+
+/* Pick/Reject — sichtbares Feedback (Stempel + persistentes Badge) */
+.ph-flag{position:absolute; top:12px; left:12px; z-index:6; font-size:12px; font-weight:700;
+  padding:5px 11px; border-radius:7px; letter-spacing:.03em; box-shadow:0 4px 14px #0008}
+.ph-flag-pick{background:#0f3a24; color:#5ce27a; border:1px solid #5ce27a}
+.ph-flag-reject{background:#3a1410; color:#e0734a; border:1px solid #e0734a}
+.ph-stamp{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) scale(.7);
+  z-index:9; font-size:42px; font-weight:800; letter-spacing:.04em; padding:18px 34px; border-radius:16px;
+  pointer-events:none; opacity:0; animation:ph-stamp-pop .9s ease-out}
+.ph-stamp-pick{background:rgba(15,58,36,.85); color:#5ce27a; border:2px solid #5ce27a}
+.ph-stamp-reject{background:rgba(58,20,16,.85); color:#e0734a; border:2px solid #e0734a}
+@keyframes ph-stamp-pop{
+  0%{opacity:0; transform:translate(-50%,-50%) scale(.6)}
+  18%{opacity:1; transform:translate(-50%,-50%) scale(1.05)}
+  30%{transform:translate(-50%,-50%) scale(1)}
+  75%{opacity:1}
+  100%{opacity:0; transform:translate(-50%,-50%) scale(1)}}

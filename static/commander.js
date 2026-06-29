@@ -2188,10 +2188,13 @@ function cmdKeys(ev){
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   // ── Foto-Cockpit (W1): photo-Tab hat eine eigene Tastatur-First-Belegung ──
-  // Greift VOR der Datei-Navigation, solange der aktive Tab ein Bild zeigt.
-  // Tab/Strg-Shortcuts (Tab-Wechsel, Strg+W schließen) laufen weiter unten normal.
-  if(t.type==='photo' && !mod){
-    if(cmdPhotoKeys(i, ev)) return;
+  // Greift VOR der Datei-Navigation. Robust: NICHT nur am aktiven Pane — wenn der
+  // Nutzer visuell auf einem Foto ist (Fokus/Maus im Foto-Pane, auch wenn der ANDERE
+  // Pane CMD.active ist), bedienen wir dieses Foto. Sonst würde ←→ im Datei-Pane
+  // landen (Ordner-hoch / Cursor) statt das Bild zu blättern.
+  if(!mod){
+    const pi = cmdPhotoTarget(a);
+    if(pi>=0){ if(pi!==CMD.active){ CMD.active=pi; } if(cmdPhotoKeys(pi, ev)) return; }
   }
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); cmdUpdateHashSoon(); return; }
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
@@ -3277,6 +3280,8 @@ function cmdRenderPhoto(i, box, tabbar){
         <a class="ph-btn" href="${photoRawUrl(t)}&download=1" download title="Herunterladen">⬇</a>
       </div>
       <div class="ph-stage" data-ph-stage>
+        ${pick==='pick'?`<div class="ph-flag ph-flag-pick">✓ Ausgewählt</div>`:''}
+        ${pick==='reject'?`<div class="ph-flag ph-flag-reject">✕ Verworfen</div>`:''}
         <img class="ph-img" data-ph-img src="${photoRawUrl(t)}" alt="${esc(name)}" draggable="false">
         <canvas class="ph-loupe" data-ph-loupe width="220" height="220" style="display:none"></canvas>
         <div class="ph-info" data-ph-info style="display:${t.showInfo?'block':'none'}"></div>
@@ -3284,7 +3289,7 @@ function cmdRenderPhoto(i, box, tabbar){
         <div class="ph-tags" data-ph-tags></div>
       </div>
       <div class="ph-geo" data-ph-geo style="display:${t.showGeo?'block':'none'}"></div>
-      <div class="ph-foot">Mausrad = Zoom · Ziehen = verschieben · Leertaste/→ = nächstes · I = EXIF · H = Histogramm · L = Lupe · M = Karte · 0–5 = Sterne · G = KI-Tags</div>
+      <div class="ph-foot">Mausrad = Zoom · Ziehen = verschieben · Leertaste/→ = nächstes · 0–5 = Sterne · P = auswählen · X = verwerfen · I = EXIF · H = Histogramm · L = Lupe · M = Karte · G = KI-Tags</div>
     </div>`;
   cmdWirePhoto(i, box);
 }
@@ -3413,6 +3418,26 @@ async function cmdPhotoLoadMeta(i, box){
   cmdPhotoRenderInfo(i, box);
   cmdPhotoRenderTags(i, box);
   cmdPhotoSyncRating(i, box);
+  cmdPhotoUpdateBadges(i, box);   // Sterne + Pick/Reject-Badge nach async Meta-Load nachziehen
+}
+
+// Sterne-Leiste + Pick/Reject-Flag aus t._meta nachzeichnen, OHNE volles cmdRender
+// (das Bild würde sonst neu laden / flackern). Wird nach dem async Sidecar-Load gerufen.
+function cmdPhotoUpdateBadges(i, box){
+  const t=tab(i); const m=t._meta||{};
+  const rate=m.rating||0; const pick=m.pick||'';
+  box.querySelectorAll('.ph-star').forEach(s=>{ s.classList.toggle('on', (+s.dataset.star)<=rate); });
+  const pb=box.querySelector('.ph-btn[data-act="pick"]'); if(pb) pb.classList.toggle('pick', pick==='pick');
+  const rb=box.querySelector('.ph-btn[data-act="reject"]'); if(rb) rb.classList.toggle('reject', pick==='reject');
+  const stage=box.querySelector('[data-ph-stage]'); if(!stage) return;
+  let flag=stage.querySelector('.ph-flag');
+  if(flag) flag.remove();
+  if(pick){
+    flag=document.createElement('div');
+    flag.className='ph-flag ph-flag-'+pick;
+    flag.textContent = pick==='pick' ? '✓ Ausgewählt' : '✕ Verworfen';
+    stage.insertBefore(flag, stage.firstChild);
+  }
 }
 
 function cmdPhotoRenderInfo(i, box){
@@ -3487,22 +3512,40 @@ function cmdPhotoLoupe(i, box, ev){
 async function cmdPhotoRate(i, rating){
   const t=tab(i), c=photoCur(t);
   rating=Math.max(0, Math.min(5, rating|0));
+  const name=String(c.rel).split('/').pop();
   const fd=new FormData(); fd.append('root', c.root); fd.append('path', c.rel); fd.append('rating', String(rating));
   try{
     const r=await (await fetch(`${ROOT}/api/photo/rate`,{method:'POST',body:fd})).json();
     t._meta=r.meta||t._meta||{}; if(t._meta) t._meta.rating=rating;
+    toast('★', rating?`${rating} Stern${rating>1?'e':''}`:'Bewertung entfernt', name);
     cmdRender(i);
   }catch(e){ toast('⚠','Rating fehlgeschlagen','',null,null,true); }
 }
 async function cmdPhotoPick(i, mode){
   const t=tab(i), c=photoCur(t);
   const cur=(t._meta&&t._meta.pick)||''; const next=(cur===mode)?'':mode;   // Toggle
+  const name=String(c.rel).split('/').pop();
   const fd=new FormData(); fd.append('root', c.root); fd.append('path', c.rel);
   fd.append('rating', String((t._meta&&t._meta.rating)||0)); fd.append('pick', next);
   try{
     const r=await (await fetch(`${ROOT}/api/photo/rate`,{method:'POST',body:fd})).json();
-    t._meta=r.meta||{}; cmdRender(i);
+    t._meta=r.meta||{};
+    // Sichtbares Feedback: Toast + kurzer Overlay-Stempel im Bild.
+    if(next==='pick'){ toast('✓','Ausgewählt', name); cmdPhotoStamp(i,'pick','✓ Ausgewählt'); }
+    else if(next==='reject'){ toast('✕','Verworfen', name); cmdPhotoStamp(i,'reject','✕ Verworfen'); }
+    else { toast('○','Markierung entfernt', name); }
+    cmdRender(i);
+    // Cull-Workflow (Lightroom): nach Pick/Reject automatisch zum nächsten Bild.
+    if(next && t.list.length>1){ setTimeout(()=>cmdPhotoGo(i, +1), 260); }
   }catch(e){ toast('⚠','Aktion fehlgeschlagen','',null,null,true); }
+}
+// Kurzer großer Stempel mitten im Bild (verschwindet von selbst) — klares Feedback.
+function cmdPhotoStamp(i, cls, text){
+  const box=$('#pane-'+CMD.panes[i].id); if(!box) return;
+  const stage=box.querySelector('[data-ph-stage]'); if(!stage) return;
+  const el=document.createElement('div'); el.className='ph-stamp ph-stamp-'+cls; el.textContent=text;
+  stage.appendChild(el);
+  setTimeout(()=>el.remove(), 900);
 }
 function cmdPhotoSyncRating(i, box){ /* Sterne werden über cmdRender aus t._meta gezeichnet */ }
 
@@ -3595,6 +3638,20 @@ async function cmdPhotoSearch(i){
   el.onclick=(ev)=>{ if(ev.target===el) cmdPhotoClose(); };
 }
 function cmdPhotoClose(){ const el=$('#photo-search'); if(el){ el.classList.remove('open'); el.remove(); } }
+
+// Welcher Pane soll die Foto-Tasten bekommen? -1 = keiner.
+// 1) aktiver Pane, wenn er ein Foto zeigt; 2) sonst der Pane, in dessen DOM der
+//    Fokus liegt und der ein Foto zeigt (Nutzer schaut Foto im inaktiven Pane an).
+function cmdPhotoTarget(activeEl){
+  if(tab(CMD.active) && tab(CMD.active).type==='photo') return CMD.active;
+  for(let p=0;p<CMD.panes.length;p++){
+    if(tab(p) && tab(p).type==='photo'){
+      const box=$('#pane-'+CMD.panes[p].id);
+      if(box && activeEl && (box===activeEl || box.contains(activeEl))) return p;
+    }
+  }
+  return -1;
+}
 
 // ── Pane-lokale Tastatur (Total-Commander-First). Return true = Taste verarbeitet. ──
 function cmdPhotoKeys(i, ev){
