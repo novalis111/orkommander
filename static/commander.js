@@ -3529,6 +3529,12 @@ function cmdPhotoViewerRender(){
       <canvas class="pv-loupe" data-pv-loupe width="240" height="240" style="display:none"></canvas>
       ${reject?`<div class="pv-rejbadge">✕ Verworfen</div>`:''}
     </div>
+    <!-- Diashow-Info-Bar: nur im Diashow-Modus sichtbar (minimale UI). -->
+    <div class="pv-ssbar" data-pv-ssbar>
+      <span class="pv-ss-name">${esc(name)}</span>
+      <span class="pv-ss-pos">${PV.idx+1} / ${total}</span>
+      <span class="pv-ss-pause">Leertaste pausiert · Tab/Esc beendet</span>
+    </div>
     <!-- Schlanke Mini-Leiste: nur im no-chrome-Modus (Tab) sichtbar. Nötigste Steuerung. -->
     <div class="pv-minibar" data-pv-minibar>
       <button class="pv-mini-btn" data-pv="prev" title="Zurück (←)">‹</button>
@@ -4525,6 +4531,7 @@ function pvToggleChrome(){
   // PV.chrome ist die EINZIGE Wahrheit (cmdPhotoViewerRender liest sie) — sonst kommt die
   // UI beim nächsten Re-Render (Pfeil) zurück. Im schlanken Modus blendet Tab auch die
   // Karte aus; eine Mini-Leiste (Vor/Zurück/Diashow) bleibt für die nötigste Steuerung.
+  if(PV.slideshow){ pvSlideshowStop(); return; }      // läuft die Diashow → Tab beendet sie (zurück zur Shell)
   PV.chrome=!PV.chrome;
   if(!PV.chrome && PV.mapView){ PV.mapView=false; }   // schlank = auch Karte weg (Owner)
   cmdPhotoViewerRender();

@@ -2274,8 +2274,26 @@ body.pv-active{overflow:hidden}
 @keyframes pv-kenburns{from{transform:scale(1)} to{transform:scale(1.08) translate(-1.5%, 1%)}}
 .pv-slideshow .pv-img{transition:opacity .6s ease}                    /* Crossfade beim Bildwechsel */
 .pv-slideshow .pv-stage{animation:pv-fade-in .6s ease}
-.pv-slideshow .pv-top, .pv-slideshow .pv-toolbox{opacity:.18; transition:opacity .3s}  /* Chrome zurückhaltend */
-.pv-slideshow:hover .pv-top, .pv-slideshow:hover .pv-toolbox{opacity:1}
+/* Diashow = minimale UI: Toolbox/Topbar/Filmstrip/Mini-Leiste komplett AUS. */
+.pv-slideshow .pv-top, .pv-slideshow .pv-toolbox, .pv-slideshow .pv-bottom,
+.pv-slideshow .pv-minibar, .pv-slideshow .pv-info, .pv-slideshow .pv-panel{
+  opacity:0 !important; pointer-events:none !important; transition:opacity .4s ease}
+
+/* Schöne Diashow-Info-Bar unten: Dateiname + Position + dezenter Glow. Nur im Diashow-Modus. */
+.pv-ssbar{position:absolute; left:50%; bottom:28px; transform:translateX(-50%) translateY(14px);
+  z-index:var(--z-local-8); display:none; align-items:center; gap:16px; max-width:80vw;
+  padding:11px 22px; border-radius:999px;
+  background:linear-gradient(180deg, rgba(8,16,18,.66), rgba(6,12,13,.82));
+  backdrop-filter:blur(14px); border:1px solid var(--cyan-dim);
+  box-shadow:0 16px 50px #000d, 0 0 30px #5fe3d822;
+  opacity:0; transition:opacity .45s ease, transform .45s ease}
+.pv-slideshow .pv-ssbar{display:flex; opacity:1; transform:translateX(-50%) translateY(0)}
+.pv-ss-name{font-family:'Cinzel',serif; font-size:15px; color:var(--gold-bright); letter-spacing:.02em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46vw}
+.pv-ss-pos{font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--cyan); white-space:nowrap}
+.pv-ss-pause{font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--ash); opacity:.75;
+  letter-spacing:.04em; white-space:nowrap; padding-left:4px; border-left:1px solid var(--bd)}
+.pv-ssbar:hover{opacity:1}
 
 /* Bottom = nur noch Filmstrip-Dock (Buttons leben jetzt in der Toolbox). */
 .pv-bottom-empty{pointer-events:none}
