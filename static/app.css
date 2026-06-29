@@ -1737,8 +1737,8 @@ body.pv-active{overflow:hidden}
 .pv-btn.on{color:var(--cyan); border-color:var(--cyan); background:#5fe3d814}
 .pv-btn.pv-x{color:var(--ash)} .pv-btn.pv-x:hover{color:var(--ember); border-color:#e0734a66}
 
-/* — EXIF-Overlay (auf dem Bild, oben links unter der Topbar) — */
-.pv-info{position:absolute; top:68px; left:18px; z-index:7; min-width:230px; max-width:30vw;
+/* — EXIF-Overlay (auf dem Bild, oben links unter der Topbar + Status-Badge) — */
+.pv-info{position:absolute; top:104px; left:18px; z-index:7; min-width:230px; max-width:30vw;
   background:rgba(6,12,13,.84); border:1px solid var(--bd); border-left:2px solid var(--cyan);
   border-radius:11px; padding:13px 15px; backdrop-filter:blur(8px); box-shadow:0 10px 34px #000a}
 .pv-info-row{display:flex; justify-content:space-between; gap:18px; padding:4px 0; font-size:12.5px;
@@ -1746,11 +1746,13 @@ body.pv-active{overflow:hidden}
 .pv-info-row:last-child{border-bottom:none}
 .pv-info-row span{color:var(--ash)} .pv-info-row b{color:var(--parch); font-weight:600; text-align:right}
 
-/* — Sekundär-Panel (Histogramm/Geo) rechts — */
-.pv-panel{position:absolute; top:68px; right:18px; bottom:140px; z-index:7; width:320px;
+/* — Sekundär-Panel (Histogramm/Geo) — links neben der Toolbox (kein Überlapp) — */
+.pv-panel{position:absolute; top:68px; right:308px; bottom:140px; z-index:7; width:300px;
   display:flex; flex-direction:column; gap:10px;
   background:rgba(6,12,13,.88); border:1px solid var(--bd); border-radius:13px;
   padding:14px; backdrop-filter:blur(8px); box-shadow:0 12px 40px #000b}
+/* Chrome aus (Tab) -> Toolbox weg -> Panel rückt an den rechten Rand */
+.pv-nochrome .pv-panel{right:18px}
 .pv-panel-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:13px; letter-spacing:.14em;
   text-transform:uppercase; padding-bottom:8px; border-bottom:1px solid var(--bd)}
 .pv-hist-cv{width:100%; height:auto; background:#06100f; border-radius:8px}
@@ -1791,11 +1793,12 @@ body.pv-active{overflow:hidden}
 
 /* Karte (M) — halbtransparentes, schwebendes Overlay über dem Bild (kein Vollbild-Wechsel,
    man sieht das Foto durchschimmern). Rechts angedockt, große Karte, weicher Glow-Rahmen. */
-.pv-mapview{position:absolute; top:64px; right:18px; bottom:130px; width:min(56vw,720px); z-index:7;
-  background:rgba(8,16,18,.72); backdrop-filter:blur(3px); border:1px solid var(--cyan-dim);
-  border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #000b, 0 0 40px #1d6e6e33;
-  animation:pv-in .2s ease}
-.pv-nochrome .pv-mapview{top:18px; bottom:18px}
+.pv-mapview{position:absolute; top:64px; right:308px; bottom:130px; width:min(40vw,560px); z-index:7;
+  background:rgba(8,16,18,.72); backdrop-filter:blur(6px); border:1px solid var(--cyan-dim);
+  border-radius:14px; overflow:hidden; box-shadow:0 20px 60px #000b, 0 0 40px #5fe3d822;
+  animation:pv-slide-l .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes pv-slide-l{from{opacity:0;transform:translateX(30px)} to{opacity:1;transform:translateX(0)}}
+.pv-nochrome .pv-mapview{top:18px; bottom:18px; right:18px}
 .pv-mapview .leaflet-container{width:100%; height:100%; background:transparent; font:inherit}
 /* Offline-Fallback: grobe SVG-Weltkarte als Hintergrund (man sieht zumindest die Kontinente) */
 .pv-mapview .leaflet-container:not(.has-tiles){
@@ -1933,8 +1936,8 @@ body.pv-active{overflow:hidden}
 .mnt-cloud-add{width:100%; margin-top:8px; background:#5fe3d80f; border-style:dashed}
 
 /* ── Foto-Viewer: Status-Badge (Sterne/Verworfen) im Bild-Eck — kein Topbar-Klotz ── */
-.pv-status{position:absolute; top:64px; right:18px; z-index:6; display:flex; flex-direction:column;
-  align-items:flex-end; gap:6px; pointer-events:none; transition:opacity .25s}
+.pv-status{position:absolute; top:64px; left:18px; z-index:6; display:flex; flex-direction:column;
+  align-items:flex-start; gap:6px; pointer-events:none; transition:opacity .25s}
 .pv-nochrome .pv-status{opacity:0}
 .pv-st-stars{font-size:18px; color:var(--gold-bright); letter-spacing:1px;
   text-shadow:0 1px 3px #000, 0 0 10px #d4af6a55; background:rgba(6,10,11,.5);
@@ -1963,3 +1966,72 @@ body.pv-active{overflow:hidden}
 @keyframes pv-spin{to{transform:rotate(360deg)}}
 .pv-map-lt{font-family:'Cinzel',serif; color:var(--cyan); font-size:16px; letter-spacing:.05em}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
+
+/* ── PV-Toolbox (Werkzeug-Widget, rechts, collapsible) ── */
+.pv-toolbox{position:absolute; top:64px; right:14px; bottom:130px; z-index:9; width:252px;
+  display:flex; flex-direction:column;
+  background:rgba(6,12,13,.88); backdrop-filter:blur(10px);
+  border:1px solid var(--cyan-dim); border-radius:14px;
+  box-shadow:0 20px 60px #000c, 0 0 30px #5fe3d81a;
+  transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
+  transform-origin:top right;
+  overflow:hidden}
+.pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none}
+.pv-toolbox.open{transform:none; opacity:1}
+.pv-toolbox.open.collapsed .pv-tb-body{max-height:0; overflow:hidden}
+.pv-toolbox.open.collapsed .pv-tb-collapse{transform:rotate(180deg)}
+.pv-nochrome .pv-toolbox{opacity:0; pointer-events:none; transition:opacity .25s ease}
+
+.pv-tb-header{display:flex; align-items:center; padding:10px 13px 8px;
+  border-bottom:1px solid var(--bd); flex-shrink:0}
+.pv-tb-title{font-family:'Cinzel',serif; font-size:11.5px; letter-spacing:.14em; color:var(--cyan);
+  text-transform:uppercase; flex:1}
+.pv-tb-collapse{background:none; border:none; color:var(--ash); cursor:pointer; font-size:13px;
+  padding:2px 6px; border-radius:5px; transition:transform .2s cubic-bezier(.2,.8,.2,1), color .14s;
+  line-height:1}
+.pv-tb-collapse:hover{color:var(--cyan)}
+
+.pv-tb-body{flex:1; overflow-y:auto; overflow-x:hidden; padding:8px 10px 10px;
+  scrollbar-width:thin; max-height:calc(100vh - 220px);
+  transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
+.pv-tb-body::-webkit-scrollbar{width:5px}
+.pv-tb-body::-webkit-scrollbar-thumb{background:var(--bd); border-radius:3px}
+
+.pv-tb-group{display:flex; flex-direction:column; gap:4px; margin-bottom:4px}
+.pv-tb-grp-label{font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--ash); opacity:.65; padding:4px 2px 2px; user-select:none}
+.pv-tb-sep{height:1px; background:var(--bd); margin:6px 0; opacity:.5}
+.pv-tb-row{display:flex; flex-wrap:wrap; gap:4px}
+
+.pv-tb-btn{display:flex; align-items:center; gap:7px; width:100%; padding:7px 10px;
+  background:rgba(15,38,42,.35); border:1px solid var(--bd); border-radius:8px;
+  color:var(--ash); cursor:pointer;
+  font-family:'JetBrains Mono',monospace; font-size:11.5px; font-weight:500;
+  text-align:left; transition:all .14s cubic-bezier(.2,.8,.2,1); white-space:nowrap}
+.pv-tb-btn:hover{color:var(--cyan); border-color:var(--cyan-dim); background:rgba(29,110,110,.15);
+  box-shadow:0 0 10px #5fe3d812}
+.pv-tb-btn.on{color:var(--cyan); border-color:var(--cyan); background:#5fe3d812;
+  box-shadow:0 0 12px #5fe3d822}
+.pv-tb-btn.pv-tb-reject{color:#c98a78; border-color:#6e3a3a55}
+.pv-tb-btn.pv-tb-reject.on{background:#3a1410; border-color:var(--ember); color:#f0a585;
+  box-shadow:0 0 12px #e0734a22}
+.pv-tb-btn.pv-tb-danger{color:var(--ember); border-color:#6e3a3a55}
+.pv-tb-btn.pv-tb-danger:hover{background:#3a1410; border-color:var(--ember); box-shadow:0 0 10px #e0734a22}
+.pv-tb-btn.pv-tb-sm{width:auto; flex:1; padding:5px 4px; justify-content:center;
+  font-size:13px; min-width:0}
+
+.pv-toolbox .pv-stars{display:flex; gap:3px; padding:3px 2px}
+.pv-toolbox .pv-star{font-size:20px}
+
+/* ── Crop-Overlay ── */
+.pv-crop{position:absolute; inset:0; z-index:11; cursor:crosshair}
+.pv-crop-box{position:absolute; border:2px dashed var(--cyan); border-radius:4px;
+  box-shadow:0 0 0 9999px rgba(3,8,9,.55); cursor:move}
+.pv-ch{position:absolute; right:-6px; bottom:-6px; width:14px; height:14px;
+  background:var(--cyan); border-radius:3px; cursor:se-resize}
+.pv-crop-bar{position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+  display:flex; gap:10px; z-index:12;
+  background:rgba(6,12,13,.9); backdrop-filter:blur(8px);
+  border:1px solid var(--cyan-dim); border-radius:10px; padding:8px 14px;
+  box-shadow:0 8px 30px #000c}
+.pv-crop-bar .pv-tb-btn{width:auto}
