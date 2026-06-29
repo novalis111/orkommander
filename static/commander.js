@@ -14,21 +14,45 @@ const CMD = {
   clip: null,   // {root, items:[rel...], mode:'copy'|'cut'}
 };
 let _lastClick={idx:-1, t:0}, _renameTimer=null;   // Klick-wait-Klick-Rename-State
-// Deeplink: URL-Hash #root=X&path=Y öffnet den linken Pane direkt dort (teilbar im LAN).
+// Deeplink: URL-Hash teilt den vollen Commander-Zustand (teilbar im LAN).
+//   #root=X&path=Y            linker Pane (rückwärtskompatibel — alte Links gehen weiter)
+//   &r2=X&p2=Y                rechter Pane
+//   &a=0|1                    aktiver Pane
+//   &sel=name                 markierte Datei im aktiven Pane (Cursor springt drauf)
+// Fehlende Felder → Default/heutiges Verhalten. _validRoot() schützt vor Müll-Links.
+function _validRoot(r){ return !!r && CMD.roots.some(x=>x[0]===r); }
 function cmdApplyHash(){
   const h=location.hash.replace(/^#/,''); if(!h) return false;
-  const p=new URLSearchParams(h); const root=p.get('root'), path=p.get('path');
-  if(root && CMD.roots.some(r=>r[0]===root)){
-    CMD.panes[0].tabs[0].root=root; CMD.panes[0].tabs[0].path=path||''; return true;
+  const p=new URLSearchParams(h);
+  const root=p.get('root');
+  if(!_validRoot(root)) return false;                       // ohne gültigen Haupt-Root: ignorieren
+  CMD.panes[0].tabs[0].root=root;
+  CMD.panes[0].tabs[0].path=p.get('path')||'';
+  const r2=p.get('r2');
+  if(_validRoot(r2)){
+    CMD.panes[1].tabs[0].root=r2;
+    CMD.panes[1].tabs[0].path=p.get('p2')||'';
   }
-  return false;
+  const a=p.get('a'); if(a==='0'||a==='1') CMD.active=+a;
+  CMD._pendingSel=p.get('sel')||null;                       // nach cmdLoad auf die Datei fokussieren
+  CMD._fromHash=true;                                       // Hash hat Vorrang vor Session-Restore
+  return true;
 }
 function cmdUpdateHash(){
-  const t=tab(0);   // linker Pane ist der "Adress"-Pane für Deeplinks
-  const h=`root=${t.root}&path=${encodeURIComponent(t.path)}`;
+  const t0=tab(0), t1=tab(1), a=CMD.active|0, ta=tab(a);
+  const parts=[`root=${t0.root}`, `path=${encodeURIComponent(t0.path)}`,
+               `r2=${t1.root}`, `p2=${encodeURIComponent(t1.path)}`, `a=${a}`];
+  // markierte Datei mitschicken (nur wenn genau eine + kein Verzeichnis-Cursor)
+  const cur=ta.entries && ta.entries[ta.cur];
+  if(cur && !cur.dir && !cur.up) parts.push(`sel=${encodeURIComponent(cur.name)}`);
+  const h=parts.join('&');
   if(location.hash.replace(/^#/,'')!==h) history.replaceState(null,'',`#${h}`);
+  cmdSaveSession();                       // gleicher Zustand persistiert (ueberlebt Reload ohne Hash)
 }
 function tab(i){ const p=CMD.panes[i]; return p.tabs[p.at]; }
+// Entprelltes Hash-Update bei Cursor-Bewegung/Pane-Wechsel (kein replaceState pro Tastendruck).
+let _hashTimer=null;
+function cmdUpdateHashSoon(){ clearTimeout(_hashTimer); _hashTimer=setTimeout(cmdUpdateHash, 400); }
 // Matrix/Tron-Iconset: schlank + kantig (dünne Linie, eckige Joins), currentColor (glüht mit)
 const _svg=(p)=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">${p}</svg>`;
 const ICO={
@@ -64,6 +88,11 @@ const ICO={
   vGallery: _svg('<rect x="3" y="4" width="18" height="13"/><path d="M3 13l4-4 4 4 3-3 7 7"/><path d="M7 20h10"/>'),
 };
 function cmdView_(t){ return t.view || localStorage.getItem('orkoView') || 'details'; }
+// U2: leerer Ordner zeigt dezent die wichtigsten Affordances (knapp, kein Geschwafel).
+function _emptyState(){
+  return `<div class="cmd-empty"><div class="ce-mark">— leer —</div>
+    <div class="ce-tips">Rechtsklick für Werkzeuge · <b>?</b> Tastenkürzel · <b>Strg+P</b> Befehle</div></div>`;
+}
 // Datei-Typ-Icons: monochrome SVG, currentColor → pro Typ via .fi-<kind> eingefärbt (SSOT-Tokens)
 const FICO={
   up: _svg('<path d="M11 17l-5-5 5-5M6 12h9a4 4 0 0 1 0 8h-1"/>'),
@@ -83,6 +112,26 @@ function fileIcon(e){
 }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
+// Session-Persistenz: zuletzt geoeffnete Ordner + aktiver Pane ueberleben den Reload.
+// Bewusst schlank (root/path/active) — Tabs enthalten Set/Live-State, nicht serialisierbar.
+function cmdSaveSession(){
+  try{
+    localStorage.setItem('orkoSession', JSON.stringify({
+      l:{root:tab(0).root, path:tab(0).path},
+      r:{root:tab(1).root, path:tab(1).path},
+      a:CMD.active|0,
+    }));
+  }catch(e){ /* Storage voll/verboten — Session-Persistenz ist optional */ }
+}
+// Restore: nur wenn KEIN gueltiger Deeplink-Hash da war (Hash hat Vorrang). Roots werden
+// gegen die aktuell verfuegbaren validiert (verschwundener Mount -> Default statt Fehler).
+function cmdRestoreSession(){
+  let s; try{ s=JSON.parse(localStorage.getItem('orkoSession')||'null'); }catch(e){ return; }
+  if(!s) return;
+  if(s.l && _validRoot(s.l.root)){ tab(0).root=s.l.root; tab(0).path=s.l.path||''; }
+  if(s.r && _validRoot(s.r.root)){ tab(1).root=s.r.root; tab(1).path=s.r.path||''; }
+  if(s.a===0||s.a===1) CMD.active=s.a;
+}
 // Sortierung PRO PANE/TAB (nicht global) — jeder Pane sortiert unabhängig.
 // Neue Tabs erben den zuletzt genutzten Wert als Default (localStorage = nur Startwert).
 function _sortDefault(){ try{ return JSON.parse(localStorage.getItem('orkoSort')||'{"by":"name","dir":"asc"}'); }catch(e){ return {by:'name',dir:'asc'}; } }
@@ -253,11 +302,13 @@ async function cmdLoad(i, focusName){
   // damit Cursor/Enter es ansteuern. Virtuell (up:true), nur wenn nicht in der Wurzel.
   if(t.path) t.entries.unshift({name:'..', up:true, dir:true, rel:t.parent||'', kind:'up'});
   t.sel=new Set();
+  // Deeplink &sel=: beim ersten Laden des aktiven Panes Cursor auf die geteilte Datei.
+  if(!focusName && CMD._pendingSel && i===CMD.active){ focusName=CMD._pendingSel; CMD._pendingSel=null; }
   // Cursor: auf focusName (z.B. der Ordner aus dem man hochkam) sonst auf erstes Element
   const fi = focusName ? t.entries.findIndex(e=>e.name===focusName) : -1;
   t.cur = fi>=0 ? fi : 0;
   cmdRender(i); cmdScrollToCur(i);
-  if(i===0) cmdUpdateHash();            // linker Pane = teilbare Adresse
+  cmdUpdateHash();                      // voller Zustand (beide Panes + aktiv + Datei) ist teilbare Adresse
   if(i===CMD.active) cmdSyncTree();     // Baum folgt dem aktiven Pane (Root + Pfad-Highlight)
 }
 // Baum mit aktivem Pane synchronisieren: bei Root-Wechsel neu rendern, sonst nur Pfad hervorheben
@@ -567,11 +618,23 @@ async function cmdChatPoll(i, immediate){
     if(tab(i)===t && d.status==='running') _chatPollTimer=setTimeout(()=>cmdChatPoll(i), 2200);
   }catch(e){ const log=$(`#pc-log-${i}`); if(log) log.innerHTML=`<div class="errbox">Chat nicht ladbar: ${esc(''+e)}</div>`; }
 }
+// N1: Stack der zuletzt geschlossenen Datei-Tabs (Strg+Shift+T stellt wieder her).
+const _closedTabs=[];
+function _pushClosed(i, t){ if(!t || (t.type && t.type!=='files')) return;   // nur Datei-Tabs sinnvoll wiederherzustellen
+  _closedTabs.push({pane:i, root:t.root, path:t.path}); if(_closedTabs.length>10) _closedTabs.shift(); }
 function cmdCloseTab(i, ti){ const p=CMD.panes[i];
+  _pushClosed(i, p.tabs[ti]);
   if(p.tabs.length<=1){ p.tabs[0]={type:'files', root:tab(i).root||'orko_data', path:'', sel:new Set(), cur:0, entries:[], parent:''}; cmdLoad(i); return; }
   const closing=p.tabs[ti];
   if(closing && closing.type==='chat' && closing._ws){ try{ closing._ws.close(); }catch(e){} }   // WS sauber schließen
   p.tabs.splice(ti,1); p.at=Math.min(p.at, p.tabs.length-1); cmdActivateTab(i);
+}
+function cmdReopenTab(){
+  const last=_closedTabs.pop();
+  if(!last){ toast('ℹ️','Kein geschlossener Tab','Nichts wiederherzustellen',null,null,false); return; }
+  const i=CMD.active, p=CMD.panes[i];
+  p.tabs.push({type:'files', root:last.root, path:last.path, sel:new Set(), cur:0, entries:[], parent:''});
+  p.at=p.tabs.length-1; cmdLoad(i);
 }
 function cmdRender(i){
   const p=CMD.panes[i], t=tab(i); const box=$('#pane-'+p.id); if(!box) return;
@@ -652,7 +715,7 @@ function cmdRender(i){
       <span class="ccol r" data-sort="mtime">Geändert${arrow('mtime')}</span>
       <span class="ccol r" data-sort="size">Größe${arrow('size')}</span>
     </div>`:''}
-    <div class="cmd-list" data-view="${cmdView_(t)}">${rows||'<div class="cmd-empty">— leer —</div>'}</div>
+    <div class="cmd-list" data-view="${cmdView_(t)}">${rows||_emptyState()}</div>
     <div class="cmd-status"><span class="cs-l">${statusTxt}</span><span class="cs-disk" id="cs-disk-${i}" title="Speicherplatz"></span><span class="cs-r">${esc(t.root)}:/${esc(t.path)}</span></div>`;
   const newList=box.querySelector('.cmd-list'); if(newList && prevScroll) newList.scrollTop=prevScroll;  // Scroll erhalten
   cmdDiskFree(i, t);   // freier Speicher async in die Statuszeile
@@ -758,6 +821,12 @@ function cmdRender(i){
 }
 function cmdSetRoot(i,root){ const t=tab(i); t.root=root; t.path=''; cmdLoad(i); }
 function cmdGo(i,path,focusName){ const t=tab(i); t.path=path; cmdLoad(i,focusName); }
+// Commander oeffnen + aktiven Pane direkt in einen Ordner navigieren (aus app.js-QuickLinks).
+function cmdGoToFolder(root, path){
+  if(typeof cmdOpen==='function') cmdOpen();
+  const go=()=>{ const i=CMD.active|0; const t=tab(i); t.root=root; t.path=path||''; cmdLoad(i); };
+  if(CMD && CMD.roots && CMD.roots.length) go(); else cmdInit().then(go);
+}
 // Hoch ins Eltern-Verzeichnis, Cursor auf den Ordner setzen, aus dem man kam (kein Reset auf 0)
 function cmdGoUp(i){ const t=tab(i); if(!t.path) return; const cameFrom=t.path.split('/').pop(); cmdGo(i, t.parent||'', cameFrom); }
 // Klickbare Breadcrumb: jedes Segment springt zu seiner Ebene, ▾ = Geschwister-Ordner-Dropdown.
@@ -799,11 +868,44 @@ function cmdBcDropdown(i, anchor, dirs, current){
   setTimeout(()=>document.addEventListener('click', ()=>{ document.querySelectorAll('.bc-pop').forEach(p=>p.remove()); }, {once:true}), 0);
 }
 // Strg+G — Gehe zu Pfad (tippen → springen)
+// C3: Gehe-zu-Pfad mit Live-Ordner-Autocomplete (statt nacktem prompt()).
+// Tippen filtert die Unterordner des aktuell getippten Pfad-Präfix; Tab/Enter vervollständigt/springt.
 function cmdGotoPath(i){
   const t=tab(i);
-  const p=prompt('Gehe zu Pfad (relativ zur Wurzel '+t.root+'):', t.path||'');
-  if(p==null) return;
-  cmdGo(i, p.replace(/^\/+|\/+$/g,''));
+  document.querySelector('#cmd-goto')?.remove();
+  const m=document.createElement('div'); m.id='cmd-goto'; m.className='cmd-pal-ov';
+  m.innerHTML=`<div class="cp-box goto-box">
+    <div class="goto-head"><span class="goto-root">${esc(((CMD.roots.find(r=>r[0]===t.root)||[])[1]||t.root))}</span> /
+      <input id="goto-in" placeholder="Pfad tippen — Tab vervollständigt" autocomplete="off" spellcheck="false"></div>
+    <div class="goto-list" id="goto-list"></div></div>`;
+  document.body.appendChild(m);
+  overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  const inp=$('#goto-in'); inp.value=t.path||''; inp.focus(); inp.select();
+  const list=$('#goto-list'); let sel=0, dirs=[];
+  // Vorschläge: Unterordner des Eltern-Präfix des aktuell getippten Pfads
+  async function refresh(){
+    const v=inp.value.replace(/^\/+/,''); const slash=v.lastIndexOf('/');
+    const base=slash>=0?v.slice(0,slash):''; const frag=(slash>=0?v.slice(slash+1):v).toLowerCase();
+    let entries=[];
+    try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(base)}`)).json();
+      entries=(d.entries||[]).filter(e=>e.dir && e.name.toLowerCase().includes(frag)); }catch(e){}
+    dirs=entries.map(e=>({name:e.name, full:(base?base+'/':'')+e.name}));
+    sel=0;
+    list.innerHTML = dirs.length ? dirs.map((g,n)=>`<div class="goto-row${n===0?' on':''}" data-n="${n}">📁 ${esc(g.name)}</div>`).join('')
+      : '<div class="goto-empty">— keine Unterordner —</div>';
+    list.querySelectorAll('.goto-row').forEach(r=>{ r.onclick=()=>{ inp.value=dirs[+r.dataset.n].full+'/'; refresh(); inp.focus(); }; });
+  }
+  const mark=()=>list.querySelectorAll('.goto-row').forEach((r,n)=>r.classList.toggle('on',n===sel));
+  const go=()=>{ m.remove(); cmdGo(i, inp.value.replace(/^\/+|\/+$/g,'')); };
+  inp.oninput=refresh;
+  inp.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=Math.min(sel+1,dirs.length-1); mark(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=Math.max(sel-1,0); mark(); }
+    else if(ev.key==='Tab'){ ev.preventDefault(); if(dirs[sel]){ inp.value=dirs[sel].full+'/'; refresh(); } }
+    else if(ev.key==='Enter'){ ev.preventDefault(); go(); }
+    else if(ev.key==='Escape'){ ev.preventDefault(); m.remove(); } };
+  refresh();
 }
 // Strg+D — aktuellen Ordner als Lesezeichen (nutzt die vorhandene Favoriten-Infrastruktur)
 // Auto-Label: bei Wurzel der Mount-Name, sonst letzter Ordner; bei Namensgleichheit Eltern-Kontext.
@@ -1686,6 +1788,13 @@ function cmdMenu(ev, i, e){
     items.push(['✎ Umbenennen', ()=>cmdRename(i, e), 'F2']);
     if(t.sel.size>1) items.push(['✎ Mehrfach umbenennen…', ()=>cmdMultiRename(i), 'Shift+F2']);
   }
+  // ── Pfad/Name/Eigenschaften (Convenience) ──
+  if(!isProv){
+    items.push(['—', null]);
+    items.push(['📋 Pfad kopieren', ()=>cmdCopyPath(i, e, 'abspath')]);
+    items.push(['🔤 Namen kopieren', ()=>cmdCopyPath(i, e, 'name')]);
+    items.push(['ℹ Eigenschaften', ()=>cmdProps(i, e), 'Alt+Enter']);
+  }
   // ── Destruktiv: abgetrennt + rot (Konsequenz-Framing) ──
   items.push(['—', null]);
   items.push(['🗑 Löschen', ()=>cmdDeleteSel(i), 'Entf', 'danger']);
@@ -1747,7 +1856,7 @@ async function cmdFetchFile(root, e){
 async function cmdToTool(toolId, i, e){
   const t=tab(i); const tool=TOOLS.find(x=>x.id===toolId);
   if(!tool){ toast('ℹ️','Nicht verfügbar', toolId, null,null,true); return; }
-  if(tool.ready===false){ toast('⏳','Modell lädt noch', tool.title, null,null,true); return; }
+  if(tool.ready===false){ toast('🔌','Werkzeug nicht bereit', tool.hint || (tool.title+' — Modell lädt'), null,null,true); return; }
   const file=await cmdFetchFile(t.root, e);
   // In-Place: Ergebnis neben die Quelldatei (gleicher Ordner)
   window.cmdOutTarget = {root:t.root, path:t.path};
@@ -1900,11 +2009,51 @@ async function cmdNewFile(i){
 }
 // Deeplink zum aktuellen Ordner in die Zwischenablage (teilbar im LAN, z.B. an Melanie)
 async function cmdCopyLink(i){
-  const t=tab(i);
+  // Vollen Zustand spiegeln (beide Panes + aktiver Pane + markierte Datei), dann den Hash teilen.
+  cmdUpdateHash();
   // Host-URL ohne 127.0.0.1 (sonst für andere im LAN nutzlos) — aktuelle Origin nehmen
-  const url=`${location.origin}${location.pathname}#root=${t.root}&path=${encodeURIComponent(t.path)}`;
-  try{ await navigator.clipboard.writeText(url); toast('🔗','Link kopiert', url.replace(location.origin,''), null,null,false); }
+  const url=`${location.origin}${location.pathname}${location.hash}`;
+  try{ await navigator.clipboard.writeText(url); toast('🔗','Link kopiert', location.hash, null,null,false); }
   catch(e){ prompt('Link kopieren:', url); }
+}
+// C1: absoluten Server-Pfad oder Dateinamen in die Zwischenablage (vom /api/fs/stat).
+async function cmdCopyPath(i, e, kind){
+  const t=tab(i);
+  let val = (kind==='name') ? e.name : null;
+  if(val==null){
+    try{ const d=await (await fetch(`${ROOT}/api/fs/stat?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json();
+      val=d.abspath||e.rel; }
+    catch(err){ return toast('⚠️','Pfad nicht ermittelbar', ''+err, null,null,true); }
+  }
+  try{ await navigator.clipboard.writeText(val); toast('📋', kind==='name'?'Name kopiert':'Pfad kopiert', val, null,null,false); }
+  catch(err){ prompt('Kopieren:', val); }
+}
+// C2: Eigenschaften-Dialog (read-only) — Groesse, Datum, Rechte, MIME, absoluter Pfad.
+async function cmdProps(i, e){
+  const t=tab(i);
+  let d; try{ d=await (await fetch(`${ROOT}/api/fs/stat?root=${t.root}&path=${encodeURIComponent(e.rel)}`)).json(); }
+  catch(err){ return toast('⚠️','Eigenschaften nicht abrufbar', ''+err, null,null,true); }
+  document.querySelector('#cmd-props')?.remove();
+  const rows=[
+    ['Name', d.name],
+    ['Typ', d.is_dir ? 'Ordner'+(d.child_count!=null?` (${d.child_count} Einträge)`:'') : (d.mime||'Datei')],
+    ['Größe', d.is_dir?null:fmtSize(d.size)],
+    ['Geändert', fmtDate(d.mtime)],
+    ['Rechte', `${d.mode_rwx}  (${d.mode_octal})`],
+    ['Pfad', d.abspath],
+  ].filter(r=>r[1]!=null);
+  const m=document.createElement('div'); m.id='cmd-props'; m.className='cmd-pal-ov';
+  m.innerHTML=`<div class="cp-box props-box">
+    <div class="props-head">${e.dir?'📁':'📄'} <b>${esc(d.name)}</b></div>
+    <table class="props-tbl">${rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(''+r[1])}</td></tr>`).join('')}</table>
+    <div class="props-actions"><button class="mini" id="props-copy">📋 Pfad kopieren</button>
+      <button class="mini" id="props-close">Schließen</button></div></div>`;
+  document.body.appendChild(m);
+  overlayEsc(m, ()=>m.remove());
+  m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
+  $('#props-close').onclick=()=>m.remove();
+  $('#props-copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(d.abspath);
+    toast('📋','Pfad kopiert', d.abspath, null,null,false); }catch(e){ prompt('Pfad:', d.abspath); } m.remove(); };
 }
 // Rechtsklick im Leerraum: Ordner-Aktionen
 function cmdEmptyMenu(ev, i){
@@ -1930,10 +2079,11 @@ function cmdKeys(ev){
   if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
-  if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); return; }
+  if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); cmdUpdateHashSoon(); return; }
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
   if(ev.altKey && k==='ArrowRight'){ ev.preventDefault(); histGo(i, +1); return; }
+  if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }  // Strg+Shift+T = Tab wiederherstellen
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
@@ -1954,6 +2104,7 @@ function cmdKeys(ev){
   if(k==='G' && !mod){ ev.preventDefault(); toolGallery(); return; }   // Werkzeug-Galerie (Shift+G; g bleibt Type-ahead frei)
   if(k==='F2' && ev.shiftKey){ ev.preventDefault(); cmdMultiRename(i); return; }   // Shift+F2 = Multi-Rename
   if(mod && k===' ' && e && e.dir && !e.up){ ev.preventDefault(); cmdFolderSize(i, e); return; }  // Strg+Space = Ordnergröße
+  if(ev.altKey && k==='Enter' && e && !e.up){ ev.preventDefault(); cmdProps(i, e); return; }      // Alt+Enter = Eigenschaften
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
   if(mod && (k==='a'||k==='A')){ ev.preventDefault();
     t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
@@ -1980,7 +2131,7 @@ function cmdKeys(ev){
     } else {
       t.sel=(ce&&ce.up)?new Set():new Set([t.cur]); t._anchor=t.cur;   // Einzelauswahl folgt dem Cursor
     }
-    cmdRender(i); cmdScrollToCur(i); };
+    cmdRender(i); cmdScrollToCur(i); cmdUpdateHashSoon(); };
   if(k==='ArrowDown' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-cols:t.cur)+cols); return; }
   if(k==='ArrowUp' && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?cols:t.cur)-cols); return; }
   if(k==='ArrowRight' && grid && t.entries.length){ ev.preventDefault(); moveTo((t.cur==null?-1:t.cur)+1); return; }
@@ -2183,7 +2334,7 @@ function toolGallery(){
     const inG=tools.filter(x=>(x.group||'')===key && x.kind==='render');
     if(!inG.length) return '';
     return `<div class="tg-sec"><div class="tg-h">${label}</div><div class="tg-grid">`+
-      inG.map(x=>`<button class="tg-tool${x.ready===false?' locked':''}" data-id="${x.id}" title="${esc(x.subtitle||'')}">
+      inG.map(x=>`<button class="tg-tool${x.ready===false?' locked':''}" data-id="${x.id}" title="${esc(x.ready===false&&x.hint?x.hint:(x.subtitle||''))}">
         <span class="tg-ic">${x.icon||'🔧'}</span><span class="tg-nm">${esc(x.title)}</span>
         ${x.ready===false?'<span class="tg-lock">⏳</span>':''}</button>`).join('')+`</div></div>`;
   }).join('');
@@ -2196,7 +2347,7 @@ function toolGallery(){
   overlayEsc(el, ()=>el.remove());
   el.querySelectorAll('.tg-tool').forEach(b=>b.onclick=()=>{
     const tool=tools.find(x=>x.id===b.dataset.id); if(!tool) return;
-    if(tool.ready===false){ toast('⏳','Noch nicht bereit', tool.title+' — Modell lädt', null,null,true); return; }
+    if(tool.ready===false){ toast('🔌','Werkzeug nicht bereit', tool.hint || (tool.title+' — Modell lädt'), null,null,true); return; }
     el.remove();
     const i=CMD.active, t2=tab(i), c2=(t2.cur!=null)?t2.entries[t2.cur]:null;
     // Tool braucht Eingabebild + Cursor steht auf einem Bild → direkt mit dieser Datei starten
@@ -2937,5 +3088,6 @@ async function cmdInit(){
   CMD.previews = localStorage.getItem('orkoPreviews')==='1';   // Datei-Vorschauen (default AUS)
   sbScrimSync();
   await cmdLoadRoots();                                       // erst dynamische Roots, dann rendern
+  if(!CMD._fromHash) cmdRestoreSession();                     // Reload-Wiederaufnahme — Deeplink-Hash hat Vorrang
   cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();
 }

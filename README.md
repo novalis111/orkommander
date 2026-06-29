@@ -37,10 +37,25 @@ Hinter einem Reverse-Proxy (Caddy/nginx) erreichbar; optionaler Pfad-Präfix `/o
 ## Prinzip
 
 orkommander mountet/rendert nie selbst — es ruft die passenden Linux-CLI-Werkzeuge auf.
-Das hält es schlank, sicher und erweiterbar: ein neues Werkzeug ist ein Registry-Eintrag
-mit `cmd`-Template (Platzhalter werden injection-sicher via `shlex.quote` substituiert).
+Das hält es schlank, sicher und erweiterbar.
 
-Fehlt ein optionales Werkzeug, ist nur die jeweilige Aktion inaktiv — der Rest läuft.
+### Plugins (`tools.d/`)
+
+Ein Werkzeug ist eine **JSON-Datei** in `tools.d/` — kein Code-Deploy. Beim Start liest
+orkommander alle `tools.d/*.json`, validiert sie und mischt sie zur Tool-Liste (eingebaute
+Engine-Tools wie FLUX bleiben im Code). Platzhalter im `cmd`-Template werden
+injection-sicher substituiert (`shlex.quote`).
+
+Das Schema ist auf die **anspruchsvollsten Fälle** ausgelegt, damit später kein Umbau nötig ist:
+
+- `requires` — Pre-Flight: fehlt das Binary, ist das Werkzeug ausgegraut + nennt das apt-Paket.
+- `auth` — Secret/Token/Keyfile via `secret_ref` (Name in `.env`, **nie** der Wert im JSON);
+  Keyfiles werden für die Job-Dauer als temporäre Datei mit `0600` materialisiert und danach gelöscht.
+- `inputs.extra` — mehrere Eingabedateien (z. B. PDF-Merge, Maske + Bild).
+- `env` — statische Umgebungsvariablen · `confirm` — Bestätigungs-Gate bei destruktiven Aktionen.
+
+Ein kaputtes Plugin wird mit Grund übersprungen — der Rest lädt weiter.
+Fehlt ein optionales Werkzeug, ist nur die jeweilige Aktion inaktiv.
 
 ## Sicherheit
 
