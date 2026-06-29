@@ -1410,7 +1410,12 @@ function cmdOpenEntry(i,e){
   const t=tab(i);
   if(e.up){ cmdGoUp(i); return; }     // ".." = eine Ebene hoch, Cursor auf den Herkunfts-Ordner
   if(e.dir){ cmdGo(i, e.rel); return; }
-  if(e.kind==='image'){ openLightbox(t.root, e.rel, cmdImageList(i)); }   // Diashow: alle Bilder des Ordners
+  // Bild → NEUER photo-Pane (Foto-Cockpit W1): Pixel-Viewer/EXIF/Histogramm/Rating/KI.
+  // Provider (read-only) bleiben beim Legacy-Modal (kein Sidecar-/EXIF-Schreibpfad).
+  if(e.kind==='image'){
+    if(t.root.startsWith('prov_')){ openLightbox(t.root, e.rel, cmdImageList(i)); }
+    else { cmdOpenPhotoTab(i, t.root, e.rel, cmdImageList(i)); }
+  }
   // Markdown → editor-Tab IM Pane (Default, weiterarbeiten im anderen Pane). Provider=read-only→Modal.
   else if(e.name.toLowerCase().endsWith('.md') && !t.root.startsWith('prov_')){ cmdOpenEditorTab(i, t.root, e.rel); }
   else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // anderer Text/PDF: Viewer-Modal
@@ -2182,6 +2187,12 @@ function cmdKeys(ev){
   if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
   const i=CMD.active, t=tab(i), e=(t.cur!=null)?t.entries[t.cur]:null;
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
+  // ── Foto-Cockpit (W1): photo-Tab hat eine eigene Tastatur-First-Belegung ──
+  // Greift VOR der Datei-Navigation, solange der aktive Tab ein Bild zeigt.
+  // Tab/Strg-Shortcuts (Tab-Wechsel, Strg+W schließen) laufen weiter unten normal.
+  if(t.type==='photo' && !mod){
+    if(cmdPhotoKeys(i, ev)) return;
+  }
   if(k==='Tab'){ ev.preventDefault(); CMD.active=1-CMD.active; cmdRender(0); cmdRender(1); cmdSyncTree(); cmdUpdateHashSoon(); return; }
   // Verzeichnis-Historie (Browser-Reflex): Alt+← zurück, Alt+→ vorwärts
   if(ev.altKey && k==='ArrowLeft'){ ev.preventDefault(); histGo(i, -1); return; }
@@ -3197,4 +3208,337 @@ async function cmdInit(){
   await cmdLoadRoots();                                       // erst dynamische Roots, dann rendern
   if(!CMD._fromHash) cmdRestoreSession();                     // Reload-Wiederaufnahme — Deeplink-Hash hat Vorrang
   cmdLoad(0); cmdLoad(1); if(TREE.open) renderTree();
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// FOTO-COCKPIT (Welle 1) — photo-Pane via registerPaneType
+// ──────────────────────────────────────────────────────────────────────────
+// NEUER Tab-Typ 'photo': Pixel-Viewer (1:1-Zoom/Pan/Fit), EXIF-Overlay,
+// RGB-Histogramm, Pixel-Lupe, Sterne-Rating (Sidecar/XMP), KI-Vision-Tags,
+// Geo-Sub-View. Die Legacy-Lightbox (app.js, lb*) bleibt UNBERÜHRT — der
+// Zoom/Pan-Mechanik (transform translate+scale) ist von dort als VORLAGE
+// portiert, NICHT importiert. Tastatur-First (Total-Commander-Doktrin).
+// ══════════════════════════════════════════════════════════════════════════
+
+const PHOTO_EXT = new Set(['png','jpg','jpeg','webp','gif','bmp','tiff','tif']);
+function isPhotoRel(rel){ const m=/\.([a-z0-9]+)$/i.exec(rel||''); return m && PHOTO_EXT.has(m[1].toLowerCase()); }
+
+// Öffnet ein Bild als eigenen photo-Tab IM Pane i (statt Legacy-Modal).
+// list = alle Bilder des Ordners [{root,rel}] (für ← → blättern), idx = Start.
+function cmdOpenPhotoTab(i, root, rel, list, idx){
+  const p=CMD.panes[i];
+  list = (list&&list.length)?list:[{root, rel}];
+  if(idx==null){ idx=list.findIndex(x=>x.root===root&&x.rel===rel); if(idx<0) idx=0; }
+  const t={ type:'photo', root, rel, list, idx,
+            scale:1, x:0, y:0, fit:'fit', _natW:0, _natH:0,
+            showInfo:false, showHist:false, showLoupe:false, showGeo:false,
+            _exif:null, _hist:null, _meta:null };
+  // Wenn der aktive Tab ein frischer files-Tab ist, ersetzen wir ihn nicht —
+  // wir öffnen einen neuen Tab daneben (TC-Verhalten: Bild = eigener Kontext).
+  p.tabs.splice(p.at+1, 0, t); p.at=p.at+1;
+  CMD.active=i; cmdRender(i); cmdUpdateHashSoon&&cmdUpdateHashSoon();
+}
+
+registerPaneType({ type:'photo', icon:'🖼',
+  label:(tb)=> (String(tb.rel||'').split('/').pop()||'Foto'),
+  render:(i,box,tabbar)=> cmdRenderPhoto(i, box, tabbar) });
+
+// Aktuelles Bild des photo-Tabs als {root,rel}
+function photoCur(t){ return t.list[t.idx] || {root:t.root, rel:t.rel}; }
+function photoRawUrl(t){ const c=photoCur(t); return `${ROOT}/api/fs/raw?root=${c.root}&path=${encodeURIComponent(c.rel)}`; }
+
+function cmdRenderPhoto(i, box, tabbar){
+  const p=CMD.panes[i], t=tab(i); const c=photoCur(t);
+  const name=String(c.rel).split('/').pop();
+  const multi=t.list.length>1;
+  const rate=(t._meta&&t._meta.rating)||0;
+  const stars=[1,2,3,4,5].map(n=>`<span class="ph-star${n<=rate?' on':''}" data-star="${n}" title="${n} Sterne">★</span>`).join('');
+  const pick=(t._meta&&t._meta.pick)||'';
+  box.innerHTML=`
+    <div class="cmd-tabbar">${tabbar}</div>
+    <div class="photo-pane" tabindex="0">
+      <div class="ph-bar">
+        <span class="ph-name" title="${esc(c.rel)}">${esc(name)}</span>
+        ${multi?`<span class="ph-page">${t.idx+1} / ${t.list.length}</span>`:''}
+        <span class="ph-flex"></span>
+        <span class="ph-rate" title="Sterne (Tasten 0–5)">${stars}</span>
+        <button class="ph-btn${pick==='pick'?' pick':''}" data-act="pick" title="Auswählen (P)">✓</button>
+        <button class="ph-btn${pick==='reject'?' reject':''}" data-act="reject" title="Verwerfen (X)">✕</button>
+        <span class="ph-sep"></span>
+        <button class="ph-btn${t.showInfo?' on':''}" data-act="info" title="EXIF-Overlay (I)">ⓘ</button>
+        <button class="ph-btn${t.showHist?' on':''}" data-act="hist" title="Histogramm (H)">▦</button>
+        <button class="ph-btn${t.showLoupe?' on':''}" data-act="loupe" title="Lupe (L)">🔍</button>
+        <button class="ph-btn${t.showGeo?' on':''}" data-act="geo" title="Geo-Karte (M)">🌍</button>
+        <button class="ph-btn" data-act="tag" title="KI-Tags/Caption (G)">✨</button>
+        <span class="ph-sep"></span>
+        <button class="ph-btn" data-act="fit" title="Einpassen (F)">⊡</button>
+        <button class="ph-btn" data-act="full" title="100 % (1:1)">1:1</button>
+        <a class="ph-btn" href="${photoRawUrl(t)}&download=1" download title="Herunterladen">⬇</a>
+      </div>
+      <div class="ph-stage" data-ph-stage>
+        <img class="ph-img" data-ph-img src="${photoRawUrl(t)}" alt="${esc(name)}" draggable="false">
+        <canvas class="ph-loupe" data-ph-loupe width="220" height="220" style="display:none"></canvas>
+        <div class="ph-info" data-ph-info style="display:${t.showInfo?'block':'none'}"></div>
+        <canvas class="ph-hist" data-ph-hist width="276" height="128" style="display:${t.showHist?'block':'none'}"></canvas>
+        <div class="ph-tags" data-ph-tags></div>
+      </div>
+      <div class="ph-geo" data-ph-geo style="display:${t.showGeo?'block':'none'}"></div>
+      <div class="ph-foot">Mausrad = Zoom · Ziehen = verschieben · Leertaste/→ = nächstes · I = EXIF · H = Histogramm · L = Lupe · M = Karte · 0–5 = Sterne · G = KI-Tags</div>
+    </div>`;
+  cmdWirePhoto(i, box);
+}
+
+// Bild geladen → Naturmaße cachen, Fit anwenden, abhängige Overlays nachladen.
+function cmdWirePhoto(i, box){
+  const t=tab(i);
+  const stage=box.querySelector('[data-ph-stage]'), img=box.querySelector('[data-ph-img]');
+  if(!stage||!img) return;
+  const apply=()=>cmdPhotoApply(i, box);
+  img.onload=()=>{
+    t._natW=img.naturalWidth; t._natH=img.naturalHeight;
+    if(t.fit==='fit'){ cmdPhotoFit(i, box); } else { apply(); }
+    if(t.showHist) cmdPhotoLoadHist(i, box);
+    cmdPhotoLoadMeta(i, box);   // EXIF + Sidecar immer (für Overlay/Rating-Badge)
+  };
+  if(img.complete && img.naturalWidth){ img.onload(); }
+
+  // Zoom (Mausrad, am Cursor zentriert)
+  stage.onwheel=(ev)=>{ ev.preventDefault();
+    const f=ev.deltaY<0?1.15:1/1.15; cmdPhotoZoomAt(i, box, f, ev.clientX, ev.clientY); };
+  // Pan (Drag)
+  let drag=null;
+  stage.onpointerdown=(ev)=>{ if(ev.button!==0) return; drag={x:ev.clientX,y:ev.clientY,ox:t.x,oy:t.y};
+    stage.setPointerCapture(ev.pointerId); stage.classList.add('grabbing'); };
+  stage.onpointermove=(ev)=>{
+    if(drag){ t.x=drag.ox+(ev.clientX-drag.x); t.y=drag.oy+(ev.clientY-drag.y); apply(); }
+    if(t.showLoupe) cmdPhotoLoupe(i, box, ev);
+  };
+  stage.onpointerup=(ev)=>{ if(drag){ drag=null; stage.classList.remove('grabbing'); try{stage.releasePointerCapture(ev.pointerId);}catch(_){} } };
+  stage.onpointerleave=()=>{ const lp=box.querySelector('[data-ph-loupe]'); if(lp) lp.style.display='none'; };
+  // Doppelklick = Fit/100%-Toggle
+  stage.ondblclick=()=>{ if(t.fit==='100'){ cmdPhotoFit(i, box); } else { cmdPhotoFull(i, box); } };
+
+  // Tab-Leiste verdrahten (Wiederverwendung des bestehenden Musters)
+  cmdWireTabs(box, i, CMD.panes[i]);
+  // Werkzeug-Knöpfe
+  box.querySelectorAll('.ph-btn[data-act]').forEach(b=>{
+    b.onclick=()=>cmdPhotoAction(i, box, b.dataset.act);
+  });
+  // Sterne
+  box.querySelectorAll('.ph-star').forEach(s=>{
+    s.onclick=()=>cmdPhotoRate(i, +s.dataset.star);
+  });
+  const pane=box.querySelector('.photo-pane'); if(pane) pane.focus();
+}
+
+// transform anwenden (translate + scale) — Mechanik aus app.js lbApply portiert.
+function cmdPhotoApply(i, box){
+  const t=tab(i); const img=box.querySelector('[data-ph-img]'); if(!img) return;
+  img.style.transform=`translate(${t.x}px,${t.y}px) scale(${t.scale})`;
+  img.style.imageRendering = t.scale>=2 ? 'pixelated' : 'auto';   // 1:1-Pixelkante glasklar
+}
+
+function cmdPhotoFit(i, box){
+  const t=tab(i); const stage=box.querySelector('[data-ph-stage]'); if(!stage||!t._natW) return;
+  const r=stage.getBoundingClientRect();
+  const s=Math.min(r.width/t._natW, r.height/t._natH, 1);   // nie über 100% hochskalieren beim Fit
+  t.scale=s>0?s:1; t.x=0; t.y=0; t.fit='fit'; cmdPhotoApply(i, box);
+}
+function cmdPhotoFull(i, box){
+  const t=tab(i); t.scale=1; t.x=0; t.y=0; t.fit='100'; cmdPhotoApply(i, box);
+}
+// Zoom am Cursor: Punkt unter der Maus bleibt stehen.
+function cmdPhotoZoomAt(i, box, f, cx, cy){
+  const t=tab(i); const stage=box.querySelector('[data-ph-stage]'); if(!stage) return;
+  const r=stage.getBoundingClientRect();
+  const mx=cx-r.left-r.width/2, my=cy-r.top-r.height/2;
+  const ns=Math.max(0.05, Math.min(16, t.scale*f));
+  const k=ns/t.scale;
+  t.x = mx - (mx - t.x)*k; t.y = my - (my - t.y)*k; t.scale=ns; t.fit='free';
+  cmdPhotoApply(i, box);
+}
+
+// ← → / Leertaste: Bildwechsel innerhalb des Ordners (Zoom/Overlays zurücksetzen).
+function cmdPhotoGo(i, delta){
+  const t=tab(i); if(t.list.length<2) return;
+  t.idx=(t.idx+delta+t.list.length)%t.list.length;
+  const c=photoCur(t); t.root=c.root; t.rel=c.rel;
+  t.scale=1; t.x=0; t.y=0; t.fit='fit'; t._natW=0; t._natH=0;
+  t._exif=null; t._hist=null; t._meta=null;
+  cmdRender(i);
+}
+
+// Aktionen aus der Werkzeugleiste / Tastatur.
+function cmdPhotoAction(i, box, act){
+  const t=tab(i);
+  if(act==='fit') return cmdPhotoFit(i, box);
+  if(act==='full') return cmdPhotoFull(i, box);
+  if(act==='info'){ t.showInfo=!t.showInfo; cmdRender(i); return; }
+  if(act==='hist'){ t.showHist=!t.showHist; cmdRender(i); return; }
+  if(act==='loupe'){ t.showLoupe=!t.showLoupe; const lp=box.querySelector('[data-ph-loupe]'); if(lp&&!t.showLoupe) lp.style.display='none'; cmdRender(i); return; }
+  if(act==='geo'){ t.showGeo=!t.showGeo; cmdRender(i); return; }
+  if(act==='tag'){ return cmdPhotoVisionTag(i); }
+  if(act==='pick'){ return cmdPhotoPick(i, 'pick'); }
+  if(act==='reject'){ return cmdPhotoPick(i, 'reject'); }
+}
+
+// ── EXIF + Sidecar laden (W1.2/W1.3) ──
+async function cmdPhotoLoadMeta(i, box){
+  const t=tab(i), c=photoCur(t);
+  try{
+    const ex=await (await fetch(`${ROOT}/api/photo/exif?root=${c.root}&path=${encodeURIComponent(c.rel)}`)).json();
+    t._exif=ex.exif||{};
+  }catch(e){ t._exif={}; }
+  try{
+    const sc=await (await fetch(`${ROOT}/api/sidecar/get?root=${c.root}&path=${encodeURIComponent(c.rel)}`)).json();
+    t._meta=sc.meta||{};
+  }catch(e){ t._meta={}; }
+  if(tab(i)!==t) return;   // Tab gewechselt während des Ladens
+  cmdPhotoRenderInfo(i, box);
+  cmdPhotoRenderTags(i, box);
+  cmdPhotoSyncRating(i, box);
+}
+
+function cmdPhotoRenderInfo(i, box){
+  const t=tab(i); const el=box.querySelector('[data-ph-info]'); if(!el) return;
+  const x=t._exif||{};
+  const rows=[
+    ['Kamera', [x.Make, x.Model].filter(Boolean).join(' ')],
+    ['Objektiv', x.LensModel||x.Lens||''],
+    ['Blende', x.FNumber!=null?('f/'+x.FNumber):''],
+    ['Belichtung', x.ExposureTime||''],
+    ['ISO', x.ISO!=null?String(x.ISO):''],
+    ['Brennweite', x.FocalLength!=null?(x.FocalLength+' mm'):''],
+    ['Aufnahme', x.DateTimeOriginal||x.CreateDate||''],
+    ['Maße', (x.ImageWidth&&x.ImageHeight)?`${x.ImageWidth} × ${x.ImageHeight}`:''],
+    ['GPS', (x.GPSLatitude!=null&&x.GPSLongitude!=null)?`${(+x.GPSLatitude).toFixed(5)}, ${(+x.GPSLongitude).toFixed(5)}`:''],
+  ].filter(r=>r[1]!=='' && r[1]!=null);
+  el.innerHTML = rows.length
+    ? rows.map(r=>`<div class="ph-info-row"><span>${r[0]}</span><b>${esc(String(r[1]))}</b></div>`).join('')
+    : `<div class="ph-info-row"><span>Keine EXIF-Daten</span></div>`;
+}
+
+// ── Histogramm (W1.2) ──
+async function cmdPhotoLoadHist(i, box){
+  const t=tab(i), c=photoCur(t);
+  try{
+    const h=await (await fetch(`${ROOT}/api/photo/histogram?root=${c.root}&path=${encodeURIComponent(c.rel)}&bins=128`)).json();
+    t._hist=h;
+  }catch(e){ t._hist=null; }
+  if(tab(i)!==t) return;
+  cmdPhotoDrawHist(i, box);
+}
+function cmdPhotoDrawHist(i, box){
+  const t=tab(i); const cv=box.querySelector('[data-ph-hist]'); if(!cv||!t._hist) return;
+  const ctx=cv.getContext('2d'); const W=cv.width, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='rgba(6,16,15,.82)'; ctx.fillRect(0,0,W,H);
+  const h=t._hist; const bins=(h.lum||[]).length||1;
+  const chans=[['r','rgba(230,90,70,.75)'],['g','rgba(90,210,120,.75)'],['b','rgba(90,150,230,.78)']];
+  const allMax=Math.max(1, ...chans.flatMap(([k])=>(h[k]||[])));
+  ctx.globalCompositeOperation='lighter';
+  for(const [k,col] of chans){
+    const arr=h[k]||[]; ctx.beginPath(); ctx.moveTo(0,H);
+    for(let b=0;b<bins;b++){ const xv=(b/(bins-1))*W; const yv=H-((arr[b]||0)/allMax)*(H-4); ctx.lineTo(xv,yv); }
+    ctx.lineTo(W,H); ctx.closePath(); ctx.fillStyle=col; ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
+}
+
+// ── Pixel-Lupe (W1.2) — zweites Canvas, vergrößerter Ausschnitt unter dem Cursor ──
+function cmdPhotoLoupe(i, box, ev){
+  const t=tab(i); const img=box.querySelector('[data-ph-img]'), lp=box.querySelector('[data-ph-loupe]');
+  if(!img||!lp||!t._natW) return;
+  const r=img.getBoundingClientRect();
+  const rx=(ev.clientX-r.left)/r.width, ry=(ev.clientY-r.top)/r.height;
+  if(rx<0||rx>1||ry<0||ry>1){ lp.style.display='none'; return; }
+  const sx=rx*t._natW, sy=ry*t._natH; const zoom=4, span=lp.width/zoom;
+  const ctx=lp.getContext('2d'); ctx.imageSmoothingEnabled=false;
+  ctx.clearRect(0,0,lp.width,lp.height);
+  try{
+    ctx.drawImage(img, sx-span/2, sy-span/2, span, span, 0,0, lp.width, lp.height);
+  }catch(_){ return; }
+  // Fadenkreuz
+  ctx.strokeStyle='rgba(95,227,216,.6)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(lp.width/2,0); ctx.lineTo(lp.width/2,lp.height);
+  ctx.moveTo(0,lp.height/2); ctx.lineTo(lp.width,lp.height/2); ctx.stroke();
+  lp.style.display='block';
+  lp.style.left=Math.min(box.clientWidth-lp.width-8, Math.max(8, ev.clientX-box.getBoundingClientRect().left+18))+'px';
+  lp.style.top=Math.min(box.clientHeight-lp.height-8, Math.max(8, ev.clientY-box.getBoundingClientRect().top+18))+'px';
+}
+
+// ── Sterne-Rating + Pick/Reject (W1.3) ──
+async function cmdPhotoRate(i, rating){
+  const t=tab(i), c=photoCur(t);
+  rating=Math.max(0, Math.min(5, rating|0));
+  const fd=new FormData(); fd.append('root', c.root); fd.append('path', c.rel); fd.append('rating', String(rating));
+  try{
+    const r=await (await fetch(`${ROOT}/api/photo/rate`,{method:'POST',body:fd})).json();
+    t._meta=r.meta||t._meta||{}; if(t._meta) t._meta.rating=rating;
+    cmdRender(i);
+  }catch(e){ toast('⚠','Rating fehlgeschlagen','',null,null,true); }
+}
+async function cmdPhotoPick(i, mode){
+  const t=tab(i), c=photoCur(t);
+  const cur=(t._meta&&t._meta.pick)||''; const next=(cur===mode)?'':mode;   // Toggle
+  const fd=new FormData(); fd.append('root', c.root); fd.append('path', c.rel);
+  fd.append('rating', String((t._meta&&t._meta.rating)||0)); fd.append('pick', next);
+  try{
+    const r=await (await fetch(`${ROOT}/api/photo/rate`,{method:'POST',body:fd})).json();
+    t._meta=r.meta||{}; cmdRender(i);
+  }catch(e){ toast('⚠','Aktion fehlgeschlagen','',null,null,true); }
+}
+function cmdPhotoSyncRating(i, box){ /* Sterne werden über cmdRender aus t._meta gezeichnet */ }
+
+// ── KI-Vision-Tags + Caption (W1.5) — orkoprox vision_x, AI-Act-Kennzeichnung ──
+function cmdPhotoRenderTags(i, box){
+  const t=tab(i); const el=box.querySelector('[data-ph-tags]'); if(!el) return;
+  const m=t._meta||{}; const tags=m.tags||[]; const cap=m.caption||'';
+  if(!cap && !tags.length){ el.innerHTML=''; el.style.display='none'; return; }
+  el.style.display='block';
+  el.innerHTML=
+    (cap?`<div class="ph-cap">${m.ai_caption?'<span class="ph-ai" title="KI-generiert (AI-Act)">KI</span>':''}${esc(cap)}</div>`:'')+
+    (tags.length?`<div class="ph-taglist">${tags.map(tg=>`<span class="ph-tag">${esc(String(tg))}</span>`).join('')}</div>`:'');
+}
+async function cmdPhotoVisionTag(i){
+  const t=tab(i), c=photoCur(t);
+  const tt=toast('✨','KI analysiert das Foto …','vision_x',null,null,false);
+  const fd=new FormData(); fd.append('root', c.root); fd.append('path', c.rel);
+  try{
+    const r=await fetch(`${ROOT}/api/photo/vision-tag`,{method:'POST',body:fd});
+    if(tt) tt.remove();
+    if(!r.ok){ const e=await r.json().catch(()=>({})); toast('⚠','KI-Tagging fehlgeschlagen', e.error||('HTTP '+r.status),null,null,true); return; }
+    const d=await r.json();
+    if(t._meta){ t._meta.caption=d.caption; t._meta.tags=d.tags; t._meta.ai_caption=true; }
+    else t._meta={caption:d.caption, tags:d.tags, ai_caption:true};
+    cmdRender(i);
+    toast('✨','KI-Tags gespeichert', (d.tags||[]).slice(0,4).join(', '));
+  }catch(e){ if(tt) tt.remove(); toast('⚠','KI nicht erreichbar','',null,null,true); }
+}
+
+// ── Pane-lokale Tastatur (Total-Commander-First). Return true = Taste verarbeitet. ──
+function cmdPhotoKeys(i, ev){
+  const t=tab(i); const box=$('#pane-'+CMD.panes[i].id); const k=ev.key;
+  const P=(fn)=>{ ev.preventDefault(); fn(); return true; };
+  switch(k){
+    case ' ': case 'ArrowRight': case 'PageDown':
+      return P(()=>cmdPhotoGo(i, +1));
+    case 'Backspace': case 'ArrowLeft': case 'PageUp':
+      return P(()=>cmdPhotoGo(i, -1));
+    case '+': case '=': return P(()=>{ const b=box.getBoundingClientRect(); cmdPhotoZoomAt(i, box, 1.25, b.left+b.width/2, b.top+b.height/2); });
+    case '-': case '_': return P(()=>{ const b=box.getBoundingClientRect(); cmdPhotoZoomAt(i, box, 0.8, b.left+b.width/2, b.top+b.height/2); });
+    case '0': return P(()=>cmdPhotoRate(i, 0));   // 0 = Rating löschen (TC: 0 Sterne)
+    case '1': case '2': case '3': case '4': case '5':
+      return P(()=>cmdPhotoRate(i, +k));
+    case 'f': case 'F': return P(()=>cmdPhotoFit(i, box));
+    case 'i': case 'I': return P(()=>cmdPhotoAction(i, box, 'info'));
+    case 'h': case 'H': return P(()=>cmdPhotoAction(i, box, 'hist'));
+    case 'l': case 'L': return P(()=>cmdPhotoAction(i, box, 'loupe'));
+    case 'm': case 'M': return P(()=>cmdPhotoAction(i, box, 'geo'));
+    case 'g': case 'G': return P(()=>cmdPhotoVisionTag(i));
+    case 'p': case 'P': return P(()=>cmdPhotoPick(i, 'pick'));
+    case 'x': case 'X': return P(()=>cmdPhotoPick(i, 'reject'));
+    case 'Escape': return P(()=>cmdCloseTab(i));   // Esc schließt den Foto-Tab
+  }
+  return false;
 }

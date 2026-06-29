@@ -1586,3 +1586,56 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
 .svg-chart .chart-bar:hover{ fill:var(--cyan); }
 .svg-chart .chart-axis{ stroke:var(--bd); stroke-width:1; }
 .svg-chart .chart-lbl{ fill:var(--ash); font:400 9px 'JetBrains Mono',monospace; }
+
+/* ══════════ Foto-Cockpit (Welle 1) — photo-Pane ══════════ */
+.photo-pane{display:flex; flex-direction:column; height:100%; outline:none; background:
+  radial-gradient(120% 90% at 50% 0%, #0d2024 0%, #070d0e 70%)}
+.ph-bar{display:flex; align-items:center; gap:6px; padding:6px 10px; min-height:42px;
+  background:var(--bar); border-bottom:1px solid var(--bd); flex-wrap:wrap}
+.ph-name{color:var(--cyan); font-weight:600; font-size:13px; max-width:38%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph-page{color:var(--ash); font-size:11px; background:#5fe3d814; padding:2px 8px; border-radius:10px}
+.ph-flex{flex:1}
+.ph-sep{width:1px; height:22px; background:var(--bd); margin:0 3px}
+.ph-rate{display:inline-flex; gap:1px; margin-right:4px}
+.ph-star{color:#3a4a48; cursor:pointer; font-size:17px; line-height:1; transition:color .12s, transform .1s}
+.ph-star:hover{transform:scale(1.18)}
+.ph-star.on{color:var(--gold-bright); text-shadow:0 0 8px #d4af6a66}
+.ph-btn{display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:30px;
+  padding:0 8px; background:#0a1614; border:1px solid var(--bd); border-radius:6px; color:var(--ash);
+  cursor:pointer; font-size:14px; text-decoration:none; transition:all .12s}
+.ph-btn:hover{color:var(--cyan); border-color:var(--cyan-dim); box-shadow:0 0 10px #5fe3d822}
+.ph-btn.on{color:var(--cyan); border-color:var(--cyan); background:#5fe3d814}
+.ph-btn.pick{color:#5ce27a; border-color:#5ce27a99}
+.ph-btn.reject{color:var(--ember); border-color:#e0734a99}
+.ph-stage{position:relative; flex:1; overflow:hidden; cursor:grab; display:flex;
+  align-items:center; justify-content:center; touch-action:none}
+.ph-stage.grabbing{cursor:grabbing}
+.ph-img{max-width:none; transform-origin:center center; will-change:transform; user-select:none;
+  -webkit-user-drag:none; box-shadow:0 0 40px #000a}
+.ph-loupe{position:absolute; pointer-events:none; border:1px solid var(--cyan-dim);
+  border-radius:50%; box-shadow:0 0 0 2px #070d0e, 0 6px 24px #000c; background:#070d0e; z-index:6}
+.ph-info{position:absolute; top:12px; left:12px; min-width:210px; max-width:46%;
+  background:rgba(7,16,15,.86); border:1px solid var(--bd); border-radius:9px;
+  padding:10px 12px; backdrop-filter:blur(6px); z-index:5; box-shadow:0 6px 24px #000a}
+.ph-info-row{display:flex; justify-content:space-between; gap:14px; padding:3px 0; font-size:12px;
+  border-bottom:1px solid #1d6e6e22}
+.ph-info-row:last-child{border-bottom:none}
+.ph-info-row span{color:var(--ash)} .ph-info-row b{color:var(--parch); font-weight:600; text-align:right}
+.ph-hist{position:absolute; bottom:12px; right:12px; border:1px solid var(--bd); border-radius:8px;
+  z-index:5; box-shadow:0 6px 24px #000a}
+.ph-tags{position:absolute; left:12px; bottom:12px; max-width:54%; z-index:5; display:none}
+.ph-cap{background:rgba(7,16,15,.88); border:1px solid var(--bd); border-left:2px solid var(--cyan);
+  border-radius:7px; padding:7px 10px; color:var(--parch); font-size:12.5px; line-height:1.4;
+  margin-bottom:6px; backdrop-filter:blur(6px)}
+.ph-ai{display:inline-block; background:var(--cyan); color:#04100f; font-size:9px; font-weight:700;
+  padding:1px 5px; border-radius:4px; margin-right:6px; vertical-align:middle; letter-spacing:.05em}
+.ph-taglist{display:flex; flex-wrap:wrap; gap:5px}
+.ph-tag{background:#5fe3d814; border:1px solid var(--bd); color:var(--cyan); font-size:11px;
+  padding:2px 8px; border-radius:11px}
+.ph-geo{height:42%; min-height:200px; border-top:1px solid var(--bd); position:relative; z-index:2}
+.ph-foot{padding:5px 12px; font-size:10.5px; color:var(--ash); background:var(--bar);
+  border-top:1px solid var(--bd); text-align:center; letter-spacing:.01em}
+/* Galerie-Badge: Sterne/Pick aus dem Sidecar (W1.3) */
+.cmd-row .ph-badge{position:absolute; top:2px; right:4px; font-size:10px; color:var(--gold-bright);
+  text-shadow:0 0 4px #000}

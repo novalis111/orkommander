@@ -2801,6 +2801,35 @@ async def sidecar_set(root: str = Form(...), path: str = Form(...),
     return JSONResponse({"meta": cur})
 
 
+# ── Foto-Cockpit Routen (Welle 1) ──
+# photo/* (exif, histogram, geo-index/set, vision-tag, rate, generative, face-cluster)
+# leben in photo_routes.py (entkoppelt, testbar). Helfer kommen als deps-Dict herein —
+# kein Import-Zyklus. exif/histogram/geo nutzen exiftool+Pillow, vision-tag orkoprox.
+def _enable_flag(name: str) -> bool:
+    """ENABLE_*-Flag aus der Umgebung (1/true/yes = an). Default-OFF für RCE-/Art.9-Nähe."""
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+async def _run_blocking(fn):
+    """Führt eine blockierende Funktion (subprocess/Pillow/orkoprox) im Executor aus."""
+    return await asyncio.get_event_loop().run_in_executor(None, fn)
+
+
+from photo_routes import register_photo_routes  # noqa: E402
+
+register_photo_routes(app, {
+    "ROOT": ROOT,
+    "safe": _safe,
+    "sidecar_read": _sidecar_read,
+    "sidecar_write": _sidecar_write,
+    "xmp_rating_sync": _xmp_rating_sync,
+    "orkoprox_vision": orkoprox_vision,
+    "THUMB_EXT": _THUMB_EXT,
+    "enable_flag": _enable_flag,
+    "run_blocking": _run_blocking,
+})
+
+
 # ── Embed-Index-Service (Fundament W0.3) ──
 # Semantischer Datei-Index als regenerierbarer Cache in ~/.cache/orkommander (NIE im
 # Sync-Pfad). EIN Index für semantik/dokument/foto-Suche. Inkrementell (mtime+sha-Skip),
