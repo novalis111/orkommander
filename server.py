@@ -2504,11 +2504,11 @@ async def mounts_cloud_setup(provider: str = Form(...), name: str = Form(...),
         obscured = out.decode().strip()
     except FileNotFoundError:
         raise HTTPException(503, "rclone ist nicht installiert")
-    # Remote anlegen (config create) — obscured Passwort, kein Klartext in der Prozessliste.
+    # Remote anlegen (config create) — Passwort ist schon obscured, daher --obscure=false.
+    # WICHTIG: Flags MÜSSEN vor die key-value-Paare (sonst 'found key without value').
     create = await asyncio.create_subprocess_exec(
-        "rclone", "config", "create", name, "webdav",
+        "rclone", "config", "create", name, "webdav", "--obscure=false", "--non-interactive",
         "url", url, "vendor", vendor, "user", user, "pass", obscured,
-        "--obscure", "false",   # pass ist schon obscured
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     _o, cerr = await create.communicate()
     if create.returncode != 0:

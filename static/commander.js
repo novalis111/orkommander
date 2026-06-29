@@ -2855,7 +2855,7 @@ function cmdCloudWizard(onDone){
       <div class="cw-err" id="cw-err"></div>
       <div class="cw-bar">
         <button class="cw-cancel" id="cw-cancel">Abbrechen</button>
-        <button class="cw-go" id="cw-go">▸ Verbinden & einbinden</button>
+        <button class="cw-go" id="cw-go">▸ Einbinden</button>
       </div>
     </div>`;
   document.body.appendChild(el);
@@ -2896,12 +2896,12 @@ function cmdCloudWizard(onDone){
       fd.append('user',user); fd.append('password',pass);
       const r=await fetch(`${ROOT}/api/mounts/cloud-setup`,{method:'POST',body:fd});
       if(!r.ok){ let m='HTTP '+r.status; try{ m=(await r.json()).detail||m; }catch(e){}
-        err.textContent=m; go.disabled=false; go.textContent='▸ Verbinden & einbinden'; return; }
+        err.textContent=m; go.disabled=false; go.textContent='▸ Einbinden'; return; }
       const d=await r.json();
       toast('☁','Cloud eingebunden', (d.label||name)+(d.pending?' (erscheint gleich)':''), null,null,false);
       ROOTS_CACHE=null; renderTree(); if(d.root_key) sideGo(d.root_key,'');
       close(); if(onDone) onDone();
-    }catch(e){ err.textContent='Verbindung fehlgeschlagen.'; go.disabled=false; go.textContent='▸ Verbinden & einbinden'; }
+    }catch(e){ err.textContent='Verbindung fehlgeschlagen.'; go.disabled=false; go.textContent='▸ Einbinden'; }
   };
   $('#cw-host').focus();
 }
@@ -3435,18 +3435,19 @@ function cmdPhotoViewerRender(){
         <span class="pv-title" title="${esc(c.rel)}">${esc(name)}</span>
         <span class="pv-count">${PV.idx+1}<i>/</i>${total}</span>
       </div>
-      <div class="pv-top-c">
-        <div class="pv-stars" title="Bewertung (Tasten 0–5)">${stars}</div>
-        <button class="pv-flag${reject?' on':''}" data-pv="reject" title="Verwerfen (X) — markiert zum Aussortieren">✕ Verwerfen</button>
-      </div>
       <div class="pv-top-r">
-        <button class="pv-btn${PV.mapView?' on':''}" data-pv="map" title="Karten-Ansicht (M)">🌍 Karte</button>
+        <button class="pv-btn${PV.mapView?' on':''}" data-pv="map" title="Karte (M)">🌍</button>
         <button class="pv-btn" data-pv="zoom" title="Zoom: Fit → 100% → 200% → 400% (Z)">${pvZoomLabel()}</button>
         <button class="pv-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ</button>
-        <button class="pv-btn" data-pv="more" title="Weitere Werkzeuge (⋯)">⋯</button>
+        <button class="pv-btn" data-pv="more" title="Mehr · Hilfe (?)">⋯</button>
         <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
     </header>
+    <!-- Bewertung NUR per Tastatur (0–5 / X), Status als Badge im Bild-Eck — keine Topbar-Klötze -->
+    <div class="pv-status" data-pv-status>
+      ${rate?`<span class="pv-st-stars" title="${rate} Sterne">${'★'.repeat(rate)}${'☆'.repeat(5-rate)}</span>`:''}
+      ${reject?`<span class="pv-st-rej" title="Verworfen (X)">✕ Verworfen</span>`:''}
+    </div>
 
     <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'block':'none'}"></div>
     <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
@@ -3471,9 +3472,7 @@ function cmdPhotoViewerRender(){
         </span>
       </div>
       <div class="pv-film pv-film-${PV.filmMode} pv-film-sz-${PV.filmSize}" data-pv-film style="${PV.filmMode==='off'?'display:none':''}"></div>
-    </footer>
-
-    <div class="pv-hint" data-pv-hint>← → blättern · 0–5 Sterne · X verwerfen · Z Zoom (Fit→100→200→400%) · Mausrad zoomt am Cursor · I Infos · Tab UI aus · Esc zu</div>`;
+    </footer>`;
   cmdPhotoViewerWire(el);
   cmdPvFilmstrip();
   cmdPvLoadMeta();          // EXIF + Sidecar des aktuellen Bildes
@@ -3739,11 +3738,18 @@ async function cmdPvLoadMeta(){
   // Persistente Marker in die Liste spiegeln (für Filmstrip/Filter)
   PV.list[PV.idx]._rating=(PV.meta&&PV.meta.rating)||0;
   PV.list[PV.idx]._reject=!!(PV.meta&&(PV.meta.reject||PV.meta.pick==='reject'));
-  pvSyncStars(); cmdPvRenderInfo();
+  cmdPvRenderStatus(); cmdPvRenderInfo();
   const el=$('#photo-viewer');
-  if(el){ el.classList.toggle('pv-rejected', PV.list[PV.idx]._reject);
-    const rb=el.querySelector('.pv-flag'); if(rb) rb.classList.toggle('on', PV.list[PV.idx]._reject); }
+  if(el) el.classList.toggle('pv-rejected', PV.list[PV.idx]._reject);
   cmdPvFilmstrip();
+}
+// Status-Badge (Sterne + Verworfen) im Bild-Eck aus t._meta neu zeichnen — ohne Full-Render.
+function cmdPvRenderStatus(){
+  const st=$('#photo-viewer [data-pv-status]'); if(!st) return;
+  const rate=(PV.meta&&PV.meta.rating)||0; const rej=!!(PV.meta&&PV.meta.reject);
+  st.innerHTML=
+    (rate?`<span class="pv-st-stars" title="${rate} Sterne">${'★'.repeat(rate)}${'☆'.repeat(5-rate)}</span>`:'')+
+    (rej?`<span class="pv-st-rej" title="Verworfen (X)">✕ Verworfen</span>`:'');
 }
 function cmdPvRenderInfo(){
   const el=$('#photo-viewer [data-pv-info]'); if(!el) return;
@@ -3918,13 +3924,39 @@ function cmdPhotoClose(){ const el=$('#photo-search'); if(el){ el.classList.remo
 
 // ── Auto-Hide-Chrome ──
 function pvChromeWake(){
-  if(!PV.open) return;
-  if(!PV.chrome){ PV.chrome=true; const el=$('#photo-viewer'); if(el) el.classList.remove('pv-nochrome'); }
+  if(!PV.open || PV.chromeLock) return;   // chromeLock = per Tab dauerhaft aus
+  const el=$('#photo-viewer'); if(!el) return;
+  el.classList.remove('pv-nochrome');     // Maus bewegt -> Chrome zeigen
   if(PV._hideTimer) clearTimeout(PV._hideTimer);
-  PV._hideTimer=setTimeout(()=>{ if(PV.scale>1||PV._drag) return; /* beim Zoomen Chrome lassen */ }, 4000);
+  // Nach Ruhe automatisch ausblenden — außer ein Overlay/Menü/Panel ist offen.
+  PV._hideTimer=setTimeout(()=>{
+    if(PV._drag || PV.showInfo || PV.showPanel || PV.mapView || PV.loupe) return;
+    if($('#pv-more')||$('#photo-search')||$('.pv-confirm')||$('#pv-help')) return;
+    if(document.activeElement && document.activeElement.tagName==='INPUT') return;
+    el.classList.add('pv-nochrome');
+  }, 2200);
 }
+// Tab: Chrome HART an/aus (überschreibt Auto-Hide bis zum nächsten Tab).
 function pvToggleChrome(){
-  PV.chrome=!PV.chrome; const el=$('#photo-viewer'); if(el) el.classList.toggle('pv-nochrome', !PV.chrome);
+  PV.chromeLock=!PV.chromeLock; const el=$('#photo-viewer'); if(!el) return;
+  el.classList.toggle('pv-nochrome', PV.chromeLock);
+  if(!PV.chromeLock) pvChromeWake();
+}
+// Hilfe-Overlay (nur per ? — keine Dauer-Hilfezeile mehr).
+function cmdPvHelp(){
+  if($('#pv-help')){ $('#pv-help').remove(); return; }
+  const rows=[
+    ['← →','Bild blättern'],['Leertaste','nächstes'],['0–5','Sterne'],['X','verwerfen'],
+    ['Z','Zoom Fit→100→200→400 %'],['Mausrad','Zoom am Cursor'],['F','einpassen'],
+    ['I','Aufnahme-Infos'],['H','Histogramm'],['L','Lupe'],['M','Karte'],['G','KI-Tags'],
+    ['/','Foto-Suche'],['Tab','Bedienelemente aus'],['Esc','schließen'],['?','diese Hilfe'],
+  ];
+  const el=document.createElement('div'); el.id='pv-help'; el.className='pv-help';
+  el.innerHTML=`<div class="pv-help-box"><div class="pv-help-h">⌨ Foto-Viewer</div>
+    <div class="pv-help-grid">${rows.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('')}</div>
+    <div class="pv-help-f">Esc oder ? schließt</div></div>`;
+  el.onclick=(ev)=>{ if(ev.target===el||ev.target.closest('.pv-help-f')) el.remove(); };
+  $('#photo-viewer').appendChild(el);
 }
 
 // ── Tastatur (heilige Shortcuts, nicht umerfinden) ──
@@ -3933,10 +3965,12 @@ function cmdPhotoViewerKeys(ev){
   // Sucht-Overlay offen? -> dessen Esc-Handler greift, hier nichts.
   if($('#photo-search') && $('#photo-search').classList.contains('open')) return false;
   if($('.pv-confirm')) { if(ev.key==='Escape'){ $('.pv-confirm').remove(); } return true; }
+  if($('#pv-help')){ if(ev.key==='Escape'||ev.key==='?'){ $('#pv-help').remove(); } return true; }   // Hilfe offen
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   if(mod) return false;   // Strg+... der App überlassen (Undo etc.)
   const P=(fn)=>{ ev.preventDefault(); fn(); return true; };
   switch(k){
+    case '?': return P(()=>cmdPvHelp());
     case 'ArrowRight': case ' ': case 'PageDown': return P(()=>pvGo(+1));
     case 'ArrowLeft': case 'PageUp': return P(()=>pvGo(-1));
     case '+': case '=': return P(()=>{ const r=$('#photo-viewer [data-pv-stage]').getBoundingClientRect(); pvZoomAt(1.25, r.left+r.width/2, r.top+r.height/2); });
