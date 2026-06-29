@@ -217,6 +217,18 @@ function fileIcon(e){
 }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
+// Jump-History (zuletzt besuchte Orte, Pane-übergreifend, Ring-Buffer). Speist das
+// Strg+D-Menü als Quick-Jumps. Dedupliziert auf root+path, neueste zuerst, Cap RECENT_MAX.
+const RECENT_MAX=14;
+function recents(){ try{ return JSON.parse(localStorage.getItem('orkoRecent')||'[]'); }catch(e){ return []; } }
+function pushRecent(root, path){
+  if(!root) return;
+  path=path||'';
+  let r=recents().filter(e=> !(e.root===root && e.path===path));   // alten Eintrag des Orts raus
+  r.unshift({root, path, t:Date.now()});                            // neuesten vorn
+  if(r.length>RECENT_MAX) r=r.slice(0, RECENT_MAX);
+  try{ localStorage.setItem('orkoRecent', JSON.stringify(r)); }catch(e){}
+}
 // Session-Persistenz: zuletzt geoeffnete Ordner + aktiver Pane ueberleben den Reload.
 // Bewusst schlank (root/path/active) — Tabs enthalten Set/Live-State, nicht serialisierbar.
 function cmdSaveSession(){
@@ -397,6 +409,7 @@ function histGo(i, dir){
 async function cmdLoad(i, focusName){
   const t=tab(i);
   histPush(i, t.root, t.path);
+  pushRecent(t.root, t.path);            // Jump-History fürs Strg+D-Menü (Pane-übergreifend)
   try{ const hid=cmdHidden_(t)?'&hidden=1':'';
     const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}${hid}`)).json();
     t.entries=d.entries||[]; t.parent=d.parent;
@@ -1122,45 +1135,104 @@ async function cmdShareQR(i, e){
       <a href="${d.url}" target="_blank" style="display:inline-block;margin-top:10px;font-size:11px;color:var(--cyan)">${esc(d.url)}</a>`;
   }catch(err){ $('#qr-body').innerHTML=`<div class="errbox">QR fehlgeschlagen: ${esc(''+err)}</div>`; }
 }
-// Favoriten-Quickselect-Popup (Strg+D): anspringen · aktuellen merken · neuen Ordner anlegen+merken.
-// Tastatur: ↑↓ wählen, Enter ausführen, Tippen filtert, Esc schließt.
+// Sprung-Menü (Strg+D): Mountpoints · zuletzt besucht · Favoriten — plus aktuellen merken /
+// neuen Ordner anlegen. Ein gemeinsames Quick-Jump-Pad: Tippen filtert über ALLE Sektionen,
+// ↑↓ wählen, Enter springt/handelt, Esc schließt. Mounts kommen aus loadRoots (gecacht).
 function cmdFavMenu(i){
   document.querySelector('#fav-menu')?.remove();
-  const t=tab(i); const fl=favs();
+  const t=tab(i);
   const here=(t.path.split('/').pop()||t.root);
   const m=document.createElement('div'); m.id='fav-menu'; m.className='cmd-pal-ov';
-  const favRows=fl.map((f,idx)=>`<div class="fm-row" data-go="${idx}"><span class="fm-ic">★</span><span class="fm-nm">${esc(f.label)}</span><span class="fm-sub">${esc(f.root)}${f.path?'/'+esc(f.path):''}</span></div>`).join('')
-    || '<div class="fm-empty">— noch keine Favoriten —</div>';
   m.innerHTML=`<div class="cp-box fm-box">
-    <div class="fm-head"><input id="fm-q" placeholder="Favorit suchen / springen…" autocomplete="off"></div>
-    <div class="fm-list" id="fm-list">${favRows}</div>
+    <div class="fm-head"><span class="fm-q-ic">⌖</span><input id="fm-q" placeholder="Springen — Mount, Verlauf oder Favorit…" autocomplete="off"></div>
+    <div class="fm-list" id="fm-list"><div class="fm-loading">⟳ lädt …</div></div>
     <div class="fm-actions">
-      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(here)}" als Favorit merken</span></div>
+      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(here)}" als Favorit merken</span><span class="fm-key">★</span></div>
       <div class="fm-row fm-act" data-act="newfolder"><span class="fm-ic">📁</span><span class="fm-nm">Neuen Ordner anlegen + merken…</span></div>
     </div></div>`;
   document.body.appendChild(m);
   overlayEsc(m, ()=>m.remove());
   m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
   const q=$('#fm-q'); q.focus();
-  const rows=()=>[...m.querySelectorAll('.fm-row:not([hidden])')];
-  let cur=0; const mark=()=>rows().forEach((r,n)=>r.classList.toggle('on', n===cur));
-  mark();
+
+  let cur=0;
+  const visRows=()=>[...m.querySelectorAll('.fm-row:not([hidden])')];
+  const mark=()=>{ const rs=visRows(); cur=Math.max(0,Math.min(cur, rs.length-1));
+    rs.forEach((r,n)=>r.classList.toggle('on', n===cur)); };
   const run=(r)=>{
     if(!r) return;
-    if(r.dataset.go!=null){ const f=fl[+r.dataset.go]; m.remove(); sideGo(f.root, f.path); }
+    if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); m.remove(); sideGo(root, p.join('|')); }
     else if(r.dataset.act==='add'){ m.remove(); cmdBookmarkAdd(i); }
     else if(r.dataset.act==='newfolder'){ m.remove(); cmdNewFolderFav(i); }
   };
-  q.oninput=()=>{ const v=q.value.toLowerCase();
+  // Sektionen erst zeichnen, sobald die Mounts da sind (gecacht → praktisch sofort).
+  (async()=>{
+    const roots=await loadRoots();
+    const list=$('#fm-list'); if(!list || !m.isConnected) return;
+    const here2={root:t.root, path:t.path||''};
+    // Mountpoints: alle Roots, aktueller zuerst markiert. prov_ (Live-Provider) auch anspringbar.
+    const mountRows=(roots||[]).map(r=>{
+      const lbl=r.label || ({orko_data:'🏠 Heimat', orko:'📦 Orko'}[r.key] || r.key);
+      const isHere=(r.key===here2.root && !here2.path);
+      return `<div class="fm-row${isHere?' fm-here':''}" data-jump="${esc(r.key)}|" title="${esc(r.path||r.key)}">
+        <span class="fm-ic">${esc(_mountGlyph(r))}</span><span class="fm-nm">${esc(lbl)}</span>
+        <span class="fm-sub">${esc(r.path||'')}</span>${isHere?'<span class="fm-badge">hier</span>':''}</div>`;
+    }).join('');
+    // Zuletzt besucht: den aktuellen Ort selbst nicht doppelt zeigen.
+    const rec=recents().filter(e=> !(e.root===here2.root && e.path===here2.path)).slice(0,8);
+    const recRows=rec.map(e=>{
+      const leaf=(e.path? e.path.split('/').pop() : '')|| (({orko_data:'Heimat'}[e.root])||e.root);
+      return `<div class="fm-row" data-jump="${esc(e.root)}|${esc(e.path)}" title="${esc(e.root)}/${esc(e.path)}">
+        <span class="fm-ic fm-ic-rec">🕘</span><span class="fm-nm">${esc(leaf)}</span>
+        <span class="fm-sub">${esc(e.root)}${e.path?'/'+esc(e.path):''}</span></div>`;
+    }).join('');
+    // Favoriten: mit Lösch-Knopf (Convenience: auch wieder loswerden).
+    const fl=favs();
+    const favRows=fl.map((f,idx)=>`<div class="fm-row" data-jump="${esc(f.root)}|${esc(f.path||'')}" data-fav="${idx}" title="${esc(f.root)}/${esc(f.path||'')}">
+        <span class="fm-ic">★</span><span class="fm-nm">${esc(f.label)}</span>
+        <span class="fm-sub">${esc(f.root)}${f.path?'/'+esc(f.path):''}</span>
+        <button class="fm-del" data-del="${idx}" title="Favorit entfernen">✕</button></div>`).join('');
+    const sec=(title, glyph, body)=> body ? `<div class="fm-sec"><div class="fm-sec-h">${glyph} ${title}</div>${body}</div>` : '';
+    list.innerHTML =
+      sec('Mountpoints','🧭',mountRows) +
+      sec('Zuletzt besucht','🕘',recRows) +
+      sec('Favoriten','★', favRows || '<div class="fm-empty">— noch keine —</div>') ;
+    wire();
+    mark();
+  })();
+
+  function wire(){
+    m.querySelectorAll('.fm-row').forEach(r=> r.onclick=(ev)=>{
+      if(ev.target.classList.contains('fm-del')){ ev.stopPropagation();
+        cmdFavDelete(+ev.target.dataset.del); cmdFavMenu(i); return; }   // löschen + Menü neu
+      run(r);
+    });
+  }
+  q.oninput=()=>{ const v=q.value.toLowerCase().trim();
     m.querySelectorAll('.fm-list .fm-row').forEach(r=>{ r.hidden = v && !r.textContent.toLowerCase().includes(v); });
+    // Sektions-Header verstecken, wenn keine sichtbare Zeile mehr darin ist
+    m.querySelectorAll('.fm-sec').forEach(s=>{ const any=[...s.querySelectorAll('.fm-row')].some(r=>!r.hidden);
+      s.hidden = v && !any; });
     cur=0; mark(); };
   q.onkeydown=(ev)=>{
-    const rs=rows();
+    const rs=visRows();
     if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
     else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
     else if(ev.key==='Enter'){ ev.preventDefault(); run(rs[cur]); }
   };
-  m.querySelectorAll('.fm-row').forEach(r=>r.onclick=()=>run(r));
+  // Aktions-Zeilen sind sofort verdrahtet (liegen außerhalb der async-Liste)
+  m.querySelectorAll('.fm-actions .fm-row').forEach(r=>r.onclick=()=>run(r));
+}
+// Glyph für einen Mount-Root: Cloud/USB/Provider/Heimat — visuell unterscheidbar.
+function _mountGlyph(r){
+  if(r.label){ const g=r.label.trim()[0]; if(g && g.codePointAt(0)>0x2000) return g; }  // Label trägt schon ein Emoji
+  return ({orko_data:'🏠', orko:'📦', inbox:'☁', outbox:'☁', tmp:'🗂', nextcloud:'☁'}[r.key]) || '📂';
+}
+// Favorit per Index entfernen (aus dem Strg+D-Menü).
+function cmdFavDelete(idx){
+  const f=favs(); if(idx<0||idx>=f.length) return;
+  f.splice(idx,1); setFavs(f);
+  if(typeof TREE!=='undefined' && TREE.open) renderTree();
 }
 async function cmdNewFolderFav(i){
   const t=tab(i); const n=prompt('Name des neuen Ordners (wird angelegt + als Favorit gemerkt):'); if(!n) return;

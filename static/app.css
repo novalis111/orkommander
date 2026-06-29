@@ -1299,12 +1299,15 @@ body.splitting .cmd-split{background:var(--cyan)}
 .bc-wrap{display:inline-flex; align-items:center; flex-shrink:0}
 .bc-wrap:last-child{flex-shrink:1; min-width:0}                  /* nur das letzte (aktuelle) darf ellipsen */
 .bc-wrap:last-child .bc-seg{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.bc-dd-btn{color:var(--cyan-dim); cursor:pointer; font-size:9px; padding:0 2px; opacity:.55; transition:.12s}
-.bc-wrap:hover .bc-dd-btn{opacity:1; color:var(--cyan); text-shadow:0 0 6px #5fe3d888}
-.bc-dd-btn:hover{opacity:1; color:var(--cyan); text-shadow:0 0 8px #5fe3d8cc}
+/* Dropdown-Marker (▾): groß genug zum Sehen UND Treffen — vorher 9px/.55 = winzig. */
+.bc-dd-btn{display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px;
+  color:var(--cyan-dim); cursor:pointer; font-size:13px; line-height:1; padding:0 3px; border-radius:5px;
+  opacity:.8; transition:.12s}
+.bc-wrap:hover .bc-dd-btn{opacity:1; color:var(--cyan)}
+.bc-dd-btn:hover{opacity:1; color:var(--cyan); background:var(--surface-2); text-shadow:0 0 8px #5fe3d8cc}
 .bc-ellipsis{cursor:pointer; letter-spacing:1px}
-.bc-ellipsis .bc-dd{font-size:9px; color:var(--cyan-dim); opacity:.7}
-.bc-ellipsis:hover{color:var(--cyan)}
+.bc-ellipsis .bc-dd{font-size:13px; color:var(--cyan-dim); opacity:.85; margin-left:1px}
+.bc-ellipsis:hover, .bc-ellipsis:hover .bc-dd{color:var(--cyan); opacity:1}
 .bc-pop{min-width:180px; max-height:50vh; overflow:auto}
 .bc-pop .cmd-mi.cur{color:var(--cyan); background:var(--surface-2)}
 
@@ -1482,24 +1485,40 @@ body.splitting .cmd-split{background:var(--cyan)}
 .voice-mic:hover{opacity:1; border-color:var(--cyan); box-shadow:0 0 12px #5fe3d855; background:#0d2628}
 .voice-mic.rec{color:var(--ember); border-color:var(--ember); opacity:1; animation:voice-pulse 1.2s ease-in-out infinite}
 
-/* ══ Favoriten-Quickselect-Popup (Strg+D) — Matrix ══ */
-.fm-box{width:min(440px,92vw); max-height:70vh; display:flex; flex-direction:column; overflow:hidden}
-.fm-head{padding:4px 4px 8px}
+/* ══ Sprung-Menü (Strg+D) — Mountpoints · Verlauf · Favoriten ══ */
+.fm-box{width:min(480px,93vw); max-height:74vh; display:flex; flex-direction:column; overflow:hidden}
+.fm-head{padding:6px 6px 9px; position:relative; display:flex; align-items:center}
+.fm-q-ic{position:absolute; left:18px; color:var(--cyan-dim); font-size:15px; pointer-events:none}
 .fm-head input{width:100%; box-sizing:border-box; background:#06100f; border:1px solid var(--bd);
   border-radius:var(--radius-sm); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px;
-  padding:10px 12px; outline:none}
-.fm-head input:focus{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e44}
-.fm-list{flex:1; overflow-y:auto; min-height:0}
-.fm-actions{border-top:1px solid var(--bd); margin-top:4px; padding-top:4px}
-.fm-row{display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:var(--radius-sm);
-  cursor:pointer; transition:.1s}
+  padding:11px 12px 11px 38px; outline:none}
+.fm-head input:focus{border-color:var(--cyan); box-shadow:0 0 14px #1d6e6e55}
+.fm-list{flex:1; overflow-y:auto; min-height:0; scrollbar-width:thin}
+.fm-loading{padding:26px; text-align:center; color:var(--ash); font-size:12px}
+.fm-sec{padding:2px 0 4px}
+.fm-sec[hidden]{display:none}
+.fm-sec-h{padding:8px 14px 3px; font-size:10px; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--cyan-dim); font-family:'JetBrains Mono',monospace; opacity:.85}
+.fm-actions{border-top:1px solid var(--bd); margin-top:2px; padding-top:4px; background:#0a161788}
+.fm-row{display:flex; align-items:center; gap:11px; padding:9px 14px; border-radius:var(--radius-sm);
+  cursor:pointer; transition:.1s; position:relative}
 .fm-row[hidden]{display:none}
 .fm-row.on, .fm-row:hover{background:linear-gradient(90deg,#5fe3d822,#5fe3d80a); box-shadow:inset 2px 0 0 var(--cyan)}
-.fm-ic{flex-shrink:0; width:18px; text-align:center; color:var(--gold)}
+.fm-ic{flex-shrink:0; width:20px; text-align:center; font-size:15px; color:var(--gold)}
+.fm-ic-rec{color:var(--cyan-dim); opacity:.85}
 .fm-row.fm-act .fm-ic{color:var(--cyan)}
+.fm-row.fm-here{background:#5fe3d810}
 .fm-nm{flex:1; font-size:13px; color:var(--parch); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.fm-sub{flex-shrink:0; font-size:10px; color:var(--ash); font-family:'JetBrains Mono',monospace; opacity:.7; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.fm-empty{padding:18px; text-align:center; color:var(--ash); font-size:12px}
+.fm-sub{flex-shrink:0; font-size:10px; color:var(--ash); font-family:'JetBrains Mono',monospace; opacity:.7; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fm-badge{flex-shrink:0; font-size:9px; letter-spacing:.05em; text-transform:uppercase; color:#04100f;
+  background:var(--cyan); border-radius:4px; padding:1px 6px; font-weight:700}
+.fm-key{flex-shrink:0; font-size:12px; color:var(--gold); opacity:.7}
+.fm-del{flex-shrink:0; width:22px; height:22px; display:flex; align-items:center; justify-content:center;
+  background:transparent; border:none; color:var(--ash); font-size:13px; cursor:pointer; border-radius:5px;
+  opacity:0; transition:.12s}
+.fm-row:hover .fm-del{opacity:.7}
+.fm-del:hover{opacity:1; color:var(--ember); background:#e0734a22}
+.fm-empty{padding:10px 14px; color:var(--ash); font-size:12px; opacity:.7}
 
 /* ══ Orko-fragen-Modal — sauberes vertikales Layout (war zerschossen) ══ */
 #oa-body{display:flex; flex-direction:column; gap:14px}
