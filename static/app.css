@@ -1791,8 +1791,11 @@ body.pv-active{overflow:hidden}
 .pv-map-msg{display:flex; align-items:center; justify-content:center; height:100%; color:var(--ash); font-size:13px}
 
 /* Filmstrip — STRIP-Modus (horizontale Leiste mit Apple-Dock-Magnify) */
-.pv-film{--film-h:92px; display:flex; gap:8px; overflow-x:auto; overflow-y:visible;
-  padding:calc(var(--film-h) * 0.45) 4px 6px; align-items:flex-end; scrollbar-width:thin}
+/* overflow-x:auto erzwingt overflow-y!=visible -> Dock-Frame (wächst nach oben) clippt.
+   Lösung: Kopf-Polster = MAX-Zoom (0.6) * film-h + Puffer, damit das vergrößerte Frame
+   INNERHALB des Containers bleibt. align-items:flex-end + transform-origin:bottom verankern unten. */
+.pv-film{--film-h:92px; display:flex; gap:8px; overflow-x:auto; overflow-y:hidden;
+  padding:calc(var(--film-h) * 0.65 + 14px) 4px 6px; align-items:flex-end; scrollbar-width:thin}
 .pv-film::-webkit-scrollbar{height:9px}   /* Thumb-Look erbt von der globalen Matrix-Scrollbar */
 .pv-frame{position:relative; flex:0 0 auto; height:var(--film-h); aspect-ratio:4/3;
   border:2px solid transparent; border-radius:8px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;
@@ -1876,7 +1879,7 @@ body.pv-active{overflow:hidden}
 }
 
 /* ══ Cloud-Mount-Assistent (geführt) ══ */
-.cw-scrim{z-index:95; align-items:flex-start}
+.cw-scrim{z-index:140; align-items:flex-start}   /* über dem Mount-Manager (#mnt-modal z130) */
 .cw-box{margin-top:6vh; width:min(540px,94vw); max-height:86vh; overflow-y:auto;
   background:linear-gradient(160deg,#0d2024,#070f10); border:1px solid var(--cyan-dim);
   border-radius:14px; box-shadow:0 24px 70px #000c, 0 0 30px #1d6e6e33; padding:22px 24px}

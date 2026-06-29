@@ -2817,6 +2817,7 @@ async function cmdMountManager(){
 // Legt ein rclone-WebDAV-Remote an + mountet live (FUSE, KEIN Voll-Sync). Begleitet
 // Schritt für Schritt; erklärt App-Passwort; Orko-Hilfe-Knopf. onDone() = Liste neu laden.
 function cmdCloudWizard(onDone){
+  $('#mnt-modal')?.remove();   // Mount-Manager schließen — sonst liegt der Wizard dahinter
   let el=$('#cloud-wiz'); if(el) el.remove();
   el=document.createElement('div'); el.id='cloud-wiz'; el.className='scrim open cw-scrim';
   // Default-Name aus Host ableiten, sobald URL getippt wird.
