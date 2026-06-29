@@ -3,6 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080a0e">
+<link rel="icon" href="static/img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="static/img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="static/img/favicon-180.png">
+<link rel="manifest" href="static/manifest.webmanifest">
 <title>orkommander</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +35,11 @@
 <script>
   // Commander IST die Startseite — direkt aufbauen
   window.addEventListener('load', ()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } });
+  // PWA: Service-Worker registrieren (App-Shell-Cache, Installierbarkeit, Strg+W-Fix im standalone).
+  // Pfad ohne 'static/' -> unter ROOT serviert (mit Service-Worker-Allowed-Header), Scope = ganze App.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js', {scope: './'}).catch(()=>{});
+  }
 </script>
 </body>
 </html>

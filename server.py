@@ -4464,6 +4464,24 @@ document.getElementById('f').onsubmit=async(ev)=>{{ev.preventDefault();
 </script></body></html>""", headers={"Cache-Control": "no-store"})
 
 
+# Service-Worker unter ROOT ausliefern MIT Service-Worker-Allowed-Header (W0.4):
+# Ein SW darf per Default nur seinen eigenen Pfad scopen. Damit der SW unter static/
+# die ganze App (ROOT/) kontrollieren kann, braucht es diesen Header (sonst greift
+# nur static/-Scope und die App-Shell wird nicht gecached).
+@app.get(f"{ROOT}/service-worker.js")
+async def service_worker() -> FileResponse:
+    return FileResponse(
+        str(STATIC / "service-worker.js"), media_type="text/javascript",
+        headers={"Service-Worker-Allowed": "./", "Cache-Control": "no-cache"})
+
+
+# Favicon (W0.4): Browser fragt /favicon.ico automatisch (ohne ROOT-Präfix) — sauber bedienen.
+@app.get("/favicon.ico")
+@app.get(f"{ROOT}/favicon.ico")
+async def favicon() -> FileResponse:
+    return FileResponse(str(STATIC / "img" / "favicon.ico"), media_type="image/x-icon")
+
+
 # statische Assets (Hero-Image, css/js) unter ROOT/static
 app.mount(f"{ROOT}/static", StaticFiles(directory=str(STATIC)), name="static")
 
