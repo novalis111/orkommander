@@ -277,7 +277,7 @@ def register_photo_routes(app, deps: dict) -> None:  # noqa: ANN001
     @app.post(f"{ROOT}/api/photo/rate")
     async def photo_rate(root: str = Form(...), path: str = Form(...),
                          rating: int = Form(...), pick: str = Form(default=""),
-                         label: str = Form(default="")):
+                         label: str = Form(default=""), reject: str = Form(default="")):
         target = safe(root, path)
         if not target.is_file(): raise HTTPException(404, "Datei nicht gefunden")
         rating = max(0, min(5, rating))
@@ -287,8 +287,16 @@ def register_photo_routes(app, deps: dict) -> None:  # noqa: ANN001
         meta = sidecar_read(target)
         if rating > 0: meta["rating"] = rating
         elif "rating" in meta: del meta["rating"]
-        if pick: meta["pick"] = pick
-        elif "pick" in meta: del meta["pick"]
+        # reject: binäres Cull-Flag (neues schlankes System). '1'/'true' = verworfen.
+        rej = reject.strip().lower() in ("1", "true", "yes", "on")
+        if rej:
+            meta["reject"] = True
+            meta.pop("pick", None)              # altes pick-System weicht dem reject-Flag
+        else:
+            meta.pop("reject", None)
+        # pick/label bleiben rückwärtskompatibel pflegbar (Altbestand), aber reject hat Vorrang.
+        if pick and not rej: meta["pick"] = pick
+        elif "pick" in meta and not pick and not rej: del meta["pick"]
         if label: meta["label"] = label
         elif "label" in meta: del meta["label"]
         sidecar_write(target, meta)
