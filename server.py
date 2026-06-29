@@ -2950,13 +2950,20 @@ def _semantic_build(base: Path, root: str) -> dict:
             "chunks": len(pending_texts)}
 
 
-def _semantic_query(base: Path, query: str, top_k: int = 20) -> list[dict]:
-    """Semantische Suche im Index unter `base`: Query embedden + numpy-Cosine-Rank."""
+def _semantic_query(base: Path, query: str, top_k: int = 20, kind: str | None = None) -> list[dict]:
+    """Semantische Suche im Index unter `base`: Query embedden + numpy-Cosine-Rank.
+    kind=None sucht über alle Chunk-Arten (Text). kind='photo' grenzt auf Foto-Captions
+    ein (W1.6 Foto-Suche) — derselbe Index, ein numpy-Cosine, kein zweiter Service."""
     import numpy as np
     conn = _semantic_conn()
-    rows = conn.execute(
-        "SELECT path, rel, chunk_idx, text, vector FROM chunks WHERE path LIKE ?",
-        (str(base) + "%",)).fetchall()
+    if kind:
+        rows = conn.execute(
+            "SELECT path, rel, chunk_idx, text, vector FROM chunks WHERE path LIKE ? AND kind=?",
+            (str(base) + "%", kind)).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT path, rel, chunk_idx, text, vector FROM chunks WHERE path LIKE ?",
+            (str(base) + "%",)).fetchall()
     conn.close()
     if not rows:
         return []
@@ -3007,6 +3014,94 @@ async def semantic_search(root: str = "", path: str = "", q: str = "",
             None, lambda: _semantic_query(base, q, min(top_k, 50)))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Suche fehlgeschlagen: {str(e)[:140]}")
+    return JSONResponse({"hits": hits})
+
+
+# ── Foto-Suche (Welle 1, W1.6) ──
+# Caption/Tags aus den Foto-Sidecars (vision-tag) embedden -> semantic.db als kind='photo'.
+# DRY: derselbe Index + dasselbe numpy-Cosine wie die Text-Suche (kein FAISS, kein
+# zweiter Service). Inkrementell über mtime der Datei (Caption ändert sich mit der Datei).
+_PHOTO_EXT_IDX = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
+
+
+def _photo_index(base: Path, root: str) -> dict:
+    """Indexiert Foto-Captions/Tags eines Ordners (rekursiv) in die semantic.db.
+    Nur Bilder MIT Caption/Tags im Sidecar (vision-tag muss vorher gelaufen sein).
+    Skippt unveränderte (mtime). Embeddet die Caption + Tags als EINEN Chunk pro Bild."""
+    import struct
+    conn = _semantic_conn()
+    indexed = skipped = 0
+    pending: list[tuple] = []
+    pending_texts: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if not _is_blocked(Path(dirpath) / d)]
+        for fn in filenames:
+            fp = Path(dirpath) / fn
+            if fp.suffix.lower() not in _PHOTO_EXT_IDX or _is_blocked(fp):
+                continue
+            meta = _sidecar_read(fp)
+            cap = (meta.get("caption") or "").strip()
+            tags = meta.get("tags") or []
+            text = (cap + " " + " ".join(str(t) for t in tags)).strip()
+            if not text:
+                continue                       # ohne Caption nichts zu suchen
+            try:
+                mtime = int(fp.stat().st_mtime)
+            except OSError:
+                continue
+            spath = str(fp)
+            row = conn.execute(
+                "SELECT mtime FROM chunks WHERE path=? AND kind='photo' LIMIT 1", (spath,)).fetchone()
+            if row and row[0] == mtime:
+                skipped += 1
+                continue
+            conn.execute("DELETE FROM chunks WHERE path=? AND kind='photo'", (spath,))
+            rel = str(fp.relative_to(base))
+            pending.append((spath, root, rel, mtime, "", "photo", 0, text))
+            pending_texts.append(text)
+            indexed += 1
+    if pending_texts:
+        vecs = orkoprox_embed(pending_texts)
+        for (rowmeta, vec) in zip(pending, vecs, strict=False):
+            blob = struct.pack(f"{len(vec)}f", *vec)
+            conn.execute(
+                "INSERT OR REPLACE INTO chunks"
+                " (path, root, rel, mtime, sha, kind, chunk_idx, text, vector)"
+                " VALUES (?,?,?,?,?,?,?,?,?)", (*rowmeta, blob))
+    conn.commit()
+    conn.close()
+    return {"indexed": indexed, "skipped": skipped}
+
+
+@app.post(f"{ROOT}/api/photo/index")
+async def photo_index(root: str = Form(...), path: str = Form("")) -> JSONResponse:
+    """Baut den Foto-Suchindex über einen Ordner (Captions/Tags der Sidecars)."""
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    base = _safe(root, path)
+    if not base.is_dir():
+        raise HTTPException(400, "Kein Ordner")
+    try:
+        stats = await _run_blocking(lambda: _photo_index(base, root))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Foto-Index fehlgeschlagen: {str(e)[:140]}")
+    return JSONResponse(stats)
+
+
+@app.get(f"{ROOT}/api/photo/search")
+async def photo_search(root: str = "", path: str = "", q: str = "",
+                       top_k: int = 30) -> JSONResponse:
+    """Semantische Foto-Suche ('Strand bei Sonnenuntergang') über die Caption-Embeddings."""
+    q = q.strip()
+    if not q:
+        return JSONResponse({"hits": []})
+    if not ORKOPROX_URL:
+        raise HTTPException(503, "Kein LLM konfiguriert (ORKOPROX_URL in .env)")
+    base = _safe(root, path)
+    try:
+        hits = await _run_blocking(lambda: _semantic_query(base, q, min(top_k, 60), kind="photo"))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Foto-Suche fehlgeschlagen: {str(e)[:140]}")
     return JSONResponse({"hits": hits})
 
 
@@ -4453,11 +4548,20 @@ async def hub() -> HTMLResponse:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     # Cache-Busting: mtime der Assets anhaengen -> Browser laedt bei jedem Edit frisch
     try:
-        for asset in ("app.js", "app.css", "commander.js"):
+        for asset in ("app.js", "app.css", "commander.js", "photo_geo.js"):
             v = int((STATIC / asset).stat().st_mtime)
             html = html.replace(f"static/{asset}", f"static/{asset}?v={v}")
     except Exception:  # noqa: BLE001
         pass
+    # Feature-Flags zum Client (Foto-Cockpit W1): OSM-Tiles nur mit ENABLE_OSM_TILES
+    # (Default-OFF = offline/vendored). Gesichts-Cluster/Generativ bleiben server-gegated.
+    flags = {
+        "osm_tiles": _enable_flag("ENABLE_OSM_TILES"),
+        "face_cluster": _enable_flag("ENABLE_FACE_CLUSTER"),
+        "photo_generative": _enable_flag("ENABLE_PHOTO_GENERATIVE"),
+    }
+    inject = f"<script>window.ORKO_FLAGS={json.dumps(flags)};</script>"
+    html = html.replace("</head>", inject + "</head>", 1)
     # Caddy/Browser nicht cachen lassen (die HTML selbst ist klein + dynamisch)
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 

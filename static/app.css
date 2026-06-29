@@ -1639,3 +1639,51 @@ body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-chil
 /* Galerie-Badge: Sterne/Pick aus dem Sidecar (W1.3) */
 .cmd-row .ph-badge{position:absolute; top:2px; right:4px; font-size:10px; color:var(--gold-bright);
   text-shadow:0 0 4px #000}
+
+/* ══════════ Foto-Suche (W1.6) — semantisches Such-Overlay ══════════ */
+.photo-search{position:fixed; inset:0; z-index:80; display:none; align-items:flex-start;
+  justify-content:center; background:rgba(4,8,9,.72); backdrop-filter:blur(3px)}
+.photo-search.open{display:flex}
+.psr-box{margin-top:7vh; width:min(860px,94vw); max-height:82vh; display:flex; flex-direction:column;
+  background:linear-gradient(160deg,#0d2024,#070d0e); border:1px solid var(--cyan-dim);
+  border-radius:13px; box-shadow:0 24px 70px #000c, 0 0 30px #1d6e6e33; overflow:hidden}
+.psr-head{display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--bd)}
+.psr-ic{font-size:18px; opacity:.8}
+.psr-input{flex:1; background:#06100f; border:1px solid var(--bd); border-radius:7px; color:var(--parch);
+  font:inherit; font-size:15px; padding:10px 12px; outline:none}
+.psr-input:focus{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e55}
+.psr-idx,.psr-x{background:#0a1614; border:1px solid var(--bd); border-radius:7px; color:var(--ash);
+  cursor:pointer; font:inherit; font-size:13px; padding:9px 11px; white-space:nowrap}
+.psr-idx:hover,.psr-x:hover{color:var(--cyan); border-color:var(--cyan-dim)}
+.psr-idx:disabled{opacity:.5; cursor:default}
+.psr-hint{padding:7px 16px; font-size:11px; color:var(--ash); border-bottom:1px solid #1d6e6e22}
+.psr-results{flex:1; overflow-y:auto; padding:14px; display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; align-content:start}
+.psr-load,.psr-empty{grid-column:1/-1; text-align:center; color:var(--ash); padding:30px; font-size:13px}
+.psr-hit{cursor:pointer; border:1px solid var(--bd); border-radius:9px; overflow:hidden;
+  background:#06100f; transition:all .14s}
+.psr-hit:hover{border-color:var(--cyan); box-shadow:0 0 18px #5fe3d833; transform:translateY(-2px)}
+.psr-hit img{width:100%; height:120px; object-fit:cover; display:block; background:#0a1614}
+.psr-meta{display:flex; align-items:center; gap:6px; padding:6px 8px; font-size:11px}
+.psr-score{color:#04100f; background:var(--cyan); font-weight:700; border-radius:4px; padding:1px 6px; font-size:10px}
+.psr-snip{color:var(--ash); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+/* ══════════ Foto-Geo-Karte (W1.4, Leaflet vendored) ══════════ */
+.ph-geo{background:#0a1416}
+.ph-geo .leaflet-container{width:100%; height:100%; background:#0e1c1f; font:inherit}
+/* Offline-Modus (keine OSM-Tiles): dezenter Gitter-Hintergrund statt grau */
+.ph-geo .leaflet-container:not(.has-tiles){
+  background:
+    repeating-linear-gradient(0deg,#11272a 0 1px,transparent 1px 40px),
+    repeating-linear-gradient(90deg,#11272a 0 1px,transparent 1px 40px), #0c1a1d}
+.ph-geo-ladehinweis,.ph-geo-fehler,.ph-geo-leer{display:flex; align-items:center;
+  justify-content:center; height:100%; color:var(--ash); font-size:13px; padding:20px; text-align:center}
+.ph-geo-fehler{color:var(--ember)}
+.ph-geo-msg{display:flex;align-items:center;justify-content:center;height:100%;color:var(--ash)}
+.ph-geo-popup{text-align:center} .ph-geo-popup img{display:block; border-radius:6px; max-width:130px; margin-bottom:4px}
+.ph-geo-popup-name{font-size:11px; color:var(--parch); font-weight:600; word-break:break-all}
+.ph-geo-popup-datum{font-size:10px; color:var(--ash)}
+.ph-geo-marker-aktiv{filter:hue-rotate(150deg) saturate(1.6) drop-shadow(0 0 6px #5fe3d8)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0d2024; color:var(--parch); border:1px solid var(--bd)}
+.leaflet-bar a{background:#0d2024; color:var(--cyan); border-color:var(--bd)}
+.leaflet-bar a:hover{background:#13474a}

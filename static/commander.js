@@ -2203,6 +2203,7 @@ function cmdKeys(ev){
   if(mod && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }
   if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }  // Strg+Shift+T = Tab wiederherstellen
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
+  if(mod && ev.shiftKey && (k==='i'||k==='I')){ ev.preventDefault(); cmdPhotoSearch(i); return; }  // semantische Foto-Suche
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
   if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
@@ -3328,7 +3329,22 @@ function cmdWirePhoto(i, box){
   box.querySelectorAll('.ph-star').forEach(s=>{
     s.onclick=()=>cmdPhotoRate(i, +s.dataset.star);
   });
+  // Geo-Karte (W1.4) nachladen, wenn die Sub-View offen ist (Leaflet lazy).
+  if(t.showGeo) cmdPhotoRenderGeo(i, box);
   const pane=box.querySelector('.photo-pane'); if(pane) pane.focus();
+}
+
+// Geo-Sub-View rendern: Pins aller Geo-getaggten Fotos des Ordners (Leaflet, vendored).
+function cmdPhotoRenderGeo(i, box){
+  const t=tab(i); const c=photoCur(t);
+  const cont=box.querySelector('[data-ph-geo]'); if(!cont) return;
+  if(typeof photoGeoRender!=='function'){ cont.innerHTML='<div class="ph-geo-msg">Karten-Modul nicht geladen.</div>'; return; }
+  const dir=String(c.rel).split('/').slice(0,-1).join('/');
+  const curName=String(c.rel).split('/').pop();
+  photoGeoRender(cont, {
+    root: c.root, dirPath: dir, currentRel: curName,
+    onPick: (rel)=>{ const full=dir?(dir+'/'+rel):rel; cmdOpenPhotoTab(i, c.root, full, null); },
+  });
 }
 
 // transform anwenden (translate + scale) — Mechanik aus app.js lbApply portiert.
@@ -3516,6 +3532,70 @@ async function cmdPhotoVisionTag(i){
   }catch(e){ if(tt) tt.remove(); toast('⚠','KI nicht erreichbar','',null,null,true); }
 }
 
+// ── Semantische Foto-Suche (W1.6) — Overlay über dem aktuellen Ordner ──
+// 'Strand bei Sonnenuntergang' rankt per Caption-Embedding (semantic.db kind='photo').
+// Erst Index bauen (aus den vision-tag-Captions), dann suchen. Treffer -> photo-Tab.
+let _photoSearchDir=null;
+async function cmdPhotoSearch(i){
+  const t=tab(i);
+  // Suchbasis = Ordner des aktiven Tabs (files: t.path; photo: Verzeichnis des Bildes)
+  const root=t.root;
+  const dir = t.type==='photo' ? String(photoCur(t).rel).split('/').slice(0,-1).join('/') : (t.path||'');
+  _photoSearchDir={root, dir};
+  let el=$('#photo-search');
+  if(!el){ el=document.createElement('div'); el.id='photo-search'; el.className='photo-search'; document.body.appendChild(el); }
+  el.innerHTML=`
+    <div class="psr-box">
+      <div class="psr-head">
+        <span class="psr-ic">🔎</span>
+        <input id="psr-q" class="psr-input" placeholder="Foto-Suche nach Bedeutung — z. B. „Strand bei Sonnenuntergang“" autocomplete="off">
+        <button class="psr-idx" id="psr-idx" title="Index aus KI-Captions (neu) bauen">⟳ Index</button>
+        <button class="psr-x" id="psr-x" title="Schließen (Esc)">✕</button>
+      </div>
+      <div class="psr-hint">Bilder müssen KI-getaggt sein (✨ im Foto-Tab). „⟳ Index“ baut die Suche über die Captions dieses Ordners.</div>
+      <div class="psr-results" id="psr-results"></div>
+    </div>`;
+  el.classList.add('open');
+  const q=$('#psr-q'); q.focus();
+  const run=async()=>{
+    const term=q.value.trim(); const box=$('#psr-results');
+    if(!term){ box.innerHTML=''; return; }
+    box.innerHTML='<div class="psr-load">Suche läuft …</div>';
+    try{
+      const d=await (await fetch(`${ROOT}/api/photo/search?root=${root}&path=${encodeURIComponent(dir)}&q=${encodeURIComponent(term)}`)).json();
+      const hits=d.hits||[];
+      if(!hits.length){ box.innerHTML='<div class="psr-empty">Keine Treffer. Erst „⟳ Index“ über KI-getaggte Bilder bauen.</div>'; return; }
+      box.innerHTML=hits.map(h=>{
+        const rel = dir? (dir+'/'+h.rel) : h.rel;
+        const thumb=`${ROOT}/api/fs/thumb?root=${root}&path=${encodeURIComponent(rel)}&s=180`;
+        return `<div class="psr-hit" data-rel="${esc(h.rel)}" title="${esc(h.snippet||'')}">
+          <img loading="lazy" src="${thumb}" alt="">
+          <div class="psr-meta"><span class="psr-score">${(h.score*100).toFixed(0)}%</span>
+          <span class="psr-snip">${esc((h.snippet||'').slice(0,60))}</span></div></div>`;
+      }).join('');
+      box.querySelectorAll('.psr-hit').forEach(hh=>{
+        hh.onclick=()=>{ const rel=dir?(dir+'/'+hh.dataset.rel):hh.dataset.rel;
+          cmdPhotoClose(); cmdOpenPhotoTab(i, root, rel, null); };
+      });
+    }catch(e){ box.innerHTML='<div class="psr-empty">Suche fehlgeschlagen (LLM konfiguriert?).</div>'; }
+  };
+  let deb=null; q.oninput=()=>{ clearTimeout(deb); deb=setTimeout(run, 350); };
+  q.onkeydown=(ev)=>{ if(ev.key==='Enter'){ clearTimeout(deb); run(); } if(ev.key==='Escape'){ cmdPhotoClose(); } };
+  $('#psr-x').onclick=cmdPhotoClose;
+  $('#psr-idx').onclick=async()=>{
+    const btn=$('#psr-idx'); btn.textContent='⟳ …'; btn.disabled=true;
+    try{
+      const fd=new FormData(); fd.append('root', root); fd.append('path', dir);
+      const r=await (await fetch(`${ROOT}/api/photo/index`,{method:'POST',body:fd})).json();
+      toast('🔎','Foto-Index gebaut', `${r.indexed||0} neu · ${r.skipped||0} unverändert`);
+      run();
+    }catch(e){ toast('⚠','Index-Build fehlgeschlagen','',null,null,true); }
+    btn.textContent='⟳ Index'; btn.disabled=false;
+  };
+  el.onclick=(ev)=>{ if(ev.target===el) cmdPhotoClose(); };
+}
+function cmdPhotoClose(){ const el=$('#photo-search'); if(el){ el.classList.remove('open'); el.remove(); } }
+
 // ── Pane-lokale Tastatur (Total-Commander-First). Return true = Taste verarbeitet. ──
 function cmdPhotoKeys(i, ev){
   const t=tab(i); const box=$('#pane-'+CMD.panes[i].id); const k=ev.key;
@@ -3538,6 +3618,7 @@ function cmdPhotoKeys(i, ev){
     case 'g': case 'G': return P(()=>cmdPhotoVisionTag(i));
     case 'p': case 'P': return P(()=>cmdPhotoPick(i, 'pick'));
     case 'x': case 'X': return P(()=>cmdPhotoPick(i, 'reject'));
+    case '/': return P(()=>cmdPhotoSearch(i));      // semantische Foto-Suche
     case 'Escape': return P(()=>cmdCloseTab(i));   // Esc schließt den Foto-Tab
   }
   return false;
