@@ -3951,6 +3951,7 @@ function cmdPvAction(act){
 function cmdPhotoViewerClose(){
   PV.open=false; document.body.classList.remove('pv-active');
   const el=$('#photo-viewer'); if(el) el.remove();
+  const pk=$('#pv-film-peek'); if(pk) pk.remove();   // Filmstrip-Hover-Popover aufräumen
   if(PV._hideTimer){ clearTimeout(PV._hideTimer); PV._hideTimer=null; }
 }
 
@@ -4054,7 +4055,12 @@ function cmdPvFilmstrip(){
     </button>`;
   }).join('');
   const frames=[...film.querySelectorAll('.pv-frame')];
-  frames.forEach(f=> f.onclick=()=>{ pvNavTo(+f.dataset.fidx); });   // zentrale Nav (Karte bleibt bei aktiver Map stehen)
+  frames.forEach(f=>{
+    f.onclick=()=>{ pvNavTo(+f.dataset.fidx); };   // zentrale Nav (Karte bleibt bei aktiver Map stehen)
+    // Dicker Hover-Zoom als fixed-Popover ÜBER dem Strip — kein Clipping (außerhalb overflow).
+    f.onmouseenter=()=>pvFilmPeek(f);
+    f.onmouseleave=()=>pvFilmPeekHide();
+  });
   // Kein transform:scale-Magnify mehr (clippte strukturell im overflow-Container). Der Hover-
   // Effekt ist jetzt rein in CSS (Helligkeit/Rahmen/leichter Lift), wächst NICHT über den Rand.
   film.onpointermove=null; film.onpointerleave=null;
@@ -4065,6 +4071,26 @@ function cmdPvFilmstrip(){
   const act=film.querySelector('.pv-frame.on');
   if(act){ const fr=film.getBoundingClientRect(), ar=act.getBoundingClientRect();
     film.scrollLeft += (ar.left + ar.width/2) - (fr.left + fr.width/2); }
+}
+// Dicker Hover-Zoom: große Vorschau als FIXED-Popover über dem gehoverten Frame. Kein
+// Clipping (liegt außerhalb des overflow-Containers). Verschwindet beim Verlassen.
+let _pvPeekTimer=null;
+function pvFilmPeek(frame){
+  clearTimeout(_pvPeekTimer);
+  const idx=+frame.dataset.fidx; const it=PV.list[idx]; if(!it) return;
+  let pk=$('#pv-film-peek');
+  if(!pk){ pk=document.createElement('div'); pk.id='pv-film-peek'; pk.className='pv-film-peek';
+    pk.innerHTML='<img alt=""><span class="pvk-name"></span>'; document.body.appendChild(pk); }
+  const img=pk.querySelector('img'); img.src=pvThumbUrl(it, 480);
+  pk.querySelector('.pvk-name').textContent=String(it.rel).split('/').pop();
+  // über dem Frame zentrieren
+  const r=frame.getBoundingClientRect();
+  pk.style.left=Math.round(r.left + r.width/2)+'px';
+  pk.style.bottom=Math.round(window.innerHeight - r.top + 12)+'px';
+  pk.classList.add('show');
+}
+function pvFilmPeekHide(){
+  _pvPeekTimer=setTimeout(()=>{ const pk=$('#pv-film-peek'); if(pk) pk.classList.remove('show'); }, 60);
 }
 // Vor/Zurück-Pager für den Filmstreifen: scrollt um die SICHTBARE Breite (alle Kacheln
 // einmal austauschen). Buttons nur sichtbar, wenn überhaupt scrollbar.
