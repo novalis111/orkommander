@@ -3674,11 +3674,10 @@ function cmdPhotoViewerRender(){
       <canvas class="pv-loupe" data-pv-loupe width="240" height="240" style="display:none"></canvas>
       ${reject?`<div class="pv-rejbadge">✕ Verworfen</div>`:''}
     </div>
-    <!-- Diashow-Info-Bar: nur im Diashow-Modus sichtbar (minimale UI). -->
+    <!-- Diashow-Pille: nur im Diashow-Modus sichtbar, schlank — nur Pause + Position. -->
     <div class="pv-ssbar" data-pv-ssbar>
-      <span class="pv-ss-name">${esc(name)}</span>
+      <button class="pv-ss-btn" data-pv="slideshow" title="Pause / Weiter (Leertaste)">${PV.slideshow?'⏸':'▶'}</button>
       <span class="pv-ss-pos">${PV.idx+1} / ${total}</span>
-      <span class="pv-ss-pause">Leertaste pausiert · Tab/Esc beendet</span>
     </div>
     <!-- Schlanke Mini-Leiste: nur im no-chrome-Modus (Tab) sichtbar. Nötigste Steuerung. -->
     <div class="pv-minibar" data-pv-minibar>
@@ -3866,6 +3865,7 @@ function pvSlideshowStart(){
   if(PV.list.length<2) { toast('🎞','Diashow','Nur ein Bild — nichts abzuspielen.',null,null,false); return; }
   PV.slideshow=true;
   const pv=$('#photo-viewer'); if(pv) pv.classList.add('pv-slideshow');
+  document.body.classList.add('pv-sshow');   // für body-Ebene-Elemente (Hover-Popover aus)
   pvSlideshowTick();
   pvSyncSlideBtn();
   toast('🎬','Diashow läuft','Leertaste/Klick pausiert · Esc beendet',null,null,false);
@@ -3874,6 +3874,7 @@ function pvSlideshowStop(){
   PV.slideshow=false;
   if(PV._slideTimer){ clearTimeout(PV._slideTimer); PV._slideTimer=null; }
   const pv=$('#photo-viewer'); if(pv) pv.classList.remove('pv-slideshow');
+  document.body.classList.remove('pv-sshow');
   const img=$('#photo-viewer [data-pv-img]'); if(img){ img.classList.remove('pv-kenburns'); }
   const bar=$('#photo-viewer [data-pv-slidebar]'); if(bar) bar.classList.remove('run');
   pvSyncSlideBtn();
