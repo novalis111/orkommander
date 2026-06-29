@@ -397,8 +397,17 @@ footer span{color:var(--gold)}
 /* ── Favoriten-Leiste ── */
 
 /* ── Pane + Tabs ── */
-.cmd-panes{display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--bd); overflow:hidden; min-height:0}
+.cmd-panes{display:grid; grid-template-columns:1fr 6px 1fr; gap:0; background:var(--bd); overflow:hidden; min-height:0}
 .cmd-panewrap{background:var(--surface-1); display:flex; flex-direction:column; overflow:hidden; min-height:0}
+/* Pane-Splitter (verschiebbare Mittellinie, TC-Stil) */
+.cmd-split{background:var(--bd); cursor:col-resize; position:relative; transition:background .14s; z-index:5}
+.cmd-split::before{content:''; position:absolute; inset:0 -3px; }   /* größere Greif-Zone */
+.cmd-split:hover{background:var(--cyan-dim)}
+.cmd-split::after{content:''; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:2px; height:34px; border-radius:2px; background:var(--cyan); opacity:0; box-shadow:0 0 8px var(--cyan); transition:opacity .14s}
+.cmd-split:hover::after{opacity:.9}
+body.splitting{cursor:col-resize; user-select:none}
+body.splitting .cmd-split{background:var(--cyan)}
 .cmd-panewrap.active{box-shadow:inset 0 0 0 1px var(--bd-active)}
 .cmd-tabs{display:flex; gap:var(--space-1); padding:var(--space-2) var(--space-3) 0; background:var(--bar);
   overflow-x:auto; min-height:42px; align-items:flex-end; border-bottom:1px solid var(--bd)}
@@ -498,7 +507,8 @@ footer span{color:var(--gold)}
 .diffbtns .cast{width:auto; flex:1}
 
 @media(max-width:720px){
-  .cmd-panes{grid-template-columns:1fr; grid-template-rows:1fr 1fr}
+  .cmd-panes{grid-template-columns:1fr !important; grid-template-rows:1fr 1fr}
+  .cmd-split{display:none}          /* schmal: Splitter aus, Panes gestapelt */
   .cmd-row .cdt{display:none}        /* schmal: Datum aus, Name+Größe bleiben */
   .ccol.r[data-sort="mtime"]{display:none}
 }
@@ -836,23 +846,30 @@ footer span{color:var(--gold)}
 .cmd-list[data-view="liste"] .ci svg{width:18px; height:18px}
 .cmd-list[data-view="liste"] .cn{font-size:12.5px}
 
-/* KACHELN = Grid, mittlere Thumbs + Name drunter */
-.cmd-list[data-view="kacheln"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:var(--space-2); padding:var(--space-2); align-content:start}
-.cmd-list[data-view="kacheln"] .cmd-row{flex-direction:column; height:auto; padding:var(--space-2); text-align:center; gap:6px; border:1px solid var(--bd); border-radius:var(--radius-md)}
-.cmd-list[data-view="kacheln"] .ct{width:100%; height:90px; object-fit:cover; border-radius:var(--radius-sm)}
-.cmd-list[data-view="kacheln"] .ci{font-size:40px; height:90px; display:flex; align-items:center; justify-content:center}
-.cmd-list[data-view="kacheln"] .cn{font-size:11.5px; word-break:break-word; line-height:1.2}
+/* KACHELN = Grid, mittlere Thumbs + Name drunter.
+   FIX: .cmd-row MUSS display:flex sein (Basis ist grid -> sonst klebt das Bild schmal links). */
+.cmd-list[data-view="kacheln"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:var(--space-3); padding:var(--space-3); align-content:start}
+.cmd-list[data-view="kacheln"] .cmd-row{display:flex !important; flex-direction:column; align-items:stretch; height:auto;
+  padding:0; gap:0; text-align:center; border:1px solid var(--bd); border-radius:var(--radius-md); overflow:hidden;
+  background:var(--surface-1); transition:transform .14s, border-color .14s, box-shadow .14s}
+.cmd-list[data-view="kacheln"] .cmd-row:hover{transform:translateY(-2px); border-color:var(--cyan-dim); box-shadow:0 6px 18px #000a, 0 0 14px #1d6e6e44}
+.cmd-list[data-view="kacheln"] .ct{width:100%; height:104px; object-fit:cover; display:block; background:#06100f}
+.cmd-list[data-view="kacheln"] .ci{width:100%; font-size:42px; height:104px; display:flex; align-items:center; justify-content:center; background:#06100f}
+.cmd-list[data-view="kacheln"] .cn{font-size:11.5px; word-break:break-word; line-height:1.25; padding:5px 6px}
 .cmd-list[data-view="kacheln"] .cdt,.cmd-list[data-view="kacheln"] .csz{display:none}
-.cmd-list[data-view="kacheln"] .cmd-row.cur,.cmd-list[data-view="kacheln"] .cmd-row.mark{border-color:var(--cyan)}
+.cmd-list[data-view="kacheln"] .cmd-row.cur,.cmd-list[data-view="kacheln"] .cmd-row.mark{border-color:var(--cyan); box-shadow:0 0 14px #5fe3d855}
 
-/* GALERIE = großes Grid, 256px-Thumbs dominieren */
-.cmd-list[data-view="galerie"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:var(--space-3); padding:var(--space-3); align-content:start}
-.cmd-list[data-view="galerie"] .cmd-row{flex-direction:column; height:auto; padding:0; gap:0; border:1px solid var(--bd); border-radius:var(--radius-md); overflow:hidden}
-.cmd-list[data-view="galerie"] .ct{width:100%; height:180px; object-fit:cover}
-.cmd-list[data-view="galerie"] .ci{font-size:64px; height:180px; display:flex; align-items:center; justify-content:center}
-.cmd-list[data-view="galerie"] .cn{font-size:12px; padding:6px var(--space-2); width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:var(--surface-1)}
+/* GALERIE = großes Grid, Thumbs dominieren */
+.cmd-list[data-view="galerie"]{display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:var(--space-3); padding:var(--space-3); align-content:start}
+.cmd-list[data-view="galerie"] .cmd-row{display:flex !important; flex-direction:column; align-items:stretch; height:auto;
+  padding:0; gap:0; border:1px solid var(--bd); border-radius:var(--radius-md); overflow:hidden;
+  background:var(--surface-1); transition:transform .14s, border-color .14s, box-shadow .14s}
+.cmd-list[data-view="galerie"] .cmd-row:hover{transform:translateY(-3px); border-color:var(--cyan); box-shadow:0 8px 24px #000b, 0 0 20px #5fe3d844}
+.cmd-list[data-view="galerie"] .ct{width:100%; height:190px; object-fit:cover; display:block; background:#06100f}
+.cmd-list[data-view="galerie"] .ci{width:100%; font-size:64px; height:190px; display:flex; align-items:center; justify-content:center; background:#06100f}
+.cmd-list[data-view="galerie"] .cn{font-size:12px; padding:7px var(--space-2); width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(180deg,var(--surface-2),var(--surface-1))}
 .cmd-list[data-view="galerie"] .cdt,.cmd-list[data-view="galerie"] .csz{display:none}
-.cmd-list[data-view="galerie"] .cmd-row.cur,.cmd-list[data-view="galerie"] .cmd-row.mark{border-color:var(--cyan); box-shadow:0 0 12px #1d6e6e55}
+.cmd-list[data-view="galerie"] .cmd-row.cur,.cmd-list[data-view="galerie"] .cmd-row.mark{border-color:var(--cyan); box-shadow:0 0 18px #5fe3d866}
 .cmd-list[data-view="galerie"] .cmd-row::before,.cmd-list[data-view="kacheln"] .cmd-row::before{display:none}
 
 /* ── Quickbar Matrix-Politur (Konsolen-Panel-Look) ── */
@@ -1105,27 +1122,33 @@ footer span{color:var(--gold)}
   color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px; padding:9px var(--space-3); outline:none;
   box-shadow:0 0 10px #1d6e6e44}
 
-/* ── Matrix-Scrollbars (Panes + scrollende Container) ── */
-.cmd-list, .mc-screen, .oa-answer, .cmd-tree, .as-out, #panel-body, .ch-box{
-  scrollbar-width: thin;                                   /* Firefox */
-  scrollbar-color: var(--cyan) transparent;
-}
-.cmd-list::-webkit-scrollbar, .mc-screen::-webkit-scrollbar, .oa-answer::-webkit-scrollbar,
-.cmd-tree::-webkit-scrollbar, .as-out::-webkit-scrollbar, #panel-body::-webkit-scrollbar,
-.ch-box::-webkit-scrollbar, .up-list::-webkit-scrollbar, .pc-log::-webkit-scrollbar, .pe-prev::-webkit-scrollbar, .tree-body::-webkit-scrollbar{ width:10px; height:10px }
-.cmd-list::-webkit-scrollbar-track, .mc-screen::-webkit-scrollbar-track, .oa-answer::-webkit-scrollbar-track,
-.cmd-tree::-webkit-scrollbar-track, .as-out::-webkit-scrollbar-track, #panel-body::-webkit-scrollbar-track,
-.ch-box::-webkit-scrollbar-track, .up-list::-webkit-scrollbar-track, .pc-log::-webkit-scrollbar-track, .pe-prev::-webkit-scrollbar-track, .tree-body::-webkit-scrollbar-track{ background:#06100f; border-left:1px solid var(--bd) }
-.cmd-list::-webkit-scrollbar-thumb, .mc-screen::-webkit-scrollbar-thumb, .oa-answer::-webkit-scrollbar-thumb,
-.cmd-tree::-webkit-scrollbar-thumb, .as-out::-webkit-scrollbar-thumb, #panel-body::-webkit-scrollbar-thumb,
-.ch-box::-webkit-scrollbar-thumb, .up-list::-webkit-scrollbar-thumb, .pc-log::-webkit-scrollbar-thumb, .pe-prev::-webkit-scrollbar-thumb, .tree-body::-webkit-scrollbar-thumb{
-  background:linear-gradient(180deg,#1d6e6e,#13474a); border-radius:6px;
-  border:1px solid #5fe3d855; box-shadow:inset 0 0 6px #5fe3d844 }
-.up-list, .pc-log, .pe-prev, .tree-body{ scrollbar-width:thin; scrollbar-color:var(--cyan) transparent }
-.cmd-list::-webkit-scrollbar-thumb:hover, .mc-screen::-webkit-scrollbar-thumb:hover,
-.oa-answer::-webkit-scrollbar-thumb:hover, .cmd-tree::-webkit-scrollbar-thumb:hover{
-  background:linear-gradient(180deg,#5fe3d8,#1d6e6e); box-shadow:0 0 10px #5fe3d8aa, inset 0 0 6px #fff3 }
-.cmd-list::-webkit-scrollbar-corner, .mc-screen::-webkit-scrollbar-corner{ background:#06100f }
+/* ══ Matrix-Scrollbars — glühender Türkis-Datenstrom auf Scanline-Track ══
+   Global (alle scrollenden Container) + extra Glow im Foto-Filmstrip/Galerie. */
+*{ scrollbar-width:thin; scrollbar-color:var(--cyan-dim) transparent }
+*::-webkit-scrollbar{ width:11px; height:11px }
+*::-webkit-scrollbar-track{
+  background:
+    repeating-linear-gradient(180deg, #5fe3d80a 0 1px, transparent 1px 5px),  /* CRT-Scanlines */
+    linear-gradient(180deg, #060d0e, #04090a);
+  border-left:1px solid #1d6e6e2e }
+*::-webkit-scrollbar-thumb{
+  border-radius:7px;
+  background:linear-gradient(180deg, #2a8f88 0%, #1d6e6e 50%, #13474a 100%);
+  border:1px solid #5fe3d855;
+  box-shadow:inset 0 0 7px #5fe3d855, inset 0 1px 0 #5fe3d877;   /* innerer Lichtfluss */
+  background-clip:padding-box }
+*::-webkit-scrollbar-thumb:hover{
+  background:linear-gradient(180deg, #7df0e6 0%, #5fe3d8 45%, #2a8f88 100%);
+  box-shadow:0 0 12px #5fe3d8cc, inset 0 0 8px #ffffff3a;
+  border-color:#9af3ea }
+*::-webkit-scrollbar-thumb:active{ background:linear-gradient(180deg,#adf6ee,#5fe3d8) }
+*::-webkit-scrollbar-corner{ background:#04090a }
+/* horizontale Variante (Filmstrip / breite Galerie) — gleicher Look, liegend */
+.pv-film::-webkit-scrollbar-track, .psr-results::-webkit-scrollbar-track{
+  background:
+    repeating-linear-gradient(90deg, #5fe3d80a 0 1px, transparent 1px 5px),
+    linear-gradient(0deg, #060d0e, #04090a);
+  border-top:1px solid #1d6e6e2e; border-left:none }
 
 /* ── Lightbox-Redesign W1/W2: schlanke Leiste + Werkzeug-Panel + Rand-Nav ── */
 .lb-bar{flex-wrap:nowrap}                                  /* nur noch 4 Buttons → kein Umbruch */
@@ -1516,7 +1539,8 @@ footer span{color:var(--gold)}
 /* ── Pane-Vollbild (F11) — aktiven Pane maximieren, anderen ausblenden ──
    .cmd-panes ist Grid (2 Spalten) → im Vollbild auf 1 Spalte + anderen Pane ausblenden. */
 body.fs-pane-0 .cmd-panes, body.fs-pane-1 .cmd-panes{grid-template-columns:1fr !important; grid-template-rows:1fr !important}
-body.fs-pane-0 .cmd-panewrap:nth-child(2), body.fs-pane-1 .cmd-panewrap:nth-child(1){display:none !important}
+body.fs-pane-0 .cmd-split, body.fs-pane-1 .cmd-split{display:none !important}
+body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
 .cmd-fsbadge{position:fixed; bottom:74px; right:18px; z-index:60; background:linear-gradient(180deg,#0c1a1f,#0a141a);
   border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:11px;
   padding:6px 11px; font-family:'JetBrains Mono',monospace; cursor:pointer; box-shadow:0 0 12px #1d6e6e44}
@@ -1732,7 +1756,7 @@ body.pv-active{overflow:hidden}
 .leaflet-bar a:hover{background:#13474a}
 
 /* — Untere Leiste: Filter + Filmstrip — */
-.pv-bottom{position:relative; z-index:8; margin-top:auto;
+.pv-bottom{position:relative; z-index:8; margin-top:auto; overflow:visible;
   background:linear-gradient(0deg, rgba(6,10,11,.94) 0%, rgba(6,10,11,.6) 72%, transparent 100%);
   padding:8px 14px 10px; transition:transform .25s ease, opacity .25s ease}
 .pv-filterbar{display:flex; align-items:center; gap:8px; padding:2px 4px 8px}
@@ -1750,20 +1774,48 @@ body.pv-active{overflow:hidden}
   padding:5px 13px; transition:all .14s}
 .pv-del:hover{background:#3a1410; border-color:var(--ember); box-shadow:0 0 14px #e0734a33}
 
-.pv-film{display:flex; gap:7px; overflow-x:auto; overflow-y:hidden; padding:4px 2px 2px; scrollbar-width:thin}
-.pv-film::-webkit-scrollbar{height:7px} .pv-film::-webkit-scrollbar-thumb{background:#1d6e6e44; border-radius:4px}
-.pv-frame{position:relative; flex:0 0 auto; width:96px; height:72px; border:2px solid transparent;
-  border-radius:7px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;
-  transition:border-color .14s, transform .1s; opacity:.62}
-.pv-frame:hover{opacity:1; transform:translateY(-2px)}
-.pv-frame.on{border-color:var(--cyan); opacity:1; box-shadow:0 0 14px #5fe3d844}
-.pv-frame.rej{opacity:.4}
-.pv-frame.rej img{filter:grayscale(.7)}
+/* Karten-Vollansicht (M) — füllt die Bühne zwischen Topbar und Filmstrip */
+.pv-mapview{position:absolute; top:56px; left:0; right:0; bottom:0; z-index:5; background:#0c1a1d}
+.pv-nochrome .pv-mapview{top:0; bottom:0}
+.pv-mapview .leaflet-container{width:100%; height:100%; background:#0e1c1f; font:inherit}
+.pv-mapview .leaflet-container:not(.has-tiles){background:
+  repeating-linear-gradient(0deg,#11272a 0 1px,transparent 1px 44px),
+  repeating-linear-gradient(90deg,#11272a 0 1px,transparent 1px 44px), #0c1a1d}
+.pv-map-msg{display:flex; align-items:center; justify-content:center; height:100%; color:var(--ash); font-size:13px}
+
+/* Filmstrip — STRIP-Modus (horizontale Leiste mit Apple-Dock-Magnify) */
+.pv-film{--film-h:92px; display:flex; gap:8px; overflow-x:auto; overflow-y:visible;
+  padding:calc(var(--film-h) * 0.45) 4px 6px; align-items:flex-end; scrollbar-width:thin}
+.pv-film::-webkit-scrollbar{height:9px}   /* Thumb-Look erbt von der globalen Matrix-Scrollbar */
+.pv-frame{position:relative; flex:0 0 auto; height:var(--film-h); aspect-ratio:4/3;
+  border:2px solid transparent; border-radius:8px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;
+  transition:transform .18s cubic-bezier(.25,.9,.3,1), border-color .16s, box-shadow .18s, opacity .16s;
+  transform-origin:center bottom; opacity:.62; will-change:transform}
+.pv-frame:hover{opacity:1; border-color:var(--cyan); box-shadow:0 10px 26px #000b, 0 0 22px #5fe3d855; z-index:50}
+.pv-frame.on{border-color:var(--cyan); opacity:1; box-shadow:0 0 16px #5fe3d877}
+.pv-frame.on::after{content:''; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
+.pv-frame.rej{opacity:.38} .pv-frame.rej img{filter:grayscale(.75)}
 .pv-frame img{width:100%; height:100%; object-fit:cover; display:block}
-.pv-frate{position:absolute; bottom:1px; left:3px; font-size:8.5px; color:var(--gold-bright);
+.pv-frate{position:absolute; bottom:2px; left:4px; font-size:9px; color:var(--gold-bright);
   text-shadow:0 1px 2px #000, 0 0 4px #000; letter-spacing:-1px}
-.pv-frej{position:absolute; top:2px; right:3px; font-size:11px; color:var(--ember);
+.pv-frej{position:absolute; top:3px; right:4px; font-size:12px; color:var(--ember);
   text-shadow:0 0 4px #000; font-weight:700}
+/* RASTER-Modus (mehrzeilige Übersicht, kein Dock-Zoom) */
+.pv-film-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(var(--film-h) * 1.33),1fr));
+  grid-auto-rows:var(--film-h); gap:8px; align-items:stretch; overflow-y:auto; overflow-x:hidden; max-height:38vh; padding:10px}
+.pv-film-grid .pv-frame{height:auto; width:100%; aspect-ratio:4/3; opacity:.8}
+.pv-film-grid .pv-frame:hover{transform:translateY(-2px)}
+/* Größenstufen setzen --film-h (JS spiegelt es zusätzlich) */
+.pv-film-sz-s{--film-h:60px} .pv-film-sz-m{--film-h:92px} .pv-film-sz-l{--film-h:140px}
+/* Filmstrip-Steuerung (Modus + Größe) in der Filterbar */
+.pv-filmctl{display:inline-flex; align-items:center; gap:3px; margin-left:8px}
+.pv-fc{width:28px; height:26px; display:inline-flex; align-items:center; justify-content:center;
+  background:rgba(15,38,42,.4); border:1px solid var(--bd); border-radius:6px; color:var(--ash);
+  cursor:pointer; font-size:12px; transition:all .12s; padding:0}
+.pv-fc:hover{color:var(--cyan); border-color:var(--cyan-dim)}
+.pv-fc.on{color:#04100f; background:var(--cyan); border-color:var(--cyan)}
+.pv-fc-sep{width:1px; height:18px; background:var(--bd); margin:0 4px}
+.pv-fc-sz{font-size:10px}
 
 /* — Hinweiszeile + auto-hide — */
 .pv-hint{position:absolute; bottom:124px; left:50%; transform:translateX(-50%); z-index:6;

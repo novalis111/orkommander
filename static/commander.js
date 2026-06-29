@@ -185,8 +185,8 @@ const ICO={
   vGallery: _svg('<rect x="3" y="4" width="18" height="13"/><path d="M3 13l4-4 4 4 3-3 7 7"/><path d="M7 20h10"/>'),
 };
 function cmdView_(t){ return t.view || localStorage.getItem('orkoView') || 'details'; }
-// Versteckte Dateien (Dotfiles) anzeigen? Pro-Tab, Default aus localStorage (TC: Strg+H).
-function cmdHidden_(t){ return (t.showHidden!=null) ? t.showHidden : (localStorage.getItem('orkoHidden')==='1'); }
+// Versteckte Dateien (Dotfiles) anzeigen? Pro-Tab, Default AN (Owner-Wunsch). Toggle: Strg+H.
+function cmdHidden_(t){ return (t.showHidden!=null) ? t.showHidden : (localStorage.getItem('orkoHidden')!=='0'); }
 // Versteckte Dateien ein/aus im aktiven Pane (Strg+H / 👁-Knopf). Neu laden, da Server filtert.
 function cmdToggleHidden(i){
   const t=tab(i); const next=!cmdHidden_(t);
@@ -287,6 +287,7 @@ function cmdOpen(){
       </div>
       <div class="cmd-panes">
         <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
+        <div class="cmd-split" id="cmd-split" title="Ziehen zum Verschieben · Doppelklick = 50/50"></div>
         <div class="cmd-panewrap" id="pane-R" data-i="1"></div>
       </div>
       <div class="cmd-fkeys" id="cmd-fkeys">
@@ -830,7 +831,6 @@ function cmdRender(i){
       <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
       <span class="cmd-views">
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
-        <button class="va va-hidden ${cmdHidden_(t)?'on':''}" data-hidden="1" title="Versteckte Dateien (Strg+H)">${cmdHidden_(t)?'👁':'👁‍🗨'}</button>
       </span>
       <span class="cmd-quick">
         <button class="qa" data-qa="upload" title="Dateien hochladen (Bulk, große Dateien ok)">${ICO.upload}</button>
@@ -907,8 +907,6 @@ function cmdRender(i){
     ev.stopPropagation(); CMD.active=i; tab(i).view=b.dataset.view;
     localStorage.setItem('orkoView', b.dataset.view); cmdRender(i);
   });
-  // Versteckte Dateien ein/aus (👁), pro Tab + global persistiert
-  const hb=box.querySelector('.va-hidden'); if(hb) hb.onclick=(ev)=>{ ev.stopPropagation(); CMD.active=i; cmdToggleHidden(i); };
   // Rechtsklick in den LEERRAUM der Liste = Ordner-Aktionen (neue Datei/Ordner/Einfügen)
   const listEl=box.querySelector('.cmd-list');
   if(listEl) listEl.oncontextmenu=(ev)=>{
@@ -3247,7 +3245,24 @@ async function cmdLoadRoots(){
     }
   }catch(e){ /* Roots-Endpoint optional — App läuft mit den festen weiter */ }
 }
+// Pane-Splitter (TC-Stil): Mittellinie ziehen verschiebt das Pane-Verhältnis,
+// Doppelklick setzt auf 50/50. Verhältnis persistent in localStorage.
+function cmdWireSplit(){
+  const split=$('#cmd-split'), panes=$('.cmd-panes'); if(!split||!panes) return;
+  const apply=(ratio)=>{ ratio=Math.max(0.15, Math.min(0.85, ratio));
+    panes.style.gridTemplateColumns=`${ratio}fr 6px ${1-ratio}fr`; };
+  const saved=parseFloat(localStorage.getItem('orkoSplit')); if(saved>0&&saved<1) apply(saved);
+  let drag=false;
+  split.onpointerdown=(ev)=>{ ev.preventDefault(); drag=true; split.setPointerCapture(ev.pointerId);
+    document.body.classList.add('splitting'); };
+  split.onpointermove=(ev)=>{ if(!drag) return;
+    const r=panes.getBoundingClientRect(); const ratio=(ev.clientX-r.left)/r.width;
+    apply(ratio); localStorage.setItem('orkoSplit', ratio.toFixed(4)); };
+  split.onpointerup=(ev)=>{ drag=false; document.body.classList.remove('splitting'); try{split.releasePointerCapture(ev.pointerId);}catch(_){} };
+  split.ondblclick=()=>{ apply(0.5); localStorage.setItem('orkoSplit','0.5'); };
+}
 async function cmdInit(){
+  cmdWireSplit();
   TREE.open = localStorage.getItem('orkoTree')==='1';
   CMD.previews = localStorage.getItem('orkoPreviews')==='1';   // Datei-Vorschauen (default AUS)
   sbScrimSync();
@@ -3277,9 +3292,12 @@ const PV = {
   open:false, root:'', list:[], idx:0, filter:'all',  // filter: all|stars|reject
   scale:1, x:0, y:0, fit:'fit', natW:0, natH:0,
   showInfo:false, showHist:false, showPanel:null, loupe:false,   // panel: null|'hist'|'geo' · loupe = Cursor-Overlay
-  chrome:true,                                          // Topbar/Filmstrip sichtbar?
-  exif:null, hist:null, meta:null, _hideTimer:null, _drag:null,
+  chrome:true, mapView:false,                           // Topbar/Filmstrip sichtbar? · Karten-Vollansicht?
+  filmMode: localStorage.getItem('pvFilmMode') || 'strip',   // strip | grid | off
+  filmSize: localStorage.getItem('pvFilmSize') || 'm',       // s | m | l
+  exif:null, hist:null, meta:null, _hideTimer:null, _drag:null, _mx:null, _my:null,
 };
+const PV_FILM_PX = { s:60, m:92, l:140 };   // Thumbnail-Höhe je Größenstufe
 
 // Einstiegspunkt (von cmdOpenEntry, Galerie-Klick, Suche, Geo-Pin):
 // öffnet den Vollbild-Viewer mit der Bilderliste des Ordners.
@@ -3327,13 +3345,15 @@ function cmdPhotoViewerRender(){
         <button class="pv-flag${reject?' on':''}" data-pv="reject" title="Verwerfen (X) — markiert zum Aussortieren">✕ Verwerfen</button>
       </div>
       <div class="pv-top-r">
+        <button class="pv-btn${PV.mapView?' on':''}" data-pv="map" title="Karten-Ansicht (M)">🌍 Karte</button>
         <button class="pv-btn" data-pv="zoom" title="Zoom: Fit → 100% → 200% → 400% (Z)">${pvZoomLabel()}</button>
         <button class="pv-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ</button>
-        <button class="pv-btn" data-pv="more" title="Weitere Werkzeuge (M)">⋯</button>
+        <button class="pv-btn" data-pv="more" title="Weitere Werkzeuge (⋯)">⋯</button>
         <button class="pv-btn pv-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
     </header>
 
+    <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'block':'none'}"></div>
     <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
     <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
 
@@ -3345,14 +3365,24 @@ function cmdPhotoViewerRender(){
         <button class="pv-fbtn${PV.filter==='reject'?' on':''}" data-flt="reject" title="Nur verworfene">✕ Verworfen ${rejectCount?`<i>${rejectCount}</i>`:''}</button>
         <span class="pv-flex"></span>
         ${rejectCount?`<button class="pv-del" data-pv="purge" title="Alle verworfenen in den Papierkorb">🗑 ${rejectCount} verworfene löschen</button>`:''}
+        <span class="pv-filmctl">
+          <button class="pv-fc${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Filmstreifen">▬</button>
+          <button class="pv-fc${PV.filmMode==='grid'?' on':''}" data-film="grid" title="Raster (Übersicht)">▦</button>
+          <button class="pv-fc${PV.filmMode==='off'?' on':''}" data-film="off" title="Aus (nur Bild)">▢</button>
+          <span class="pv-fc-sep"></span>
+          <button class="pv-fc pv-fc-sz${PV.filmSize==='s'?' on':''}" data-filmsize="s" title="Klein">▪</button>
+          <button class="pv-fc pv-fc-sz${PV.filmSize==='m'?' on':''}" data-filmsize="m" title="Mittel">◾</button>
+          <button class="pv-fc pv-fc-sz${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">⬛</button>
+        </span>
       </div>
-      <div class="pv-film" data-pv-film></div>
+      <div class="pv-film pv-film-${PV.filmMode} pv-film-sz-${PV.filmSize}" data-pv-film style="${PV.filmMode==='off'?'display:none':''}"></div>
     </footer>
 
     <div class="pv-hint" data-pv-hint>← → blättern · 0–5 Sterne · X verwerfen · Z Zoom (Fit→100→200→400%) · Mausrad zoomt am Cursor · I Infos · Tab UI aus · Esc zu</div>`;
   cmdPhotoViewerWire(el);
   cmdPvFilmstrip();
   cmdPvLoadMeta();          // EXIF + Sidecar des aktuellen Bildes
+  if(PV.mapView) cmdPvRenderMap();
 }
 
 function cmdPhotoViewerWire(el){
@@ -3378,6 +3408,8 @@ function cmdPhotoViewerWire(el){
   el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv); });
   el.querySelectorAll('.pv-star').forEach(s=> s.onclick=(ev)=>{ ev.stopPropagation(); cmdPvRate(+s.dataset.star); });
   el.querySelectorAll('.pv-fbtn').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
+  el.querySelectorAll('.pv-fc[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
+  el.querySelectorAll('.pv-fc[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
   // Maus-Bewegung weckt die auto-hide-Chrome
   el.onmousemove=()=>pvChromeWake();
   el.focus && el.setAttribute('tabindex','0');
@@ -3457,7 +3489,7 @@ function cmdPvAction(act){
   if(act==='purge') return cmdPvPurgeRejected();
   if(act==='hist'){ pvTogglePanel('hist'); return; }
   if(act==='loupe'){ pvTogglePanel('loupe'); return; }
-  if(act==='geo'){ pvTogglePanel('geo'); return; }
+  if(act==='map' || act==='geo'){ return cmdPvToggleMap(); }
   if(act==='tags') return cmdPvVisionTag();
   if(act==='search') return cmdPvSearch();
   if(act==='download'){ const a=document.createElement('a'); a.href=pvRawUrl()+'&download=1'; a.download=''; a.click(); return; }
@@ -3558,21 +3590,48 @@ function cmdPvSetFilter(flt){
 
 // ── Filmstrip (unten) ──
 function cmdPvFilmstrip(){
-  const film=$('#photo-viewer [data-pv-film]'); if(!film) return;
+  const film=$('#photo-viewer [data-pv-film]'); if(!film || PV.filmMode==='off') return;
   const vis=pvVisibleIdxs();
+  const px=PV_FILM_PX[PV.filmSize]||92;
+  const thumbQ = PV.filmSize==='l'?220:(PV.filmSize==='m'?140:90);
+  film.style.setProperty('--film-h', px+'px');
   film.innerHTML=vis.map(idx=>{
     const it=PV.list[idx]; const on=idx===PV.idx;
     const rating=it._rating||0; const rej=it._reject;
     return `<button class="pv-frame${on?' on':''}${rej?' rej':''}" data-fidx="${idx}" title="${esc(String(it.rel).split('/').pop())}">
-      <img loading="lazy" src="${pvThumbUrl(it,120)}" alt="">
+      <img loading="lazy" src="${pvThumbUrl(it,thumbQ)}" alt="">
       ${rating?`<span class="pv-frate">${'★'.repeat(rating)}</span>`:''}
       ${rej?`<span class="pv-frej">✕</span>`:''}
     </button>`;
   }).join('');
-  film.querySelectorAll('.pv-frame').forEach(f=> f.onclick=()=>{ PV.idx=+f.dataset.fidx; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); });
-  // aktives Frame in den sichtbaren Bereich scrollen
+  const frames=[...film.querySelectorAll('.pv-frame')];
+  frames.forEach(f=> f.onclick=()=>{ PV.idx=+f.dataset.fidx; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); });
+  // ── Apple-Dock-Magnify: Frames nahe dem Cursor wachsen abgestuft (nur im Strip-Modus) ──
+  if(PV.filmMode==='strip'){
+    const R=190, MAX=0.6;                    // Einflussradius px · max +60% Vergrößerung
+    let raf=0;
+    film.onpointermove=(ev)=>{
+      if(raf) return;                        // auf einen Frame pro Repaint drosseln (geschmeidig)
+      raf=requestAnimationFrame(()=>{ raf=0;
+        const fr=film.getBoundingClientRect(); const mx=ev.clientX-fr.left;
+        frames.forEach(f=>{
+          const fc=f.getBoundingClientRect(); const cx=fc.left+fc.width/2 - fr.left;
+          const d=Math.abs(mx-cx);
+          // weiche Kosinus-Glocke: 1 am Rand des Radius, MAX in der Mitte
+          const t=d<R ? (Math.cos(Math.PI*d/R)+1)/2 : 0;
+          const m=1+MAX*t; const lift=-10*t;   // näher = stärker + leicht angehoben
+          f.style.transform='translateY('+lift.toFixed(1)+'px) scale('+m.toFixed(3)+')';
+          f.style.zIndex = t>0?String(40+Math.round(t*20)):'1';
+        });
+      });
+    };
+    film.onpointerleave=()=>{ if(raf){cancelAnimationFrame(raf);raf=0;} frames.forEach(f=>{ f.style.transform=''; f.style.zIndex=''; }); };
+  } else { film.onpointermove=null; film.onpointerleave=null; }
   const act=film.querySelector('.pv-frame.on'); if(act) act.scrollIntoView({inline:'center', block:'nearest'});
 }
+// Filmstrip-Modus (strip/grid/off) bzw. Größe (s/m/l) umschalten — persistent.
+function cmdPvFilmMode(mode){ PV.filmMode=mode; localStorage.setItem('pvFilmMode', mode); cmdPhotoViewerRender(); }
+function cmdPvFilmSize(sz){ PV.filmSize=sz; localStorage.setItem('pvFilmSize', sz); cmdPhotoViewerRender(); }
 
 // ── EXIF + Sidecar laden ──
 async function cmdPvLoadMeta(){
@@ -3618,7 +3677,6 @@ function pvTogglePanel(which){
   PV.showPanel = (PV.showPanel===which) ? null : which;
   cmdPhotoViewerRender();
   if(PV.showPanel==='hist') cmdPvLoadHist();
-  if(PV.showPanel==='geo') cmdPvRenderGeo();
 }
 // Lupe ein/aus: Cursor-Overlay (vergrößerter Pixel-Ausschnitt beim Hovern). Kein Panel.
 function pvToggleLoupe(){
@@ -3663,15 +3721,21 @@ function cmdPvLoupe(ev){
   lp.style.left=Math.min(stage.width-lp.width-14, Math.max(14, ev.clientX-stage.left+20))+'px';
   lp.style.top=Math.min(stage.height-lp.height-14, Math.max(14, ev.clientY-stage.top+20))+'px';
 }
-function cmdPvRenderGeo(){
-  const panel=$('#photo-viewer [data-pv-panel]'); if(!panel||PV.showPanel!=='geo') return;
-  panel.innerHTML=`<div class="pv-panel-h">Karte</div><div class="pv-geo" data-pv-geo></div>`;
-  const cont=panel.querySelector('[data-pv-geo]');
-  if(typeof photoGeoRender!=='function'){ cont.innerHTML='<div class="pv-panel-msg">Karte nicht geladen.</div>'; return; }
+// Karten-Vollansicht (M / 🌍 Karte): füllt die ganze Bühne, alle Geo-Fotos des Ordners
+// als Pins, Klick springt zum Bild. Toggle gegen das Einzelbild.
+function cmdPvToggleMap(){
+  PV.mapView=!PV.mapView;
+  if(PV.mapView){ PV.showPanel=null; PV.loupe=false; }   // andere Overlays aus
+  cmdPhotoViewerRender();
+  if(PV.mapView) cmdPvRenderMap();
+}
+function cmdPvRenderMap(){
+  const cont=$('#photo-viewer [data-pv-mapview]'); if(!cont || !PV.mapView) return;
+  if(typeof photoGeoRender!=='function'){ cont.innerHTML='<div class="pv-map-msg">Karten-Modul nicht geladen.</div>'; return; }
   const c=pvCur(); const dir=String(c.rel).split('/').slice(0,-1).join('/'); const curName=String(c.rel).split('/').pop();
   photoGeoRender(cont, { root:c.root, dirPath:dir, currentRel:curName,
     onPick:(rel)=>{ const full=dir?(dir+'/'+rel):rel; const ix=PV.list.findIndex(x=>x.rel===full);
-      if(ix>=0){ PV.idx=ix; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); } } });
+      if(ix>=0){ PV.idx=ix; PV.mapView=false; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); } } });
 }
 
 // ── KI-Vision-Tags ──
@@ -3789,7 +3853,7 @@ function cmdPhotoViewerKeys(ev){
     case 'i': case 'I': return P(()=>{ PV.showInfo=!PV.showInfo; cmdPhotoViewerRender(); });
     case 'h': case 'H': return P(()=>pvTogglePanel('hist'));
     case 'l': case 'L': return P(()=>pvTogglePanel('loupe'));
-    case 'm': case 'M': return P(()=>pvTogglePanel('geo'));
+    case 'm': case 'M': return P(()=>cmdPvToggleMap());
     case 'g': case 'G': return P(()=>cmdPvVisionTag());
     case '/': return P(()=>cmdPvSearch());
     case 'Tab': return P(()=>pvToggleChrome());
