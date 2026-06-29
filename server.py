@@ -2102,7 +2102,9 @@ async def provider_summarize(root: str = Form(...), path: str = Form(...)) -> JS
 
 
 @app.get(f"{ROOT}/api/fs/list")
-async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
+async def fs_list(root: str = "orko_data", path: str = "", hidden: int = 0) -> JSONResponse:
+    # hidden=1 zeigt versteckte Dateien/Ordner (Dotfiles). Default aus (Total-Commander-
+    # Verhalten). orkommander-Sidecars werden NIE als normale Datei gelistet (interne Meta).
     # Virtual Provider? → an Adapter dispatchen statt Dateisystem
     if root.startswith("prov_") and root in PROVIDERS:
         try:
@@ -2128,6 +2130,11 @@ async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
     for p in sorted(target.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
         if _is_blocked(p.relative_to(base)):
             continue   # Secrets/Git nicht mal anzeigen
+        if _is_sidecar(p.name):
+            continue   # orkommander-Meta-Sidecar — nie als normale Datei zeigen
+        is_hidden = p.name.startswith(".")
+        if is_hidden and not hidden:
+            continue   # Dotfiles nur mit hidden=1 (Strg+H)
         rel = str(p.relative_to(base))
         # TOCTOU-Schutz: zwischen iterdir() und stat() kann der Eintrag verschwinden
         # (volatile Ordner wie /tmp). Dann den Eintrag still überspringen statt 500.
@@ -2140,6 +2147,7 @@ async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
             "name": p.name, "rel": rel, "dir": is_dir,
             "size": st.st_size, "mtime": int(st.st_mtime),
             "kind": "dir" if is_dir else _kind(p),
+            "hidden": is_hidden,
         })
     parent = "" if not path else str(Path(path).parent) if str(Path(path).parent) != "." else ""
     return JSONResponse({"root": root, "path": path, "parent": parent, "entries": entries})
@@ -2727,30 +2735,48 @@ SIDECAR_SUFFIX = ".orko.json"
 
 
 def _sidecar_path(target: Path) -> Path:
-    """Sidecar-Pfad neben der Datei: <datei>.orko.json (im selben Verzeichnis)."""
+    """Versteckter Sidecar-Pfad: .<datei>.orko.json (führender Punkt = versteckt auf
+    Linux/macOS/Nextcloud/Mobil, stört Galerie nicht). Neuer Standard seit 2026-06."""
+    return target.with_name("." + target.name + SIDECAR_SUFFIX)
+
+
+def _sidecar_path_legacy(target: Path) -> Path:
+    """Alter (sichtbarer) Sidecar-Pfad <datei>.orko.json — nur fürs Lesen/Migrieren."""
     return target.with_name(target.name + SIDECAR_SUFFIX)
 
 
+def _is_sidecar(name: str) -> bool:
+    """Ist dieser Dateiname ein orkommander-Sidecar (versteckt ODER alt-sichtbar)?
+    -> nie als normale Datei listen. Erkennt '.foto.jpg.orko.json' und 'foto.jpg.orko.json'."""
+    return name.endswith(SIDECAR_SUFFIX)
+
+
 def _sidecar_read(target: Path) -> dict:
-    """Liest die Sidecar-Meta (leeres dict wenn keine da / kaputt — fail-soft)."""
-    sc = _sidecar_path(target)
-    if not sc.is_file():
-        return {}
-    try:
-        return json.loads(sc.read_text(encoding="utf-8")) or {}
-    except (OSError, ValueError):
-        return {}
+    """Liest die Sidecar-Meta. Bevorzugt die versteckte Variante; fällt auf die alte
+    sichtbare zurück (Bestand). Leeres dict wenn keine da / kaputt — fail-soft."""
+    for sc in (_sidecar_path(target), _sidecar_path_legacy(target)):
+        if sc.is_file():
+            try:
+                return json.loads(sc.read_text(encoding="utf-8")) or {}
+            except (OSError, ValueError):
+                return {}
+    return {}
 
 
 def _sidecar_write(target: Path, meta: dict) -> None:
-    """Schreibt die Sidecar-Meta atomar (tmp+replace). Leeres dict -> Sidecar löschen."""
+    """Schreibt die Sidecar-Meta atomar (tmp+replace) als VERSTECKTE Datei. Migriert dabei
+    eine evtl. vorhandene alte sichtbare Sidecar (löschen). Leeres dict -> Sidecar löschen."""
     sc = _sidecar_path(target)
+    legacy = _sidecar_path_legacy(target)
     if not meta:
         sc.unlink(missing_ok=True)
+        legacy.unlink(missing_ok=True)
         return
     tmp = sc.with_name(sc.name + ".tmp")
     tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(sc)
+    if legacy.exists():           # Migration: alte sichtbare Sidecar entfernen
+        legacy.unlink(missing_ok=True)
 
 
 def _xmp_rating_sync(target: Path, rating: int) -> None:

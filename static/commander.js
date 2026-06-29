@@ -185,6 +185,14 @@ const ICO={
   vGallery: _svg('<rect x="3" y="4" width="18" height="13"/><path d="M3 13l4-4 4 4 3-3 7 7"/><path d="M7 20h10"/>'),
 };
 function cmdView_(t){ return t.view || localStorage.getItem('orkoView') || 'details'; }
+// Versteckte Dateien (Dotfiles) anzeigen? Pro-Tab, Default aus localStorage (TC: Strg+H).
+function cmdHidden_(t){ return (t.showHidden!=null) ? t.showHidden : (localStorage.getItem('orkoHidden')==='1'); }
+// Versteckte Dateien ein/aus im aktiven Pane (Strg+H / 👁-Knopf). Neu laden, da Server filtert.
+function cmdToggleHidden(i){
+  const t=tab(i); const next=!cmdHidden_(t);
+  t.showHidden=next; localStorage.setItem('orkoHidden', next?'1':'0');
+  cmdLoad(i);   // fs/list neu mit/ohne hidden=1
+}
 // U2: leerer Ordner zeigt dezent die wichtigsten Affordances (knapp, kein Geschwafel).
 function _emptyState(){
   return `<div class="cmd-empty"><div class="ce-mark">— leer —</div>
@@ -391,7 +399,8 @@ function histGo(i, dir){
 async function cmdLoad(i, focusName){
   const t=tab(i);
   histPush(i, t.root, t.path);
-  try{ const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}`)).json();
+  try{ const hid=cmdHidden_(t)?'&hidden=1':'';
+    const d=await (await fetch(`${ROOT}/api/fs/list?root=${t.root}&path=${encodeURIComponent(t.path)}${hid}`)).json();
     t.entries=d.entries||[]; t.parent=d.parent;
   }catch(e){ t.entries=[]; }
   cmdSortEntries(t);
@@ -821,6 +830,7 @@ function cmdRender(i){
       <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
       <span class="cmd-views">
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
+        <button class="va va-hidden ${cmdHidden_(t)?'on':''}" data-hidden="1" title="Versteckte Dateien (Strg+H)">${cmdHidden_(t)?'👁':'👁‍🗨'}</button>
       </span>
       <span class="cmd-quick">
         <button class="qa" data-qa="upload" title="Dateien hochladen (Bulk, große Dateien ok)">${ICO.upload}</button>
@@ -897,6 +907,8 @@ function cmdRender(i){
     ev.stopPropagation(); CMD.active=i; tab(i).view=b.dataset.view;
     localStorage.setItem('orkoView', b.dataset.view); cmdRender(i);
   });
+  // Versteckte Dateien ein/aus (👁), pro Tab + global persistiert
+  const hb=box.querySelector('.va-hidden'); if(hb) hb.onclick=(ev)=>{ ev.stopPropagation(); CMD.active=i; cmdToggleHidden(i); };
   // Rechtsklick in den LEERRAUM der Liste = Ordner-Aktionen (neue Datei/Ordner/Einfügen)
   const listEl=box.querySelector('.cmd-list');
   if(listEl) listEl.oncontextmenu=(ev)=>{
@@ -2234,6 +2246,7 @@ function cmdKeys(ev){
   if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }          // Strg+Shift+T (PWA-Bonus)
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='i'||k==='I')){ ev.preventDefault(); cmdPhotoSearchPane(i); return; }  // semantische Foto-Suche
+  if(mod && !ev.shiftKey && (k==='h'||k==='H')){ ev.preventDefault(); cmdToggleHidden(i); return; }  // Strg+H = versteckte Dateien
   if(mod && ev.shiftKey && (k==='c'||k==='C')){ ev.preventDefault(); cmdCompare(); return; }   // Panes vergleichen
   if(mod && (k==='p'||k==='P')){ ev.preventDefault(); cmdPalette(); return; }           // Command-Palette
   if(mod && (k==='z'||k==='Z')){ ev.preventDefault(); cmdUndo(); return; }             // Undo letzte Datei-Op
@@ -2349,7 +2362,7 @@ function cmdHelpOverlay(){
     ['F5 / F6','kopieren / verschieben in anderen Pane'],['F7','neuer Ordner'],['F8 / Entf','löschen'],
     ['Strg+Enter','neuer Tab'],['Alt+W','Tab schließen'],['Alt+, / Alt+.','voriger / nächster Tab'],
     ['Alt+⇧+T','Tab wiederherstellen'],['Mittelklick','Tab schließen'],['Doppelklick','neuer Tab (Leiste)'],
-    ['T','Baum ein/aus'],['?','diese Hilfe'],['Esc','schließen'],
+    ['T','Baum ein/aus'],['Strg+H','versteckte Dateien'],['?','diese Hilfe'],['Esc','schließen'],
   ];
   const el=document.createElement('div'); el.id='cmd-help'; el.className='cmd-help-ov';
   el.innerHTML=`<div class="ch-box"><div class="ch-h">⌨ Tastatur — orkommander</div>

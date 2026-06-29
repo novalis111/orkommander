@@ -1,11 +1,14 @@
-// orkommander Service-Worker (W0.4) — minimaler App-Shell-Cache.
-// Zweck: Installierbarkeit (PWA standalone) + schneller Shell-Start. BEWUSST KEIN
-// aggressives Offline-Caching: API-Calls (/api/*) und Datei-Inhalte gehen IMMER ans
-// Netz (das Tool braucht das Backend). Nur die statische Shell wird gecached.
-const CACHE = 'orko-shell-v1';
+// orkommander Service-Worker (W0.4, network-first seit 2026-06) — App-Shell-Cache.
+// Zweck: Installierbarkeit (PWA standalone) + Offline-Fallback. WICHTIG: App-CODE
+// (JS/CSS) wird NETWORK-FIRST geladen — sonst bekommt der Nutzer nach jedem Deploy
+// den ALTEN gecachten Code (cache-first-Falle). Cache ist nur Offline-Notnagel.
+// API-Calls (/api/*) und Datei-Inhalte gehen IMMER ans Netz.
+const CACHE = 'orko-shell-v2';
 const SHELL = [
   'static/app.css',
   'static/commander.js',
+  'static/app.js',
+  'static/photo_geo.js',
   'static/vendor/marked.min.js',
   'static/vendor/easymde.min.js',
   'static/vendor/easymde.min.css',
@@ -13,7 +16,7 @@ const SHELL = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
-  self.skipWaiting();
+  self.skipWaiting();   // neue Version sofort übernehmen
 });
 
 self.addEventListener('activate', (e) => {
@@ -29,13 +32,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.pathname.includes('/api/') || url.pathname.includes('/files/')) {
     return;
   }
-  // Statische Shell: cache-first, sonst Netz (und nachladen).
-  if (SHELL.some((s) => url.pathname.endsWith(s.replace('static/', '')))) {
+  // App-Code (JS/CSS): NETWORK-FIRST — frischer Code gewinnt, Cache nur als Offline-Fallback.
+  if (/\.(?:js|css)$/.test(url.pathname)) {
     e.respondWith(
-      caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+      fetch(e.request).then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         return res;
-      }).catch(() => hit)));
+      }).catch(() => caches.match(e.request, { ignoreSearch: true })));
   }
 });
