@@ -3556,18 +3556,106 @@ const PV_IMAGE_TOOLS = [
 ];
 const PV_TOOL_FORM = new Set(PV_IMAGE_TOOLS.filter(t=>t.form).map(t=>t.id));
 // Ein Registry-Tool ausführen: mit Eingaben → Tool-Modal (cmdToTool), sonst direkt (pvApplyTool).
+// Welche prompt-/parameter-Tools bekommen ein INLINE-Panel im Viewer (User bleibt im Bild).
+// prompt = Textarea-Label. Werte werden mit dem Bild an /api/render geschickt.
+const PV_TOOL_PROMPT = {
+  kontext:      {prompt:'Was soll geändert werden?'},
+  flux_img2img: {prompt:'Was ändern?'},
+  controlnet:   {prompt:'Was soll entstehen?'},
+  outpaint:     {prompt:'Was kommt in den neuen Bereich?'},
+  supir:        {prompt:'Beschreibung (hilft der Restaurierung)'},
+  face_swap:    {prompt:'Neue Szene'},
+};
 function pvRunTool(id){
   const c=pvCur(); if(!c) return;
-  if(PV_TOOL_FORM.has(id)){
-    // Tool mit Eingaben → Tool-Modal mit Prompt-Feldern. Das Modal-Scrim liegt unter dem
-    // Viewer (z-Schichten), darum den Viewer schließen, damit das Formular sichtbar ist.
+  if(PV_TOOL_PROMPT[id]){
+    pvToolPanelOpen(id);          // Inline-Prompt-Panel IM Viewer (kein Fenster-Wechsel)
+  } else if(PV_TOOL_FORM.has(id)){
+    // Komplexere Tools (mehrere Felder, z.B. upscale-Select) → volles Tool-Modal.
     const e={root:c.root, rel:c.rel, name:String(c.rel).split('/').pop(), kind:'image'};
-    const paneIdx=(typeof CMD!=='undefined')?CMD.active:0;
-    cmdPhotoViewerClose();
-    cmdToTool(id, paneIdx, e);
+    cmdPhotoViewerClose(); cmdToTool(id, (typeof CMD!=='undefined')?CMD.active:0, e);
   } else {
-    pvApplyTool(id);   // parameterlos — läuft im Hintergrund, Viewer bleibt offen
+    pvApplyTool(id);              // parameterlos — Hintergrund, Viewer bleibt
   }
+}
+// Inline-KI-Tool-Panel: Prompt-Eingabe + „Anwenden" + Live-Fortschritt — alles IM Viewer.
+function pvToolPanelOpen(id){
+  const c=pvCur(); if(!c) return;
+  const meta=PV_TOOL_PROMPT[id]; const tool=PV_IMAGE_TOOLS.find(t=>t.id===id);
+  let el=$('#pv-toolpanel');
+  if(!el){ el=document.createElement('div'); el.id='pv-toolpanel'; el.className='pv-toolpanel';
+    ($('#pv-toolpanel-host')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
+  el.innerHTML=`<div class="pv-tp-h"><span>${tool?tool.icon:'✨'} ${esc(tool?tool.label:id)}</span>
+      <button class="pv-tp-x" title="Schließen (Esc)">✕</button></div>
+    <textarea class="pv-tp-prompt" rows="3" placeholder="${esc(meta.prompt)}"></textarea>
+    <div class="pv-tp-bar">
+      <span class="pv-tp-status"></span>
+      <button class="pv-tp-go">✨ Anwenden</button>
+    </div>`;
+  PV.toolPanel=id;
+  const ta=el.querySelector('.pv-tp-prompt'); ta.focus();
+  ta.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='Enter' && (ev.ctrlKey||ev.metaKey)){ ev.preventDefault(); run(); }
+    if(ev.key==='Escape'){ pvToolPanelClose(); } };
+  el.querySelector('.pv-tp-x').onclick=pvToolPanelClose;
+  function run(){
+    const prompt=ta.value.trim();
+    if(!prompt){ ta.focus(); el.querySelector('.pv-tp-status').textContent='Bitte etwas eingeben.'; return; }
+    pvToolPanelApply(id, {prompt}, el);
+  }
+  el.querySelector('.pv-tp-go').onclick=run;
+}
+function pvToolPanelClose(){ const el=$('#pv-toolpanel'); if(el) el.remove(); PV.toolPanel=null; }
+// Tool anwenden: Bild + Prompt → /api/render, Job-Polling mit Live-Fortschritt im Panel.
+async function pvToolPanelApply(id, params, el){
+  const c=pvCur(); const st=el.querySelector('.pv-tp-status'); const go=el.querySelector('.pv-tp-go');
+  go.disabled=true; el.classList.add('busy'); st.textContent='Bild wird geladen …';
+  try{
+    const blob=await (await fetch(pvRawUrl())).blob();
+    const name=String(c.rel).split('/').pop();
+    const fd=new FormData(); fd.append('tool',id); fd.append('image',blob,name);
+    Object.entries(params).forEach(([k,v])=>fd.append(k,v));
+    // Ergebnis neben das Original
+    const folder=c.rel.split('/').slice(0,-1).join('/');
+    fd.append('out_root', c.root); fd.append('out_path', folder);
+    st.textContent='KI arbeitet …';
+    const r=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
+    if(r.error) throw new Error(r.error);
+    const jobId=r.job_id||r.id;
+    if(!jobId){ st.textContent='Fertig.'; pvToolPanelDone(el, r.output); return; }
+    // Live-Polling
+    let tries=0;
+    const poll=setInterval(async()=>{
+      tries++;
+      try{
+        const jr=await (await fetch(`${ROOT}/api/job/${jobId}`)).json();
+        if(jr.progress!=null) st.textContent=`KI arbeitet … ${Math.round(jr.progress*100)}%`;
+        else st.textContent='KI arbeitet … '+('·'.repeat((tries%4)+1));
+        if(jr.status==='done'||jr.status==='error'||tries>120){
+          clearInterval(poll); el.classList.remove('busy'); go.disabled=false;
+          if(jr.status==='done'){ st.textContent='✓ Fertig — Ergebnis im Ordner.';
+            const res=(jr.result&&jr.result[0])||jr.output_name;
+            pvToolPanelDone(el, res, c, folder);
+          } else { st.textContent='⚠ '+(jr.error||'Fehlgeschlagen'); }
+        }
+      }catch(e){ clearInterval(poll); el.classList.remove('busy'); go.disabled=false; st.textContent='⚠ Job-Abfrage fehlgeschlagen'; }
+    }, 1200);
+  }catch(e){ el.classList.remove('busy'); go.disabled=false; st.textContent='⚠ '+e; }
+}
+// Ergebnis fertig: anbieten, es im Viewer zu öffnen.
+function pvToolPanelDone(el, resultName, c, folder){
+  if(!resultName || !c) return;
+  const rel=(folder?folder+'/':'')+String(resultName).split('/').pop();
+  const bar=el.querySelector('.pv-tp-bar');
+  if(bar && !el.querySelector('.pv-tp-open')){
+    const b=document.createElement('button'); b.className='pv-tp-open'; b.textContent='→ Ergebnis ansehen';
+    b.onclick=()=>{ const ix=PV.list.findIndex(x=>x.root===c.root&&x.rel===rel);
+      if(ix>=0){ PV.idx=ix; } else { PV.list.splice(PV.idx+1,0,{root:c.root,rel}); PV.idx=PV.idx+1; }
+      pvToolPanelClose(); pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
+      if(typeof cmdLoad==='function'&&typeof CMD!=='undefined') cmdLoad(CMD.active); };
+    bar.prepend(b);
+  }
+  toast('✓','KI-Bearbeitung fertig', resultName, null,null,false);
 }
 const PV_TOOL_CATS = [
   {cat:'ai-edit',  key:'tools-ai',      label:'KI-Bild'},
@@ -3701,9 +3789,12 @@ function cmdPhotoViewerRender(){
       </div>
     </header>
 
-    <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'block':'none'}"></div>
-    <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
-    <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
+    <!-- Rechter Stack: Info/Histogramm/Karte stapeln sich vertikal → KEINE Kollision. -->
+    <div class="pv-rstack" data-pv-rstack>
+      <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
+      <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
+      <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'flex':'none'}"></div>
+    </div>
 
     <aside class="pv-toolbox${PV.toolboxOpen?' open':''}${PV.toolboxCollapsed?' collapsed':''}" data-pv-toolbox>
       <div class="pv-tb-header">
@@ -4676,6 +4767,7 @@ function cmdPhotoViewerKeys(ev){
       // den Viewer. Reihenfolge = visuelle Verschachtelung (innen → außen).
       if(PV.slideshow){ pvSlideshowStop(); return; }                  // Diashow zuerst beenden
       if(PV.cropActive){ const ov=$('#pv-crop'); if(ov) ov.remove(); PV.cropActive=false; return; }  // Crop-Modus zuerst
+      if($('#pv-toolpanel')){ pvToolPanelClose(); return; }          // KI-Tool-Panel
       if($('#pv-more')){ $('#pv-more').remove(); return; }            // „Mehr"-Menü
       if(PV.mapView){ cmdPvToggleMap(); return; }
       if(PV.showPanel){ pvTogglePanel(PV.showPanel); return; }
