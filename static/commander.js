@@ -3528,6 +3528,14 @@ function cmdPhotoViewerRender(){
       <canvas class="pv-loupe" data-pv-loupe width="240" height="240" style="display:none"></canvas>
       ${reject?`<div class="pv-rejbadge">✕ Verworfen</div>`:''}
     </div>
+    <!-- Schlanke Mini-Leiste: nur im no-chrome-Modus (Tab) sichtbar. Nötigste Steuerung. -->
+    <div class="pv-minibar" data-pv-minibar>
+      <button class="pv-mini-btn" data-pv="prev" title="Zurück (←)">‹</button>
+      <button class="pv-mini-btn" data-pv="slideshow" title="Diashow (P)">${PV.slideshow?'⏸':'▶'}</button>
+      <span class="pv-mini-count">${PV.idx+1} / ${total}</span>
+      <button class="pv-mini-btn" data-pv="next" title="Weiter (→)">›</button>
+      <button class="pv-mini-btn pv-mini-x" data-pv="chrome" title="Bedienelemente zeigen (Tab)">⤢</button>
+    </div>
 
     <header class="pv-top" data-pv-top>
       <div class="pv-top-l">
@@ -3827,6 +3835,9 @@ function cmdPvAction(act){
   if(act==='tags') return cmdPvVisionTag();
   if(act==='search') return cmdPvSearch();
   if(act==='slideshow') return pvSlideshowToggle();
+  if(act==='prev') return pvGo(-1);
+  if(act==='next') return pvGo(+1);
+  if(act==='chrome') return pvToggleChrome();
   if(act==='download'){ const a=document.createElement('a'); a.href=pvRawUrl()+'&download=1'; a.download=''; a.click(); return; }
   // ── Toolbox ──
   if(act==='tbtoggle'){ pvToggleToolbox(); return; }
@@ -4032,9 +4043,20 @@ function cmdPvRenderInfo(){
     ['Maße',(x.ImageWidth&&x.ImageHeight)?`${x.ImageWidth} × ${x.ImageHeight}`:''],
     ['Ort',(x.GPSLatitude!=null&&x.GPSLongitude!=null)?`${(+x.GPSLatitude).toFixed(4)}, ${(+x.GPSLongitude).toFixed(4)}`:''],
   ].filter(r=>r[1]!==''&&r[1]!=null);
-  el.innerHTML=rows.length
+  // KI-Caption/Tags (vision-tag) prominent oben — das war vorher unsichtbar (nur EXIF gezeigt).
+  const m=PV.meta||{};
+  let kiHtml='';
+  if(m.caption || (m.tags&&m.tags.length)){
+    kiHtml=`<div class="pv-info-ki">
+      ${m.caption?`<div class="pv-info-cap">${esc(m.caption)}</div>`:''}
+      ${(m.tags&&m.tags.length)?`<div class="pv-info-tags">${m.tags.map(t=>`<span class="pv-tag">${esc(t)}</span>`).join('')}</div>`:''}
+      <div class="pv-info-aimark">✨ KI-generiert</div>
+    </div>`;
+  }
+  const exifHtml = rows.length
     ? rows.map(r=>`<div class="pv-info-row"><span>${r[0]}</span><b>${esc(String(r[1]))}</b></div>`).join('')
-    : `<div class="pv-info-row"><span>Keine Aufnahme-Daten</span></div>`;
+    : (kiHtml?'':`<div class="pv-info-row"><span>Keine Aufnahme-Daten</span></div>`);
+  el.innerHTML = kiHtml + exifHtml;
 }
 
 // ── Sekundär-Panel (Histogramm / Geo / Lupe) ──
@@ -4125,8 +4147,9 @@ async function cmdPvVisionTag(){
     if(!r.ok){ const e=await r.json().catch(()=>({})); toast('⚠','KI-Tagging fehlgeschlagen', e.error||('HTTP '+r.status),null,null,true); return; }
     const d=await r.json();
     PV.meta=PV.meta||{}; PV.meta.caption=d.caption; PV.meta.tags=d.tags; PV.meta.ai_caption=true;
-    toast('✨','KI-Tags gespeichert',(d.tags||[]).slice(0,4).join(', '));
-    if(PV.showInfo) cmdPvRenderInfo();
+    toast('✨','KI-Analyse fertig',d.caption||(d.tags||[]).slice(0,4).join(', '));
+    // Info-Panel ÖFFNEN, damit man Caption + Tags SIEHT (vorher unsichtbar, wenn Panel zu war).
+    PV.showInfo=true; cmdPhotoViewerRender();
   }catch(e){ if(tt) tt.remove(); toast('⚠','KI nicht erreichbar','',null,null,true); }
 }
 
@@ -4425,8 +4448,12 @@ function pvChromeWake(){
 }
 // Tab: Chrome (Filmstrip + Toolbox) hart an/aus. Bleibt im gewählten Zustand.
 function pvToggleChrome(){
-  PV.chromeLock=!PV.chromeLock; const el=$('#photo-viewer'); if(!el) return;
-  el.classList.toggle('pv-nochrome', PV.chromeLock);
+  // PV.chrome ist die EINZIGE Wahrheit (cmdPhotoViewerRender liest sie) — sonst kommt die
+  // UI beim nächsten Re-Render (Pfeil) zurück. Im schlanken Modus blendet Tab auch die
+  // Karte aus; eine Mini-Leiste (Vor/Zurück/Diashow) bleibt für die nötigste Steuerung.
+  PV.chrome=!PV.chrome;
+  if(!PV.chrome && PV.mapView){ PV.mapView=false; }   // schlank = auch Karte weg (Owner)
+  cmdPhotoViewerRender();
 }
 // Hilfe-Overlay (nur per ? — keine Dauer-Hilfezeile mehr).
 function cmdPvHelp(){
