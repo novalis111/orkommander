@@ -39,6 +39,7 @@ waves:
       Groesster DRY-Hebel bei 7 gleichrangigen Cockpits — Kernel einmal, jeder
       Pane nur noch render+Routen. KISS/Vanilla-JS, Libs vendored (kein CDN).
       orkoprox entkoppelt (EU/DSGVO), NIE Leitivo-gekoppelt.
+    status: completed
   - wave_id: 1
     name: Foto-Cockpit (Pixel-Viewer, EXIF/Histogramm, Geo-Karte, Vision-Tags, sem. Suche)
     inventur: >-
