@@ -3511,6 +3511,89 @@ function pvPreloadNeighbors(){
 function pvThumbUrl(it, s){ return `${ROOT}/api/fs/thumb?root=${it.root}&path=${encodeURIComponent(it.rel)}&s=${s||140}`; }
 function pvResetView(){ PV.scale=1; PV.x=0; PV.y=0; PV.fit='fit'; PV.natW=0; PV.natH=0; }
 
+// ── Toolbox: pinbare Werkzeug-Gruppen (User stellt sich zusammen, was sichtbar ist) ──
+// Default-Pins: die vier Kern-Gruppen. Rest landet in „Mehr". Pin/Unpin persistiert.
+const PV_TB_DEFAULT_PINS = ['rate','zoom','edit','filter'];
+function pvPinned(){ try{ const v=JSON.parse(localStorage.getItem('pvTbPins')); return Array.isArray(v)?v:PV_TB_DEFAULT_PINS.slice(); }catch(e){ return PV_TB_DEFAULT_PINS.slice(); } }
+function pvTogglePin(key){
+  let p=pvPinned();
+  p = p.includes(key) ? p.filter(k=>k!==key) : [...p, key];
+  localStorage.setItem('pvTbPins', JSON.stringify(p));
+  cmdPhotoViewerRender();
+}
+// Liefert die Gruppen-Definitionen (key, label, body-HTML). Reine Daten — Pin-Status entscheidet Platzierung.
+function pvToolboxGroups(rate, reject, rejectCount){
+  return [
+    {key:'rate', label:'Bewerten', body:
+      `<div class="pv-grp-hint">0–5 · X verwirft${reject?' · <b>verworfen</b>':''}</div>
+       <div class="pv-tb-rate-row"><span class="pv-rate${reject?' pv-rate-rej':''}" data-pv-rate title="Bewerten (0–5) · X verwirft">
+         ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
+       </span></div>`},
+    {key:'zoom', label:'Zoom', body:
+      `<div class="pv-tb-seg">
+        <button class="pv-seg-btn${PV.fit==='fit'?' on':''}" data-pv="zoom-fit" title="Einpassen (F)">Fit</button>
+        <button class="pv-seg-btn${PV.fit==='100'?' on':''}" data-pv="zoom-100" title="100% (Z)">100</button>
+        <button class="pv-seg-btn${PV.fit==='200'?' on':''}" data-pv="zoom-200" title="200%">200</button>
+        <button class="pv-seg-btn${PV.fit==='400'?' on':''}" data-pv="zoom-400" title="400%">400</button></div>`},
+    {key:'edit', label:'Bearbeiten', body:
+      `<div class="pv-tb-iconrow">
+        <button class="pv-tb-icon" data-pv="download" title="Herunterladen">⬇</button>
+        <button class="pv-tb-icon${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂</button>
+        <button class="pv-tb-icon" data-pv="rotate-l" title="90° links drehen">↺</button>
+        <button class="pv-tb-icon" data-pv="rotate-r" title="90° rechts drehen">↻</button>
+        <button class="pv-tb-icon" data-pv="flip-h" title="Horizontal spiegeln">⇋</button></div>`},
+    {key:'filter', label:'Zeigen', body:
+      `<div class="pv-tb-seg pv-tb-seg-3">
+        <button class="pv-seg-btn${PV.filter==='all'?' on':''}" data-flt="all" title="Alle Bilder">Alle</button>
+        <button class="pv-seg-btn${PV.filter==='stars'?' on':''}" data-flt="stars" title="Nur bewertete">★</button>
+        <button class="pv-seg-btn${PV.filter==='reject'?' on':''}" data-flt="reject" title="Nur verworfene">✕${rejectCount?` ${rejectCount}`:''}</button></div>
+        ${rejectCount?`<button class="pv-tb-btn pv-tb-danger" data-pv="purge" title="Verworfene in den Papierkorb">🗑 ${rejectCount} verworfene löschen</button>`:''}`},
+    {key:'view', label:'Ansehen', body:
+      `<div class="pv-tb-grid2">
+        <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info<kbd>I</kbd></button>
+        <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist<kbd>H</kbd></button>
+        <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe<kbd>L</kbd></button>
+        <button class="pv-tb-btn pv-tb-play" data-pv="slideshow" title="Diashow (P)">▶ Diashow<kbd>P</kbd></button></div>`},
+    {key:'ai', label:'KI', body:
+      `<div class="pv-tb-grid2">
+        <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags<kbd>G</kbd></button>
+        <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche<kbd>/</kbd></button></div>`},
+    {key:'convert', label:'Konvertieren', body:
+      `<div class="pv-tb-grid2">
+        <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
+        <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
+        <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
+        <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button></div>`},
+    {key:'film', label:'Filmstreifen', cls:'pv-tb-film', body:
+      `<div class="pv-film-row"><span class="pv-film-key">Ansicht</span><div class="pv-tb-seg pv-tb-seg-3">
+        <button class="pv-seg-btn${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Streifen unten">▬</button>
+        <button class="pv-seg-btn${PV.filmMode==='grid'?' on':''}" data-film="grid" title="Raster">▦</button>
+        <button class="pv-seg-btn${PV.filmMode==='off'?' on':''}" data-film="off" title="Aus">∅</button></div></div>
+       <div class="pv-film-row"><span class="pv-film-key">Größe</span><div class="pv-tb-seg pv-tb-seg-3">
+        <button class="pv-seg-btn${PV.filmSize==='s'?' on':''}" data-filmsize="s" title="Klein">S</button>
+        <button class="pv-seg-btn${PV.filmSize==='m'?' on':''}" data-filmsize="m" title="Mittel">M</button>
+        <button class="pv-seg-btn${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">L</button></div></div>`},
+  ];
+}
+// Eine Gruppe rendern (mit Pin-Toggle in der Kopfzeile).
+function pvTbGroupHtml(g, pinned){
+  return `<div class="pv-tb-group${g.cls?' '+g.cls:''}" data-grp="${g.key}">
+    <div class="pv-tb-grp-label">${esc(g.label)}
+      <button class="pv-grp-pin${pinned?' on':''}" data-pin="${g.key}" title="${pinned?'Aus der Toolbox lösen':'An die Toolbox heften'}">${pinned?'📌':'📍'}</button>
+    </div>${g.body}</div>`;
+}
+// Body: gepinnte Gruppen oben, ungepinnte unter „Mehr Werkzeuge".
+function pvToolboxBody(rate, reject, rejectCount){
+  const groups=pvToolboxGroups(rate, reject, rejectCount);
+  const pins=pvPinned();
+  const pinned=groups.filter(g=>pins.includes(g.key));
+  const rest=groups.filter(g=>!pins.includes(g.key));
+  const pinnedHtml=pinned.map(g=>pvTbGroupHtml(g, true)).join('') || '<div class="pv-tb-emptyhint">Keine Gruppe angeheftet — unter „Mehr" anheften.</div>';
+  const restHtml=rest.length?`<details class="pv-tb-more pv-tb-more-main"${rest.length<=2?' open':''}>
+    <summary>Mehr Werkzeuge</summary>${rest.map(g=>pvTbGroupHtml(g, false)).join('')}</details>`:'';
+  return pinnedHtml + restHtml;
+}
+
 // ── Render des gesamten Vollbild-Overlays ──
 function cmdPhotoViewerRender(){
   let el=$('#photo-viewer');
@@ -3565,96 +3648,7 @@ function cmdPhotoViewerRender(){
         <span class="pv-tb-title">Werkzeuge</span>
         <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
       </div>
-      <div class="pv-tb-body">
-        <!-- Bewerten (Sterne) -->
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Bewerten <span class="pv-grp-hint">0–5 · X verwirft${reject?' · <b>verworfen</b>':''}</span></div>
-          <div class="pv-tb-rate-row">
-            <span class="pv-rate${reject?' pv-rate-rej':''}" data-pv-rate title="Bewerten (Tasten 0–5) · X verwirft">
-              ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
-            </span>
-          </div>
-        </div>
-        <!-- Zoom -->
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Zoom</div>
-          <div class="pv-tb-seg">
-            <button class="pv-seg-btn${PV.fit==='fit'?' on':''}" data-pv="zoom-fit" title="Einpassen (F)">Fit</button>
-            <button class="pv-seg-btn${PV.fit==='100'?' on':''}" data-pv="zoom-100" title="100% (Z)">100</button>
-            <button class="pv-seg-btn${PV.fit==='200'?' on':''}" data-pv="zoom-200" title="200%">200</button>
-            <button class="pv-seg-btn${PV.fit==='400'?' on':''}" data-pv="zoom-400" title="400%">400</button>
-          </div>
-        </div>
-        <!-- Bearbeiten: EINE Reihe mit den wichtigsten Aktionen -->
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Bearbeiten</div>
-          <div class="pv-tb-iconrow">
-            <button class="pv-tb-icon" data-pv="download" title="Herunterladen">⬇</button>
-            <button class="pv-tb-icon${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂</button>
-            <button class="pv-tb-icon" data-pv="rotate-l" title="90° links drehen">↺</button>
-            <button class="pv-tb-icon" data-pv="rotate-r" title="90° rechts drehen">↻</button>
-            <button class="pv-tb-icon" data-pv="flip-h" title="Horizontal spiegeln">⇋</button>
-          </div>
-        </div>
-        <!-- Zeigen (Filter) -->
-        <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Zeigen</div>
-          <div class="pv-tb-seg pv-tb-seg-3">
-            <button class="pv-seg-btn${PV.filter==='all'?' on':''}" data-flt="all" title="Alle Bilder">Alle</button>
-            <button class="pv-seg-btn${PV.filter==='stars'?' on':''}" data-flt="stars" title="Nur bewertete">★</button>
-            <button class="pv-seg-btn${PV.filter==='reject'?' on':''}" data-flt="reject" title="Nur verworfene">✕${rejectCount?` ${rejectCount}`:''}</button>
-          </div>
-        </div>
-        <!-- Alles Weitere collapsed in „Mehr" -->
-        <details class="pv-tb-more pv-tb-more-main">
-          <summary>Mehr Werkzeuge</summary>
-          <div class="pv-tb-group">
-            <div class="pv-tb-grp-label">Ansehen</div>
-            <div class="pv-tb-grid2">
-              <button class="pv-tb-btn${PV.showInfo?' on':''}" data-pv="info" title="Aufnahme-Infos (I)">ⓘ Info<kbd>I</kbd></button>
-              <button class="pv-tb-btn${PV.showPanel==='hist'?' on':''}" data-pv="hist" title="Histogramm (H)">▦ Hist<kbd>H</kbd></button>
-              <button class="pv-tb-btn${PV.loupe?' on':''}" data-pv="loupe" title="Pixel-Lupe (L)">🔍 Lupe<kbd>L</kbd></button>
-              <button class="pv-tb-btn pv-tb-play" data-pv="slideshow" title="Diashow (P)">▶ Diashow<kbd>P</kbd></button>
-            </div>
-          </div>
-          <div class="pv-tb-group">
-            <div class="pv-tb-grp-label">KI</div>
-            <div class="pv-tb-grid2">
-              <button class="pv-tb-btn" data-pv="tags" title="KI-Tags &amp; Caption (G)">✨ Tags<kbd>G</kbd></button>
-              <button class="pv-tb-btn" data-pv="search" title="Semantische Suche (/)">🔎 Suche<kbd>/</kbd></button>
-            </div>
-          </div>
-          <div class="pv-tb-group">
-            <div class="pv-tb-grp-label">Konvertieren</div>
-            <div class="pv-tb-grid2">
-              <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
-              <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
-              <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
-              <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button>
-            </div>
-          </div>
-          <div class="pv-tb-group pv-tb-film">
-            <div class="pv-tb-grp-label">Filmstreifen</div>
-            <div class="pv-film-row">
-              <span class="pv-film-key">Ansicht</span>
-              <div class="pv-tb-seg pv-tb-seg-3">
-                <button class="pv-seg-btn${PV.filmMode==='strip'?' on':''}" data-film="strip" title="Streifen unten">▬</button>
-                <button class="pv-seg-btn${PV.filmMode==='grid'?' on':''}" data-film="grid" title="Raster-Übersicht">▦</button>
-                <button class="pv-seg-btn${PV.filmMode==='off'?' on':''}" data-film="off" title="Aus (nur Bild)">∅</button>
-              </div>
-            </div>
-            <div class="pv-film-row">
-              <span class="pv-film-key">Größe</span>
-              <div class="pv-tb-seg pv-tb-seg-3">
-                <button class="pv-seg-btn${PV.filmSize==='s'?' on':''}" data-filmsize="s" title="Klein (starker Hover-Zoom)">S</button>
-                <button class="pv-seg-btn${PV.filmSize==='m'?' on':''}" data-filmsize="m" title="Mittel">M</button>
-                <button class="pv-seg-btn${PV.filmSize==='l'?' on':''}" data-filmsize="l" title="Groß">L</button>
-              </div>
-            </div>
-          </div>
-          ${rejectCount?`<button class="pv-tb-btn pv-tb-danger" data-pv="purge" title="Verworfene in den Papierkorb">🗑 ${rejectCount} verworfene löschen</button>`:''}
-        </details>
-      </div>
+      <div class="pv-tb-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
     </aside>
 
     <footer class="pv-bottom${PV.filmMode==='off'?' pv-bottom-empty':''}" data-pv-bottom>
@@ -3704,6 +3698,7 @@ function cmdPhotoViewerWire(el){
   el.querySelectorAll('[data-flt]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
   el.querySelectorAll('[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
   el.querySelectorAll('[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
+  el.querySelectorAll('[data-pin]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvTogglePin(b.dataset.pin); });
   el.focus && el.setAttribute('tabindex','0');
   el.focus();
 }
@@ -3998,29 +3993,29 @@ function cmdPvFilmstrip(){
   }).join('');
   const frames=[...film.querySelectorAll('.pv-frame')];
   frames.forEach(f=> f.onclick=()=>{ pvNavTo(+f.dataset.fidx); });   // zentrale Nav (Karte bleibt bei aktiver Map stehen)
-  // ── Apple-Dock-Magnify: Frames nahe dem Cursor wachsen abgestuft (nur im Strip-Modus) ──
-  if(PV.filmMode==='strip'){
-    // Dock-Magnify: bei KLEINEN Thumbs stärker zoomen (Apple-Dock — klein + kräftiger Hover-Zoom).
-    const R=190, MAX=(PV.filmSize==='s'?1.6:PV.filmSize==='m'?0.9:0.6);
-    let raf=0;
-    film.onpointermove=(ev)=>{
-      if(raf) return;                        // auf einen Frame pro Repaint drosseln (geschmeidig)
-      raf=requestAnimationFrame(()=>{ raf=0;
-        const fr=film.getBoundingClientRect(); const mx=ev.clientX-fr.left;
-        frames.forEach(f=>{
-          const fc=f.getBoundingClientRect(); const cx=fc.left+fc.width/2 - fr.left;
-          const d=Math.abs(mx-cx);
-          // weiche Kosinus-Glocke: 1 am Rand des Radius, MAX in der Mitte
-          const t=d<R ? (Math.cos(Math.PI*d/R)+1)/2 : 0;
-          const m=1+MAX*t; const lift=-10*t;   // näher = stärker + leicht angehoben
-          f.style.transform='translateY('+lift.toFixed(1)+'px) scale('+m.toFixed(3)+')';
-          f.style.zIndex = t>0?String(40+Math.round(t*20)):'1';
-        });
-      });
-    };
-    film.onpointerleave=()=>{ if(raf){cancelAnimationFrame(raf);raf=0;} frames.forEach(f=>{ f.style.transform=''; f.style.zIndex=''; }); };
-  } else { film.onpointermove=null; film.onpointerleave=null; }
+  // Kein transform:scale-Magnify mehr (clippte strukturell im overflow-Container). Der Hover-
+  // Effekt ist jetzt rein in CSS (Helligkeit/Rahmen/leichter Lift), wächst NICHT über den Rand.
+  film.onpointermove=null; film.onpointerleave=null;
+  // Seitenweise Vor/Zurück-Buttons, wenn der Strip breiter als sichtbar ist (Scroll nervt).
+  pvFilmstripPager(film);
   const act=film.querySelector('.pv-frame.on'); if(act) act.scrollIntoView({inline:'center', block:'nearest'});
+}
+// Vor/Zurück-Pager für den Filmstreifen: scrollt um die SICHTBARE Breite (alle Kacheln
+// einmal austauschen). Buttons nur sichtbar, wenn überhaupt scrollbar.
+function pvFilmstripPager(film){
+  const wrap=film.closest('.pv-bottom'); if(!wrap) return;
+  wrap.querySelectorAll('.pv-film-pg').forEach(b=>b.remove());   // alte raus (Re-Render)
+  const scrollable = film.scrollWidth > film.clientWidth + 8;
+  if(!scrollable || PV.filmMode!=='strip') return;
+  const mk=(dir,glyph)=>{ const b=document.createElement('button');
+    b.className='pv-film-pg pv-film-pg-'+(dir<0?'l':'r'); b.title=dir<0?'Eine Seite zurück':'Eine Seite weiter';
+    b.textContent=glyph;
+    b.onclick=(ev)=>{ ev.stopPropagation();
+      const step=Math.max(120, film.clientWidth - 80);   // fast volle Breite (kleiner Überlapp)
+      film.scrollBy({left:dir*step, behavior:'smooth'}); };
+    return b; };
+  wrap.appendChild(mk(-1,'‹'));
+  wrap.appendChild(mk(1,'›'));
 }
 // Filmstrip-Modus (strip/grid/off) bzw. Größe (s/m/l) umschalten — persistent.
 function cmdPvFilmMode(mode){ PV.filmMode=mode; localStorage.setItem('pvFilmMode', mode); cmdPhotoViewerRender(); }

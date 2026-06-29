@@ -1933,19 +1933,18 @@ body.pv-active{overflow:hidden}
   box-shadow:inset 0 0 0 2000px #0c1a1dcc}
 .pv-map-msg{display:flex; align-items:center; justify-content:center; height:100%; color:var(--ash); font-size:13px}
 
-/* Filmstrip — STRIP-Modus (horizontale Leiste mit Apple-Dock-Magnify) */
-/* overflow-x:auto erzwingt overflow-y!=visible -> Dock-Frame (wächst nach oben) clippt.
-   Lösung: Kopf-Polster = MAX-Zoom (0.6) * film-h + Puffer, damit das vergrößerte Frame
-   INNERHALB des Containers bleibt. align-items:flex-end + transform-origin:bottom verankern unten. */
+/* Filmstrip — STRIP-Modus. KEIN scale-Magnify mehr (clippte im overflow-Container).
+   Hover-Effekt ist ein kleiner Lift (-4px) + Helligkeit/Rahmen — passt INS Padding, clippt nie. */
 .pv-film{--film-h:92px; display:flex; gap:8px; overflow-x:auto; overflow-y:hidden;
-  padding:calc(var(--film-h) * 0.65 + 14px) 4px 6px; align-items:flex-end; scrollbar-width:thin}
+  padding:12px 44px 8px; align-items:center; scrollbar-width:thin; scroll-behavior:smooth}
 .pv-film::-webkit-scrollbar{height:9px}   /* Thumb-Look erbt von der globalen Matrix-Scrollbar */
 .pv-frame{position:relative; flex:0 0 auto; height:var(--film-h); aspect-ratio:4/3;
   border:2px solid transparent; border-radius:8px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;
   transition:transform .18s cubic-bezier(.25,.9,.3,1), border-color .16s, box-shadow .18s, opacity .16s;
-  transform-origin:center bottom; opacity:.62; will-change:transform}
-.pv-frame:hover{opacity:1; border-color:var(--cyan); box-shadow:0 10px 26px #000b, 0 0 22px #5fe3d855; z-index:var(--z-scrim)}
-.pv-frame.on{border-color:var(--cyan); opacity:1; box-shadow:0 0 16px #5fe3d877}
+  opacity:.62}
+.pv-frame:hover{opacity:1; border-color:var(--cyan); transform:translateY(-4px);
+  box-shadow:0 10px 26px #000b, 0 0 22px #5fe3d855}
+.pv-frame.on{border-color:var(--cyan); opacity:1; transform:translateY(-2px); box-shadow:0 0 16px #5fe3d877}
 .pv-frame.on::after{content:''; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--cyan); box-shadow:0 0 8px var(--cyan)}
 .pv-frame.rej{opacity:.38} .pv-frame.rej img{filter:grayscale(.75)}
 .pv-frame img{width:100%; height:100%; object-fit:cover; display:block}
@@ -1958,8 +1957,16 @@ body.pv-active{overflow:hidden}
   grid-auto-rows:var(--film-h); gap:8px; align-items:stretch; overflow-y:auto; overflow-x:hidden; max-height:38vh; padding:10px}
 .pv-film-grid .pv-frame{height:auto; width:100%; aspect-ratio:4/3; opacity:.8}
 .pv-film-grid .pv-frame:hover{transform:translateY(-2px)}
-/* Größenstufen setzen --film-h (JS spiegelt es zusätzlich) */
-.pv-film-sz-s{--film-h:60px} .pv-film-sz-m{--film-h:92px} .pv-film-sz-l{--film-h:140px}
+/* Größenstufen setzen --film-h (Thumbnail-Höhe je Stufe). */
+.pv-film-sz-s{--film-h:64px} .pv-film-sz-m{--film-h:96px} .pv-film-sz-l{--film-h:148px}
+/* Seitenweise Vor/Zurück-Pager (nur wenn scrollbar). Schwebt über den Strip-Rändern. */
+.pv-film-pg{position:absolute; bottom:50%; transform:translateY(50%); z-index:var(--z-local-9);
+  width:34px; height:54px; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(180deg,rgba(8,16,18,.7),rgba(6,12,13,.88)); backdrop-filter:blur(8px);
+  border:1px solid var(--cyan-dim); color:var(--cyan); font-size:22px; cursor:pointer; border-radius:10px;
+  box-shadow:0 6px 22px #000b; transition:.14s; opacity:.7}
+.pv-film-pg:hover{opacity:1; background:#13474a; box-shadow:0 0 16px #5fe3d855}
+.pv-film-pg-l{left:6px} .pv-film-pg-r{right:6px}
 /* Filmstrip-Steuerung (Modus + Größe) in der Filterbar */
 .pv-filmctl{display:inline-flex; align-items:center; gap:3px; margin-left:8px}
 .pv-fc{width:28px; height:26px; display:inline-flex; align-items:center; justify-content:center;
@@ -2126,7 +2133,9 @@ body.pv-active{overflow:hidden}
 .pv-tb-body::-webkit-scrollbar-thumb{background:var(--bd); border-radius:3px}
 
 .pv-tb-group{display:flex; flex-direction:column; gap:4px; margin-bottom:4px}
-.pv-tb-grp-label{font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.14em;
+/* Gruppen-Label trägt rechts den Pin-Toggle */
+.pv-tb-grp-label{display:flex; align-items:center; justify-content:space-between;
+  font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.14em;
   text-transform:uppercase; color:var(--ash); opacity:.65; padding:4px 2px 2px; user-select:none}
 .pv-tb-sep{height:1px; background:var(--bd); margin:6px 0; opacity:.5}
 .pv-tb-row{display:flex; flex-wrap:wrap; gap:4px}
@@ -2183,6 +2192,14 @@ body.pv-active{overflow:hidden}
 .pv-tb-more-main[open]>summary::before{content:'▾ '}
 .pv-tb-more-main>summary:hover{color:var(--cyan)}
 .pv-tb-more-main[open]>.pv-tb-group{animation:pv-fade-in .2s ease}
+/* Pin-Toggle pro Gruppe (📌 angeheftet / 📍 lösbar) */
+.pv-grp-pin{background:none; border:none; cursor:pointer; font-size:12px; line-height:1; padding:2px 4px;
+  border-radius:5px; opacity:.4; transition:.14s; filter:grayscale(.4)}
+.pv-tb-group:hover .pv-grp-pin{opacity:.85}
+.pv-grp-pin:hover{opacity:1; background:#5fe3d818; filter:none; transform:scale(1.15)}
+.pv-grp-pin.on{opacity:.9; filter:none}
+.pv-tb-emptyhint{font-size:10px; color:var(--ash); opacity:.6; padding:14px 8px; text-align:center; line-height:1.5;
+  font-family:'JetBrains Mono',monospace}
 /* Filmstreifen-Settings: Label + Segment je Zeile, sauber ausgerichtet (Matrix-Style). */
 .pv-tb-film{gap:6px}
 .pv-film-row{display:flex; align-items:center; gap:8px}
