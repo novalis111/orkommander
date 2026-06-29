@@ -1,0 +1,49 @@
+[project]
+name = "orkommander"
+version = "0.1.0"
+description = "Selbst-gehosteter KI-Dateimanager (Total Commander × KI) — Vanilla-JS-Cockpit über Linux-Tools."
+requires-python = ">=3.11"
+readme = "README.md"
+
+# ---------------------------------------------------------------------------
+# Pre-Push-Gates (Owner-Direktive 2026-06-29, ENTERPRISE GRADE)
+# ---------------------------------------------------------------------------
+# Bewusste Leitplanke: orkommander ist KISS-Vanilla mit einem absichtlich
+# kompakten Python-Stil (mehrere Statements/Zeile in Routen-Boilerplate).
+# Die Gates blocken echte Defekte (ungenutzte Importe/Variablen, undefinierte
+# Namen, Bare-Except ohne noqa), NICHT den gewählten Stil. Format-Linie 110.
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["static/vendor", "__pycache__", ".orko_web"]
+
+[tool.ruff.lint]
+# E701/E702 (mehrere Statements/Zeile) sind hier bewusster Kompakt-Stil, kein Bug.
+# E501 (Zeilenlänge) wird über line-length geregelt, nicht hart geblockt.
+# E/F/W/I/UP blocken; B (bugbear) nur die Defekt-Teilmenge (B905/B007/B006…),
+# nicht die Stil-Konvention B904 (raise-from) — die ist Bestand-weit bewusst
+# nicht gesetzt (HTTPException-Reraise) und kein Defekt.
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+  "E701",  # multiple-statements-on-one-line (colon) — bewusster Kompakt-Stil
+  "E702",  # multiple-statements-on-one-line (semicolon) — bewusster Kompakt-Stil
+  "E501",  # line-too-long — Format-Sache (Inline-HTML/CSS-Templates), kein Defekt
+  "E741",  # ambiguous variable name (l/I/O) — kommt in kurzen Lambdas vor
+  "B904",  # raise-from — Bestand-Konvention (HTTPException-Reraise), kein Defekt
+  "B008",  # function-call-in-default-argument — FastAPI Depends/File/Form-Idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+# server.py kapselt orkoprox-/Subprocess-Fehler bewusst breit (mit noqa markiert).
+"server.py" = ["E402"]  # _load_env() läuft VOR Top-Level-Imports (gewollt)
+
+[tool.pyright]
+include = ["server.py", "plugin_loader.py"]
+exclude = ["static", "__pycache__", "**/.orko_web", "deploy", "ops"]
+pythonVersion = "3.11"
+# basic: fängt echte Typfehler/None-Derefs/falsche Signaturen, ohne den
+# Vanilla-Code mit strict-Rauschen (untyped-3rd-party) zu fluten.
+typeCheckingMode = "basic"
+reportMissingImports = "warning"
+reportMissingModuleSource = "none"

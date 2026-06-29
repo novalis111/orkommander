@@ -1,0 +1,16 @@
+{
+  "plugin_loader.py::reportArgumentType::Argument of type \"Unknown | Literal[False] | None\" cannot be assigned to parameter \"cond\" of type \"bool\" in function \"_require\"": 1,
+  "plugin_loader.py::reportArgumentType::Argument of type \"list[Unknown] | bool\" cannot be assigned to parameter \"cond\" of type \"bool\" in function \"_require\"": 1,
+  "plugin_loader.py::reportArgumentType::Argument of type \"str | Literal[False]\" cannot be assigned to parameter \"cond\" of type \"bool\" in function \"_require\"": 1,
+  "plugin_loader.py::reportOptionalIterable::Object of type \"None\" cannot be used as iterable value": 1,
+  "server.py::reportArgumentType::Argument of type \"tuple[Unknown, BufferedWriter[_BufferedWriterStream], Literal[1048576]]\" cannot be assigned to parameter \"args\" of type \"_Ts@run_in_executor\" in function \"run_in_executor\"": 1,
+  "server.py::reportArgumentType::Argument of type \"tuple[Unknown, BufferedWriter[_BufferedWriterStream]]\" cannot be assigned to parameter \"args\" of type \"_Ts@run_in_executor\" in function \"run_in_executor\"": 2,
+  "server.py::reportAttributeAccessIssue::\"LANCZOS\" is not a known attribute of module \"PIL.Image\"": 3,
+  "server.py::reportAttributeAccessIssue::\"error\" is not a known attribute of module \"urllib\"": 2,
+  "server.py::reportAttributeAccessIssue::Cannot access attribute \"delete\" for class \"object\"": 1,
+  "server.py::reportAttributeAccessIssue::Cannot access attribute \"list\" for class \"object\"": 3,
+  "server.py::reportAttributeAccessIssue::Cannot access attribute \"mkdir\" for class \"object\"": 1,
+  "server.py::reportAttributeAccessIssue::Cannot access attribute \"read\" for class \"object\"": 3,
+  "server.py::reportAttributeAccessIssue::Cannot access attribute \"suffix\" for class \"str\"": 1,
+  "server.py::reportOptionalMemberAccess::\"group\" is not a known attribute of \"None\"": 2
+}

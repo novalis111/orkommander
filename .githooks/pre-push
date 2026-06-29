@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# orkommander pre-push-Gate (Owner-Direktive 2026-06-29: ENTERPRISE GRADE).
+# Aktivieren: git config core.hooksPath .githooks   (einmalig, s. scripts/install_hooks.sh)
+# Läuft ALLE Gates. Rot -> Push abgewiesen. KEIN --no-verify in dieser Codebase.
+set -euo pipefail
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+echo "▶ pre-push-Gate (orkommander) — alle Gates müssen grün sein …"
+if bash "$REPO_ROOT/scripts/check.sh"; then
+  echo "▶ pre-push-Gate grün — Push erlaubt."
+  exit 0
+else
+  echo "✗ pre-push-Gate ROT — Push abgewiesen. Fix die Gates (KEIN --no-verify)." >&2
+  exit 1
+fi

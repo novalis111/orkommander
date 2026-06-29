@@ -14,23 +14,23 @@ Proxy:  Caddy/nginx -> http://127.0.0.1:7860/  (Pfad-Präfix optional, z.B. /ork
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import os
+import re
+import secrets as _secrets
 import shlex
 import shutil
-import re
 import time
 import uuid
 from pathlib import Path
 
-import hashlib
-import hmac
-import secrets as _secrets
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from plugin_loader import load_plugins, plugin_ready, AuthContext, PluginError
+from plugin_loader import AuthContext, load_plugins, plugin_ready
 
 # --- Pfade -----------------------------------------------------------------
 BASE = Path(__file__).resolve().parent
@@ -165,7 +165,7 @@ def orkoprox_embed(texts: list[str], model: str = "embed",
             headers={"Content-Type": "application/json",
                      "Authorization": f"Bearer {ORKOPROX_KEY}"})
         last_err = None
-        for attempt in range(3):
+        for _attempt in range(3):
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as r:
                     data = json.loads(r.read())
@@ -639,7 +639,7 @@ async def _run(cmd: list[str], cwd: Path | None = None, timeout: int = 1800) -> 
     )
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         raise RuntimeError(f"Timeout nach {timeout}s")
     if proc.returncode != 0:
@@ -971,7 +971,7 @@ async def _run_env(cmd: list[str], env: dict | None = None, timeout: int = 1800)
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         raise RuntimeError(f"Timeout nach {timeout}s")
     if proc.returncode != 0:
@@ -981,8 +981,8 @@ async def _run_env(cmd: list[str], env: dict | None = None, timeout: int = 1800)
 
 async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path]:
     """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder."""
-    import urllib.request
     import urllib.parse
+    import urllib.request
     await _ensure_comfyui()                       # Backend on-demand (Power-Jobs)
     pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, workflow)
     if not pid:
@@ -2531,9 +2531,9 @@ async def secret_share(root: str = Form(...), path: str = Form(""),
         content = target.read_text(errors="replace")
     if not content.strip():
         raise HTTPException(400, "Leerer Inhalt")
-    import urllib.request
-    import urllib.parse
     import base64 as _b64
+    import urllib.parse
+    import urllib.request
     ttl = max(1, min(30, ttl_days)) * 86400
     form = {"secret": content, "ttl": str(ttl)}
     if passphrase:
@@ -2581,7 +2581,9 @@ async def fs_preview(root: str, path: str, request: Request, s: int = 256) -> Re
     etag = f'"{abs(hash((str(target), int(st.st_mtime), st.st_size, s))):x}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "max-age=86400"})
-    import io, hashlib, subprocess
+    import hashlib
+    import subprocess
+
     from PIL import Image
     cache_dir = Path.home() / ".cache" / "orkommander" / "previews"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -2626,6 +2628,7 @@ async def fs_thumb(root: str, path: str, request: Request, s: int = 128) -> Resp
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "max-age=86400"})
     import io
+
     from PIL import Image
 
     def _render() -> bytes:
@@ -2690,7 +2693,7 @@ async def fs_stat(root: str, path: str) -> JSONResponse:
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
                 out, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
                 mime = (out or b"").decode(errors="replace").strip()
-            except (OSError, asyncio.TimeoutError):
+            except (TimeoutError, OSError):
                 mime = ""
         if not mime:
             import mimetypes
@@ -2906,7 +2909,7 @@ def _semantic_build(base: Path, root: str) -> dict:
     # Embeddings in Batches holen + speichern
     if pending_texts:
         vecs = orkoprox_embed(pending_texts)
-        for (rowmeta, vec) in zip(pending, vecs):
+        for (rowmeta, vec) in zip(pending, vecs, strict=False):
             blob = struct.pack(f"{len(vec)}f", *vec)
             conn.execute(
                 "INSERT OR REPLACE INTO chunks"
@@ -2920,7 +2923,6 @@ def _semantic_build(base: Path, root: str) -> dict:
 
 def _semantic_query(base: Path, query: str, top_k: int = 20) -> list[dict]:
     """Semantische Suche im Index unter `base`: Query embedden + numpy-Cosine-Rank."""
-    import struct
     import numpy as np
     conn = _semantic_conn()
     rows = conn.execute(
@@ -3132,7 +3134,6 @@ async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSON
         raise HTTPException(400, "Leere Liste")
     if len(items) > 1000:
         raise HTTPException(400, "Zu viele Dateien (max 1000)")
-    base = ROOTS[root].resolve()
     plan = []  # (src_path, final_path)
     finals = set()
     for it in items:
@@ -3163,8 +3164,10 @@ async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSON
 def _img_data_url(fp: Path, px: int = 384) -> str | None:
     """Bild → kleines base64-JPEG-Data-URL (token-sparend für Vision). None bei Fehler."""
     try:
+        import base64
+        import io
+
         from PIL import Image
-        import base64, io
         with Image.open(fp) as im:
             im.draft("RGB", (px, px))
             im = im.convert("RGB")
@@ -4146,7 +4149,7 @@ async def fs_diskfree(root: str, path: str = "") -> JSONResponse:
 @app.get(f"{ROOT}/api/system")
 async def api_system() -> JSONResponse:
     """System-/Speicher-Übersicht fürs Cockpit-Panel: Laufwerke (df) + RAM + Uptime."""
-    import subprocess, shutil as _sh
+    import subprocess
     disks = []
     try:
         r = subprocess.run(["df", "-B1", "--output=target,fstype,size,used,avail,pcent",

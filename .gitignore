@@ -13,6 +13,10 @@ static/img/_tmp_*.png
 *.pth
 *.ckpt
 
+# Interne Web-/Cache-Daten (falls ORKO_DATA aufs Repo zeigt) — nie versionieren
+.orko_web/
+.cache/
+
 # Credentials — NIE committen
 .env
 *.env

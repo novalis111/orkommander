@@ -223,7 +223,7 @@ class AuthContext:
         self.env: dict[str, str] = {}
         self._tmpfiles: list[str] = []
 
-    def __enter__(self) -> "AuthContext":
+    def __enter__(self) -> AuthContext:
         at = self.spec.get("type", "none")
         if at == "none":
             return self
