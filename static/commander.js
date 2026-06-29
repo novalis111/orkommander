@@ -3669,8 +3669,8 @@ function cmdPhotoViewerRender(){
     </div>
 
     <header class="pv-top" data-pv-top>
-      <div class="pv-top-l">
-        <span class="pv-title" title="${esc(c.rel)}">${esc(name)}</span>
+      <div class="pv-titlebar" title="${esc(c.rel)}">
+        <span class="pv-title">${esc(name)}</span>
         <span class="pv-count">${PV.idx+1}<i>/</i>${total}</span>
       </div>
       <div class="pv-top-r">
