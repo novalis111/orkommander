@@ -2700,18 +2700,28 @@ async def fs_preview(root: str, path: str, request: Request, s: int = 256) -> Re
                     headers={"ETag": etag, "Cache-Control": "max-age=86400"})
 
 
+THUMB_CACHE = HOME / ".cache" / "orkommander" / "thumbs"
+
+
 @app.get(f"{ROOT}/api/fs/thumb")
 async def fs_thumb(root: str, path: str, request: Request, s: int = 128) -> Response:
-    """On-the-fly-Thumbnail, KEINE Datei auf Platte. ETag (mtime+size) → Browser
-    cached, 304 bei unverändert. Schnelles DCT-Downscale via Pillow draft()."""
+    """Thumbnail mit PLATTEN-Cache (~/.cache/orkommander/thumbs). Pro Datei+Größe wird
+    EINMAL gerendert (= einmal die Remote-Datei über WebDAV/rclone geladen), danach aus
+    dem Plattencache geliefert — entscheidend für Mounts (Bandbreite). ETag → Browser-304.
+    s bis 1280 (Viewer-Vorschau: erst klein+schnell, dann Vollbild lazy)."""
     target = _safe(root, path)
     if not target.is_file() or target.suffix.lower() not in _THUMB_EXT:
         raise HTTPException(404, "Kein Bild")
-    s = max(16, min(512, s))
+    s = max(16, min(1280, s))
     st = target.stat()
-    etag = f'"{abs(hash((str(target), int(st.st_mtime), st.st_size, s))):x}"'
+    key = f"{abs(hash((str(target), int(st.st_mtime), st.st_size, s))):x}"
+    etag = f'"{key}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "max-age=86400"})
+    cached = THUMB_CACHE / f"{key}.jpg"
+    if cached.is_file():
+        return Response(content=cached.read_bytes(), media_type="image/jpeg",
+                        headers={"ETag": etag, "Cache-Control": "max-age=86400"})
     import io
 
     from PIL import Image
@@ -2722,10 +2732,16 @@ async def fs_thumb(root: str, path: str, request: Request, s: int = 128) -> Resp
             im = im.convert("RGB")
             im.thumbnail((s, s), Image.LANCZOS)
             buf = io.BytesIO()
-            im.save(buf, "JPEG", quality=70, optimize=True)
+            im.save(buf, "JPEG", quality=72, optimize=True)
             return buf.getvalue()
 
     data = await asyncio.get_event_loop().run_in_executor(None, _render)
+    try:                                            # Plattencache schreiben (atomar, fail-soft)
+        THUMB_CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = cached.with_suffix(".tmp")
+        tmp.write_bytes(data); tmp.replace(cached)
+    except OSError:
+        pass
     return Response(content=data, media_type="image/jpeg",
                     headers={"ETag": etag, "Cache-Control": "max-age=86400"})
 

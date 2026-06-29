@@ -3409,6 +3409,28 @@ function cmdPhotoViewerOpen(root, rel, list, idx){
 }
 function pvCur(){ return PV.list[PV.idx] || {root:PV.root, rel:''}; }
 function pvRawUrl(){ const c=pvCur(); return `${ROOT}/api/fs/raw?root=${c.root}&path=${encodeURIComponent(c.rel)}`; }
+// Anzeige-URL: standardmäßig eine schnelle, gecachte Vorschau (max 1280px) — entscheidend
+// über Mounts/WebDAV (sonst zieht jedes Blättern die volle Datei). Die Vollauflösung wird
+// erst beim Zoom nachgeladen (pvLoadFull). PV._full = aktuelles Bild schon in Voll geladen?
+function pvPreviewUrl(){ const c=pvCur(); return `${ROOT}/api/fs/thumb?root=${c.root}&path=${encodeURIComponent(c.rel)}&s=1280`; }
+// Vollauflösung im Hintergrund nachladen und ins <img> tauschen (für scharfes Zoomen).
+// Nur einmal pro Bild; tut nichts, wenn schon voll. Behält die aktuelle Transform bei.
+function pvLoadFull(){
+  if(PV._full || PV._fullLoading) return;
+  PV._fullLoading=true; const want=PV.idx;
+  const full=new Image();
+  full.onload=()=>{ PV._fullLoading=false;
+    if(PV.idx!==want || !PV.open) return;           // weitergeblättert -> verwerfen
+    const img=$('#photo-viewer [data-pv-img]'); if(img){ img.src=full.src; PV._full=true; } };
+  full.onerror=()=>{ PV._fullLoading=false; };
+  full.src=pvRawUrl();
+}
+// Nachbar-Vorschau vorausladen (flüssiges Blättern über Mounts).
+function pvPreloadNeighbors(){
+  const vis=pvVisibleIdxs(); const pos=vis.indexOf(PV.idx); if(pos<0) return;
+  [vis[pos+1], vis[pos-1]].forEach(ix=>{ if(ix==null) return; const it=PV.list[ix]; if(!it) return;
+    const im=new Image(); im.src=`${ROOT}/api/fs/thumb?root=${it.root}&path=${encodeURIComponent(it.rel)}&s=1280`; });
+}
 function pvThumbUrl(it, s){ return `${ROOT}/api/fs/thumb?root=${it.root}&path=${encodeURIComponent(it.rel)}&s=${s||140}`; }
 function pvResetView(){ PV.scale=1; PV.x=0; PV.y=0; PV.fit='fit'; PV.natW=0; PV.natH=0; }
 
@@ -3425,7 +3447,7 @@ function cmdPhotoViewerRender(){
   el.className='pv'+(PV.chrome?'':' pv-nochrome')+(reject?' pv-rejected':'');
   el.innerHTML=`
     <div class="pv-stage" data-pv-stage>
-      <img class="pv-img" data-pv-img src="${pvRawUrl()}" alt="${esc(name)}" draggable="false">
+      <img class="pv-img" data-pv-img src="${pvPreviewUrl()}" alt="${esc(name)}" draggable="false">
       <canvas class="pv-loupe" data-pv-loupe width="240" height="240" style="display:none"></canvas>
       ${reject?`<div class="pv-rejbadge">✕ Verworfen</div>`:''}
     </div>
@@ -3480,7 +3502,6 @@ function cmdPhotoViewerRender(){
 }
 
 function cmdPhotoViewerWire(el){
-  pvChromeWake();   // Auto-Hide-Timer starten (Chrome blendet bei Ruhe aus)
   const stage=el.querySelector('[data-pv-stage]'), img=el.querySelector('[data-pv-img]');
   img.onload=()=>{ PV.natW=img.naturalWidth; PV.natH=img.naturalHeight;
     if(PV.fit==='fit') pvFit(); else pvApply();
@@ -3495,7 +3516,7 @@ function cmdPhotoViewerWire(el){
   stage.onpointermove=(ev)=>{
     const r=stage.getBoundingClientRect(); PV._mx=ev.clientX-r.left; PV._my=ev.clientY-r.top;  // Mausposition für Z/Doppelklick
     if(PV._drag){ PV.x=PV._drag.ox+(ev.clientX-PV._drag.x); PV.y=PV._drag.oy+(ev.clientY-PV._drag.y); pvApply(); }
-    if(PV.loupe) cmdPvLoupe(ev); pvChromeWake(); };
+    if(PV.loupe) cmdPvLoupe(ev); };
   stage.onpointerup=(ev)=>{ if(PV._drag){ PV._drag=null; stage.classList.remove('grab'); try{stage.releasePointerCapture(ev.pointerId);}catch(_){}} };
   stage.onpointerleave=()=>{ PV._mx=PV._my=null; const lp=$('#photo-viewer [data-pv-loupe]'); if(lp) lp.style.display='none'; };
   stage.ondblclick=(ev)=>pvZoomCycle(ev.clientX, ev.clientY);   // Doppelklick zoomt auf den Klickpunkt
@@ -3505,8 +3526,6 @@ function cmdPhotoViewerWire(el){
   el.querySelectorAll('.pv-fbtn').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvSetFilter(b.dataset.flt); });
   el.querySelectorAll('.pv-fc[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
   el.querySelectorAll('.pv-fc[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
-  // Maus-Bewegung weckt die auto-hide-Chrome
-  el.onmousemove=()=>pvChromeWake();
   el.focus && el.setAttribute('tabindex','0');
   el.focus();
 }
@@ -3533,6 +3552,7 @@ function pvZoomTo(targetScale, fitTag, cx, cy){
   const k=targetScale/PV.scale;
   PV.x=mx-(mx-PV.x)*k; PV.y=my-(my-PV.y)*k; PV.scale=targetScale; PV.fit=fitTag;
   pvApply(); pvSyncZoomBtn();
+  if(fitTag!=='fit') pvLoadFull();   // reingezoomt -> scharfe Vollauflösung nachladen
 }
 function pvFull(cx, cy){ pvZoomTo(1, '100', cx, cy); }
 // Z rotiert durch Fit -> 100% -> 200% -> 400% -> (zurück zu) Fit. Jeder Schritt ist
@@ -3549,7 +3569,9 @@ function pvZoomCycle(cx, cy){
 function pvZoomAt(f, cx, cy){ const st=$('#photo-viewer [data-pv-stage]'); if(!st) return;
   const r=st.getBoundingClientRect(); const mx=cx-r.left-r.width/2, my=cy-r.top-r.height/2;
   const ns=Math.max(0.05, Math.min(16, PV.scale*f)), k=ns/PV.scale;
-  PV.x=mx-(mx-PV.x)*k; PV.y=my-(my-PV.y)*k; PV.scale=ns; PV.fit='free'; pvApply(); pvSyncZoomBtn(); }
+  PV.x=mx-(mx-PV.x)*k; PV.y=my-(my-PV.y)*k; PV.scale=ns; PV.fit='free'; pvApply(); pvSyncZoomBtn();
+  if(ns>1) pvLoadFull();   // über 100% -> scharfe Vollauflösung nachladen
+}
 function pvZoomLabel(){
   if(PV.fit==='fit') return '⊕ Fit';
   if(PV.fit==='100') return '100%';
@@ -3570,8 +3592,9 @@ function pvGo(delta){
   const vis=pvVisibleIdxs(); if(!vis.length) return;
   let pos=vis.indexOf(PV.idx); if(pos<0) pos=0;
   pos=(pos+delta+vis.length)%vis.length; PV.idx=vis[pos];
-  const c=pvCur(); pvResetView(); PV.exif=PV.hist=PV.meta=null;
+  pvResetView(); PV._full=false; PV._fullLoading=false; PV.exif=PV.hist=PV.meta=null;
   cmdPhotoViewerRender();
+  pvPreloadNeighbors();   // nächste/vorige Vorschau vorausladen (flüssig über Mounts)
 }
 
 // ── Aktionen ──
@@ -3921,23 +3944,14 @@ function cmdPhotoClose(){ const el=$('#photo-search'); if(el){ el.classList.remo
 
 // ── Auto-Hide-Chrome ──
 function pvChromeWake(){
-  if(!PV.open || PV.chromeLock) return;   // chromeLock = per Tab dauerhaft aus
-  const el=$('#photo-viewer'); if(!el) return;
-  el.classList.remove('pv-nochrome');     // Maus bewegt -> Chrome zeigen
-  if(PV._hideTimer) clearTimeout(PV._hideTimer);
-  // Nach Ruhe automatisch ausblenden — außer ein Overlay/Menü/Panel ist offen.
-  PV._hideTimer=setTimeout(()=>{
-    if(PV._drag || PV.showInfo || PV.showPanel || PV.mapView || PV.loupe) return;
-    if($('#pv-more')||$('#photo-search')||$('.pv-confirm')||$('#pv-help')) return;
-    if(document.activeElement && document.activeElement.tagName==='INPUT') return;
-    el.classList.add('pv-nochrome');
-  }, 2200);
+  // Auto-Hide ENTFERNT (Owner): Chrome (Filmstrip+Toolbox) bleibt sichtbar, bis der
+  // Nutzer Tab drückt — und bleibt dann aus, bis er erneut Tab drückt. Kein Einblenden
+  // bei Mausbewegung -> störungsfreies Blättern. Diese Funktion ist jetzt ein No-Op.
 }
-// Tab: Chrome HART an/aus (überschreibt Auto-Hide bis zum nächsten Tab).
+// Tab: Chrome (Filmstrip + Toolbox) hart an/aus. Bleibt im gewählten Zustand.
 function pvToggleChrome(){
   PV.chromeLock=!PV.chromeLock; const el=$('#photo-viewer'); if(!el) return;
   el.classList.toggle('pv-nochrome', PV.chromeLock);
-  if(!PV.chromeLock) pvChromeWake();
 }
 // Hilfe-Overlay (nur per ? — keine Dauer-Hilfezeile mehr).
 function cmdPvHelp(){
