@@ -1,6 +1,7 @@
 // orkommander Frontend — app.js
-// Hub-Logik: Tool-Registry rendern, Modals, Datei-Browser, Lightbox-Viewer,
-// iterativer Bild-Workflow, Async-Job-Toasts. Reines Vanilla-JS, kein Build.
+// Begleit-Logik zum Commander (commander.js = SSOT-Oberflaeche): Tool-Registry,
+// Modals (openTool/openInpaint), Lightbox-Viewer, iterativer Bild-Workflow,
+// Async-Job-Toasts. Reines Vanilla-JS, kein Build.
 'use strict';
 
 const ROOT = location.pathname.replace(/\/$/,'').replace(/\/index\.html$/,'') || '/orko';
@@ -46,7 +47,7 @@ async function loadTools(){
 
 // ---- Modal: Felder aus Tool-Definition ----
 function openTool(t, prefill){
-  if(t.kind==='browser'){ openBrowser(); return; }
+  if(t.kind==='browser'){ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } return; }
   if(t.id==='inpaint'){ openInpaint(t); return; }
   const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
   const verb = t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
@@ -366,105 +367,6 @@ function toast(icon,title,sub,img,onclick,isErr){
   return el;   // Referenz für gezieltes Schließen (z.B. Progress-Toast nach Abschluss)
 }
 
-// ---- Datei-Browser ----
-let fsState={root:'nextcloud',path:'inbox'};
-function openBrowser(){
-  $('#panel').classList.add('wide');
-  $('#panel-body').innerHTML=`
-    <h2>🗂️ Dateien</h2><div class="pst">Nextcloud-Ordner (Inbox &amp; Outbox)</div>
-    <div class="fsbar">
-      <div class="seg">
-        <button id="r-inbox" class="segb">📥 Inbox</button>
-        <button id="r-outbox" class="segb">📤 Outbox</button>
-      </div>
-      <label class="upbtn">⬆ Hochladen<input type="file" id="fsup" multiple hidden></label>
-    </div>
-    <div class="crumb" id="crumb"></div>
-    <div class="fslist" id="fslist"></div>
-    <div class="fsview" id="fsview"></div>`;
-  $('#r-inbox').onclick=()=>{fsState={root:'nextcloud',path:'inbox'};fsLoad();};
-  $('#r-outbox').onclick=()=>{fsState={root:'nextcloud',path:'outbox'};fsLoad();};
-  $('#fsup').onchange=fsUpload;
-  $('#scrim').classList.add('open');
-  fsLoad();
-}
-async function fsLoad(){
-  document.querySelectorAll('.segb').forEach(b=>b.classList.remove('on'));
-  const rb=$('#r-'+fsState.root); if(rb) rb.classList.add('on');
-  $('#fsview').innerHTML='';
-  let d; try{ d=await (await fetch(`${ROOT}/api/fs/list?root=${fsState.root}&path=${encodeURIComponent(fsState.path)}`)).json(); }
-  catch(e){ $('#fslist').innerHTML=`<div class="errbox">${esc(e)}</div>`; return; }
-  const parts=fsState.path?fsState.path.split('/'):[];
-  let acc='', crumb=`<a onclick="fsGo('')">${fsState.root}</a>`;
-  parts.forEach(p=>{acc=acc?acc+'/'+p:p; crumb+=` / <a onclick="fsGo('${esc(acc)}')">${esc(p)}</a>`;});
-  $('#crumb').innerHTML=crumb;
-  const imgs = d.entries.filter(e=>e.kind==='image');
-  const useGrid = imgs.length>=4 && imgs.length===d.entries.filter(e=>!e.dir).length;
-  const up = fsState.path? `<div class="fsrow" onclick="fsGo('${esc(d.parent)}')"><span class="fi">↩</span> ..</div>`:'';
-  if(useGrid){
-    $('#fslist').innerHTML = up + `<div class="fsgrid">`+d.entries.map(e=>fsCard(e)).join('')+`</div>`;
-  } else {
-    $('#fslist').innerHTML = up + (d.entries.length? d.entries.map(e=>fsRow(e)).join(''):'<div class="fsempty">— leer —</div>');
-  }
-  document.querySelectorAll('[data-rel]').forEach(row=>row.onclick=(ev)=>{
-    if(ev.target.closest('.fsact')) return;
-    if(row.dataset.dir==='true') fsGo(row.dataset.rel);
-    else fsOpen(row.dataset.rel,row.dataset.kind);
-  });
-}
-function fsRow(e){
-  const thumb = e.kind==='image'
-    ? `<img class="thumb" src="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">`
-    : `<span class="fi">${e.dir?'📁':e.kind==='text'?'📄':'📦'}</span>`;
-  const sz = e.dir?'':` <small>${fmtSize(e.size)}</small>`;
-  return `<div class="fsrow" data-rel="${esc(e.rel)}" data-dir="${e.dir}" data-kind="${e.kind}">
-    ${thumb}<span class="fn">${esc(e.name)}</span>${sz}
-    <span class="fsact">
-      ${e.dir?'':`<a title="Download" href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}&download=1">⬇</a>`}
-      <a title="Löschen" onclick="fsDel('${esc(e.rel).replace(/'/g,"\\'")}')">🗑</a>
-    </span></div>`;
-}
-function fsCard(e){
-  if(e.dir) return `<div class="fscard" data-rel="${esc(e.rel)}" data-dir="true" data-kind="dir">
-    <div style="height:90px;display:flex;align-items:center;justify-content:center;font-size:34px">📁</div>
-    <div class="cap">${esc(e.name)}</div></div>`;
-  return `<div class="fscard" data-rel="${esc(e.rel)}" data-dir="false" data-kind="${e.kind}">
-    <img src="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(e.rel)}" loading="lazy">
-    <div class="cap">${esc(e.name)}</div></div>`;
-}
-function fsGo(p){ fsState.path=p; fsLoad(); }
-async function fsOpen(rel,kind){
-  if(kind==='image'){ openLightbox(fsState.root, rel); return; }
-  const view=$('#fsview');
-  if(kind==='text'){
-    let d; try{ d=await (await fetch(`${ROOT}/api/fs/text?root=${fsState.root}&path=${encodeURIComponent(rel)}`)).json(); }
-    catch(e){ view.innerHTML=`<div class="errbox">${esc(e)}</div>`; return; }
-    view.innerHTML=`<div class="vhdr"><b>${esc(rel.split('/').pop())}</b>
-      <span><button class="mini" onclick="fsSave('${esc(rel).replace(/'/g,"\\'")}')">💾 Speichern</button>
-      <a href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(rel)}&download=1">⬇</a></span></div>
-      <textarea class="vedit" id="vedit"></textarea><div id="vmsg" class="vmsg"></div>`;
-    $('#vedit').value=d.content;
-  } else {
-    view.innerHTML=`<div class="vhdr"><b>${esc(rel.split('/').pop())}</b>
-      <a href="${ROOT}/api/fs/raw?root=${fsState.root}&path=${encodeURIComponent(rel)}&download=1">⬇ Download</a></div>
-      <div class="okbox">Binärdatei — nur Download.</div>`;
-  }
-}
-async function fsSave(rel){
-  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',rel); fd.append('content',$('#vedit').value);
-  try{ await fetch(`${ROOT}/api/fs/save`,{method:'POST',body:fd}); $('#vmsg').innerHTML='<span class="ok">gespeichert ✓</span>'; }
-  catch(e){ $('#vmsg').innerHTML=`<span class="err">${esc(e)}</span>`; }
-}
-async function fsDel(rel){
-  if(!confirm('Wirklich löschen?\n'+rel)) return;
-  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',rel);
-  await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd}); fsLoad();
-}
-async function fsUpload(e){
-  const fd=new FormData(); fd.append('root',fsState.root); fd.append('path',fsState.path);
-  for(const f of e.target.files) fd.append('files',f);
-  await fetch(`${ROOT}/api/fs/upload`,{method:'POST',body:fd}); fsLoad();
-}
 function fmtSize(b){
   if(b==null) return '';
   if(b<1024) return b+' B';
@@ -699,9 +601,8 @@ async function lbDelete(){
   const r=await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd});
   if(!r.ok){ toast('⚠️','Löschen fehlgeschlagen','HTTP '+r.status, null,null,true); return; }
   closeLightbox();
-  // Commander (= die App) aktualisieren, nicht den toten openBrowser
+  // Commander (= die App) aktualisieren
   if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(0); cmdLoad(1); }
-  else if(typeof fsLoad==='function') fsLoad();
 }
 // iterativer Workflow: aktuelles Bild als img2img-Input in ein Tool laden
 function lbIterate(){
@@ -729,7 +630,7 @@ async function openImageAction(toolId, titleHint){
 function renderQuickLinks(){
   const links=[
     {t:'🗂️ Commander', fn:()=>{ if(typeof cmdOpen==='function'){ cmdOpen(); cmdInit(); } }},
-    {t:'🖼️ Letzte Bilder', fn:()=>{fsState={root:'nextcloud',path:'outbox/flux_renders'};openBrowser();}},
+    {t:'🖼️ Letzte Bilder', fn:()=>cmdGoToFolder('nextcloud','outbox/flux_renders')},
     {t:'⚙ Queue', fn:()=>openQueue()},
   ];
   const box=$('#quicklinks'); box.innerHTML='';
@@ -748,7 +649,7 @@ async function loadBaskets(){
       <div class="bk-n">${b.files} Datei(en)</div>
     </div>`).join('');
   document.querySelectorAll('#baskets .basket').forEach(el=>
-    el.onclick=()=>{ fsState={root:'nextcloud',path:'inbox/'+el.dataset.rel}; openBrowser(); });
+    el.onclick=()=>cmdGoToFolder('nextcloud','inbox/'+el.dataset.rel));
 }
 
 // ---- Dropzone: Klick + Drag&Drop + Clipboard-Paste ----
@@ -852,7 +753,7 @@ document.addEventListener('keydown',e=>{
 
 // ---- Init ----
 // Commander ist SSOT-Oberflaeche. app.js liefert nur noch: TOOLS-Registry (fuers
-// Kontextmenue), Modals (openTool/openInpaint/openBrowser), Lightbox, Job-Queue.
+// Kontextmenue), Modals (openTool/openInpaint), Lightbox, Job-Queue.
 // Hub-Kachel-Reste (hero/quicklinks/tools-grid) nur ausfuehren wenn DOM vorhanden.
 const hero=$('#hero');
 if(hero){ hero.src=`${ROOT}/static/img/orko_avatar.png`;
