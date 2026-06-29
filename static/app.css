@@ -1830,14 +1830,22 @@ body.pv-active{overflow:hidden}
   background:#5fe3d814; padding:2px 9px; border-radius:999px; flex-shrink:0; font-variant-numeric:tabular-nums;
   letter-spacing:.02em}
 .pv-count i{color:var(--ash); font-style:normal; margin:0 2px; opacity:.6}
-.pv-tb-div{width:1px; height:18px; background:var(--bd); flex-shrink:0; margin:0 1px}
-/* Kompakte Aktions-Buttons IN der Titel-Box (rund, Matrix-Style). */
-.pv-tbtn{display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px;
-  flex-shrink:0; background:transparent; border:none; border-radius:50%; color:var(--ash); cursor:pointer;
-  font-size:15px; line-height:1; transition:.14s}
-.pv-tbtn:hover{color:var(--cyan); background:rgba(29,110,110,.22)}
-.pv-tbtn.on{color:var(--cyan); background:#5fe3d818; box-shadow:0 0 10px #5fe3d833}
-.pv-tbtn-x:hover{color:var(--ember); background:#e0734a22}
+.pv-tb-div{width:1px; height:20px; background:linear-gradient(180deg,transparent,var(--bd-strong),transparent);
+  flex-shrink:0; margin:0 3px}
+/* Toolbox+Karte als zusammengehörige Segment-Gruppe (visuell abgegrenzt, Matrix-Style). */
+.pv-tbtn-grp{display:inline-flex; align-items:center; gap:2px; padding:2px;
+  background:rgba(4,9,10,.55); border:1px solid var(--bd); border-radius:999px}
+/* Kompakte Aktions-Buttons (rund, klare States: hover/aktiv mit Türkis-Glow). */
+.pv-tbtn{position:relative; display:inline-flex; align-items:center; justify-content:center;
+  width:30px; height:30px; flex-shrink:0; background:transparent; border:none; border-radius:50%;
+  color:var(--ash); cursor:pointer; font-size:15px; line-height:1;
+  transition:color .14s, background .14s, box-shadow .14s, transform .12s}
+.pv-tbtn:hover{color:var(--cyan); background:rgba(29,110,110,.2); transform:translateY(-1px)}
+.pv-tbtn:active{transform:translateY(0) scale(.94)}
+.pv-tbtn.on{color:#04100f; background:linear-gradient(180deg,var(--cyan),var(--cyan-dim));
+  box-shadow:0 0 14px #5fe3d866, inset 0 0 0 1px #5fe3d8}
+.pv-tbtn-x{margin-left:1px}
+.pv-tbtn-x:hover{color:var(--ember); background:#e0734a22; box-shadow:0 0 12px #e0734a33}
 .pv-top-c{display:flex; align-items:center; gap:14px; flex-shrink:0}
 .pv-top-r{display:flex; align-items:center; gap:7px; flex:1; justify-content:flex-end}
 
@@ -1948,7 +1956,7 @@ body.pv-active{overflow:hidden}
 /* Filmstrip — STRIP-Modus. KEIN scale-Magnify mehr (clippte im overflow-Container).
    Hover-Effekt ist ein kleiner Lift (-4px) + Helligkeit/Rahmen — passt INS Padding, clippt nie. */
 .pv-film{--film-h:92px; display:flex; gap:8px; overflow-x:auto; overflow-y:hidden;
-  padding:12px 44px 8px; align-items:center; scrollbar-width:thin; scroll-behavior:smooth}
+  padding:12px 44px 8px; align-items:center; scrollbar-width:thin}
 .pv-film::-webkit-scrollbar{height:9px}   /* Thumb-Look erbt von der globalen Matrix-Scrollbar */
 .pv-frame{position:relative; flex:0 0 auto; height:var(--film-h); aspect-ratio:4/3;
   border:2px solid transparent; border-radius:8px; overflow:hidden; cursor:pointer; background:#0a1416; padding:0;

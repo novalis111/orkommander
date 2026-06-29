@@ -2069,9 +2069,12 @@ async function cmdToTool(toolId, i, e){
   const t=tab(i); const tool=TOOLS.find(x=>x.id===toolId);
   if(!tool){ toast('ℹ️','Nicht verfügbar', toolId, null,null,true); return; }
   if(tool.ready===false){ toast('🔌','Werkzeug nicht bereit', tool.hint || (tool.title+' — Modell lädt'), null,null,true); return; }
-  const file=await cmdFetchFile(t.root, e);
+  // Quelle bevorzugt aus dem Eintrag (e.root, z.B. Viewer-Bild aus anderem Root), sonst aktiver Tab.
+  const srcRoot = e.root || t.root;
+  const srcDir = e.rel ? e.rel.split('/').slice(0,-1).join('/') : t.path;
+  const file=await cmdFetchFile(srcRoot, e);
   // In-Place: Ergebnis neben die Quelldatei (gleicher Ordner)
-  window.cmdOutTarget = {root:t.root, path:t.path};
+  window.cmdOutTarget = {root:srcRoot, path:srcDir};
   if(toolId==='inpaint'){ openInpaint(tool); ipLoad(file); return; }
   openTool(tool);
   const inp=$('#panel-body input[type=file]');
@@ -3527,19 +3530,21 @@ function pvTogglePin(key){
 // Ausführung läuft generisch über pvApplyTool(id) → /api/render (tools.d-Plugin auf das
 // aktuelle Viewer-Bild). Neue Tools NUR hier eintragen — Toolbox-Gruppen entstehen daraus.
 // ════════════════════════════════════════════════════════════════════════
+// form:true → Tool braucht Eingaben (Prompt/Maske/Optionen) → öffnet das Tool-Modal (cmdToTool).
+// Ohne form → parameterlos, läuft direkt über pvApplyTool (/api/render).
 const PV_IMAGE_TOOLS = [
-  // KI-Bild (generativ / Restaurierung)
-  {id:'kontext',        label:'Bearbeiten (Anweisung)', icon:'🪄', cat:'ai-edit'},
-  {id:'upscale',        label:'Hochskalieren',          icon:'🔍', cat:'ai-edit'},
-  {id:'flux_img2img',   label:'Bild aus Bild',          icon:'🖼️', cat:'ai-edit'},
-  {id:'inpaint',        label:'Inpaint (Maske)',        icon:'🩹', cat:'ai-edit'},
-  {id:'outpaint',       label:'Erweitern (Outpaint)',   icon:'🪟', cat:'ai-edit'},
-  {id:'controlnet',     label:'Komposition (ControlNet)', icon:'🎛️', cat:'ai-edit'},
-  {id:'face_swap',      label:'Gesicht einsetzen',      icon:'🧑', cat:'ai-edit'},
-  {id:'supir',          label:'Restaurieren (SUPIR)',   icon:'💎', cat:'ai-edit'},
+  // KI-Bild (generativ / Restaurierung) — die meisten brauchen einen PROMPT → form:true
+  {id:'kontext',        label:'Bearbeiten (Anweisung)', icon:'🪄', cat:'ai-edit', form:true},
+  {id:'upscale',        label:'Hochskalieren',          icon:'🔍', cat:'ai-edit', form:true},
+  {id:'flux_img2img',   label:'Bild aus Bild',          icon:'🖼️', cat:'ai-edit', form:true},
+  {id:'inpaint',        label:'Inpaint (Maske)',        icon:'🩹', cat:'ai-edit', form:true},
+  {id:'outpaint',       label:'Erweitern (Outpaint)',   icon:'🪟', cat:'ai-edit', form:true},
+  {id:'controlnet',     label:'Komposition (ControlNet)', icon:'🎛️', cat:'ai-edit', form:true},
+  {id:'face_swap',      label:'Gesicht einsetzen',      icon:'🧑', cat:'ai-edit', form:true},
+  {id:'supir',          label:'Restaurieren (SUPIR)',   icon:'💎', cat:'ai-edit', form:true},
   {id:'rembg',          label:'Hintergrund weg',        icon:'✂️', cat:'convert'},
-  // Umwandeln / Werkzeuge (deterministisch)
-  {id:'img_convert',    label:'Format / verkleinern',   icon:'🔁', cat:'convert'},
+  // Umwandeln / Werkzeuge (deterministisch, oft Optionen → form:true wo sinnvoll)
+  {id:'img_convert',    label:'Format / verkleinern',   icon:'🔁', cat:'convert', form:true},
   {id:'img_webp',       label:'Als WebP',               icon:'🌐', cat:'convert'},
   {id:'img_optimize',   label:'Verlustfrei optimieren', icon:'🪶', cat:'convert'},
   {id:'img_grayscale',  label:'Graustufen',             icon:'◑', cat:'convert'},
@@ -3549,6 +3554,21 @@ const PV_IMAGE_TOOLS = [
   {id:'exif_info',      label:'Metadaten anzeigen',     icon:'🏷️', cat:'extract'},
   {id:'exif_strip',     label:'Metadaten entfernen',    icon:'🧹', cat:'extract'},
 ];
+const PV_TOOL_FORM = new Set(PV_IMAGE_TOOLS.filter(t=>t.form).map(t=>t.id));
+// Ein Registry-Tool ausführen: mit Eingaben → Tool-Modal (cmdToTool), sonst direkt (pvApplyTool).
+function pvRunTool(id){
+  const c=pvCur(); if(!c) return;
+  if(PV_TOOL_FORM.has(id)){
+    // Tool mit Eingaben → Tool-Modal mit Prompt-Feldern. Das Modal-Scrim liegt unter dem
+    // Viewer (z-Schichten), darum den Viewer schließen, damit das Formular sichtbar ist.
+    const e={root:c.root, rel:c.rel, name:String(c.rel).split('/').pop(), kind:'image'};
+    const paneIdx=(typeof CMD!=='undefined')?CMD.active:0;
+    cmdPhotoViewerClose();
+    cmdToTool(id, paneIdx, e);
+  } else {
+    pvApplyTool(id);   // parameterlos — läuft im Hintergrund, Viewer bleibt offen
+  }
+}
 const PV_TOOL_CATS = [
   {cat:'ai-edit',  key:'tools-ai',      label:'KI-Bild'},
   {cat:'convert',  key:'tools-convert', label:'Umwandeln'},
@@ -3674,8 +3694,10 @@ function cmdPhotoViewerRender(){
         <span class="pv-title" title="${esc(c.rel)}">${esc(name)}</span>
         <span class="pv-count">${PV.idx+1}<i>/</i>${total}</span>
         <span class="pv-tb-div"></span>
-        <button class="pv-tbtn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍</button>
-        <button class="pv-tbtn${PV.toolboxOpen?' on':''}" data-pv="tbtoggle" title="Werkzeuge (W)">⚙</button>
+        <div class="pv-tbtn-grp">
+          <button class="pv-tbtn${PV.toolboxOpen?' on':''}" data-pv="tbtoggle" title="Werkzeuge (W)">⚙</button>
+          <button class="pv-tbtn${PV.mapView?' on':''}" data-pv="map" title="Auf Karte zeigen (M)">🌍</button>
+        </div>
         <button class="pv-tbtn pv-tbtn-x" data-pv="close" title="Schließen (Esc)">✕</button>
       </div>
     </header>
@@ -3740,7 +3762,7 @@ function cmdPhotoViewerWire(el){
   el.querySelectorAll('[data-film]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmMode(b.dataset.film); });
   el.querySelectorAll('[data-filmsize]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvFilmSize(b.dataset.filmsize); });
   el.querySelectorAll('[data-pin]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvTogglePin(b.dataset.pin); });
-  el.querySelectorAll('[data-tool]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvApplyTool(b.dataset.tool); });  // SSOT-Registry-Tools
+  el.querySelectorAll('[data-tool]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); pvRunTool(b.dataset.tool); });  // SSOT-Registry-Tools (mit/ohne Eingabe-Modal)
   const moreEl=el.querySelector('[data-pv-more]');
   if(moreEl) moreEl.ontoggle=()=>{ localStorage.setItem('pvTbMoreOpen', moreEl.open?'1':'0'); };  // Aufklappzustand merken
   el.focus && el.setAttribute('tabindex','0');
@@ -4038,7 +4060,11 @@ function cmdPvFilmstrip(){
   film.onpointermove=null; film.onpointerleave=null;
   // Seitenweise Vor/Zurück-Buttons, wenn der Strip breiter als sichtbar ist (Scroll nervt).
   pvFilmstripPager(film);
-  const act=film.querySelector('.pv-frame.on'); if(act) act.scrollIntoView({inline:'center', block:'nearest'});
+  // Aktiven Frame zentrieren — INSTANT (kein Smooth), sonst scrollt die ganze Liste sichtbar
+  // von der alten bis zur neuen Position durch (störend beim Blättern). Nur horizontal.
+  const act=film.querySelector('.pv-frame.on');
+  if(act){ const fr=film.getBoundingClientRect(), ar=act.getBoundingClientRect();
+    film.scrollLeft += (ar.left + ar.width/2) - (fr.left + fr.width/2); }
 }
 // Vor/Zurück-Pager für den Filmstreifen: scrollt um die SICHTBARE Breite (alle Kacheln
 // einmal austauschen). Buttons nur sichtbar, wenn überhaupt scrollbar.
