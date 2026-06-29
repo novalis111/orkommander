@@ -2129,11 +2129,17 @@ async def fs_list(root: str = "orko_data", path: str = "") -> JSONResponse:
         if _is_blocked(p.relative_to(base)):
             continue   # Secrets/Git nicht mal anzeigen
         rel = str(p.relative_to(base))
-        st = p.stat()
+        # TOCTOU-Schutz: zwischen iterdir() und stat() kann der Eintrag verschwinden
+        # (volatile Ordner wie /tmp). Dann den Eintrag still überspringen statt 500.
+        try:
+            st = p.stat()
+            is_dir = p.is_dir()
+        except OSError:
+            continue
         entries.append({
-            "name": p.name, "rel": rel, "dir": p.is_dir(),
+            "name": p.name, "rel": rel, "dir": is_dir,
             "size": st.st_size, "mtime": int(st.st_mtime),
-            "kind": "dir" if p.is_dir() else _kind(p),
+            "kind": "dir" if is_dir else _kind(p),
         })
     parent = "" if not path else str(Path(path).parent) if str(Path(path).parent) != "." else ""
     return JSONResponse({"root": root, "path": path, "parent": parent, "entries": entries})
