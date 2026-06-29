@@ -3480,6 +3480,7 @@ function cmdPhotoViewerRender(){
 }
 
 function cmdPhotoViewerWire(el){
+  pvChromeWake();   // Auto-Hide-Timer starten (Chrome blendet bei Ruhe aus)
   const stage=el.querySelector('[data-pv-stage]'), img=el.querySelector('[data-pv-img]');
   img.onload=()=>{ PV.natW=img.naturalWidth; PV.natH=img.naturalHeight;
     if(PV.fit==='fit') pvFit(); else pvApply();
@@ -3602,7 +3603,8 @@ async function cmdPvRate(rating){
   const fd=new FormData(); fd.append('root',c.root); fd.append('path',c.rel); fd.append('rating',String(rating));
   try{ const r=await (await fetch(`${ROOT}/api/photo/rate`,{method:'POST',body:fd})).json(); PV.meta=r.meta||{}; }
   catch(e){ toast('⚠','Bewertung fehlgeschlagen','',null,null,true); }
-  pvSyncStars(); cmdPvFilmstrip();
+  cmdPvRenderStatus(); cmdPvFilmstrip();
+  toast('★', rating?`${rating} Stern${rating>1?'e':''}`:'Bewertung entfernt', String(c.rel).split('/').pop());
 }
 async function cmdPvReject(){
   const c=pvCur(); const next=!(PV.meta&&PV.meta.reject);
@@ -3615,11 +3617,6 @@ async function cmdPvReject(){
   if(next){ cmdPvStamp('reject','✕ Verworfen'); setTimeout(()=>pvGo(+1), 240); }
   else { cmdPhotoViewerRender(); }
   cmdPvFilmstrip();
-}
-function pvSyncStars(){
-  const el=$('#photo-viewer'); if(!el) return;
-  const rate=(PV.meta&&PV.meta.rating)||0;
-  el.querySelectorAll('.pv-star').forEach(s=> s.classList.toggle('on', (+s.dataset.star)<=rate));
 }
 function cmdPvStamp(cls, text){
   const st=$('#photo-viewer [data-pv-stage]'); if(!st) return;

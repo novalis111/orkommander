@@ -1918,3 +1918,27 @@ body.pv-active{overflow:hidden}
 .cw-go:hover:not(:disabled){box-shadow:0 0 16px #5fe3d855; color:var(--gold-bright)}
 .cw-go:disabled{opacity:.6; cursor:default}
 .mnt-cloud-add{width:100%; margin-top:8px; background:#5fe3d80f; border-style:dashed}
+
+/* ── Foto-Viewer: Status-Badge (Sterne/Verworfen) im Bild-Eck — kein Topbar-Klotz ── */
+.pv-status{position:absolute; top:64px; right:18px; z-index:6; display:flex; flex-direction:column;
+  align-items:flex-end; gap:6px; pointer-events:none; transition:opacity .25s}
+.pv-nochrome .pv-status{opacity:0}
+.pv-st-stars{font-size:18px; color:var(--gold-bright); letter-spacing:1px;
+  text-shadow:0 1px 3px #000, 0 0 10px #d4af6a55; background:rgba(6,10,11,.5);
+  padding:3px 10px; border-radius:14px; backdrop-filter:blur(4px)}
+.pv-st-rej{font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600; color:#f0a585;
+  background:rgba(58,20,16,.6); border:1px solid var(--ember); padding:3px 10px; border-radius:13px;
+  backdrop-filter:blur(4px)}
+
+/* ── Foto-Viewer: Hilfe-Overlay (nur per ?) ── */
+.pv-help{position:absolute; inset:0; z-index:12; display:flex; align-items:center; justify-content:center;
+  background:rgba(4,8,9,.72); backdrop-filter:blur(5px); animation:pv-in .16s ease}
+.pv-help-box{width:min(420px,90vw); background:linear-gradient(160deg,#0d2024,#070f10);
+  border:1px solid var(--cyan-dim); border-radius:13px; padding:20px 24px; box-shadow:0 24px 60px #000c}
+.pv-help-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:16px; letter-spacing:.1em;
+  margin-bottom:14px; text-align:center}
+.pv-help-grid{display:grid; grid-template-columns:auto 1fr; gap:8px 14px; align-items:center}
+.pv-help-grid kbd{justify-self:end; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--cyan);
+  background:#06100f; border:1px solid var(--bd); border-radius:5px; padding:3px 9px; white-space:nowrap}
+.pv-help-grid span{font-size:12.5px; color:var(--parch)}
+.pv-help-f{text-align:center; margin-top:16px; font-size:11px; color:var(--ash); cursor:pointer}
