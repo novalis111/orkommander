@@ -824,10 +824,6 @@ function cmdRender(i){
         <button class="hb" data-hist="1" title="Vorwärts (Alt+→)"${HIST[i].idx>=HIST[i].stack.length-1?' disabled':''}>►</button>
         <button class="hb" data-hist="up" title="Eine Ebene hoch (Rücktaste)"${!t.path?' disabled':''}>▲</button>
       </span>
-      <span class="cmd-grp cmd-loc">
-        <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
-        <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
-      </span>
       <span class="cmd-head-flex"></span>
       <span class="cmd-grp cmd-views">
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
@@ -840,6 +836,11 @@ function cmdRender(i){
         <button class="qa" data-qa="link" title="Link zu diesem Ordner kopieren (teilbar im LAN)">${ICO.link}</button>
         <button class="qa" data-qa="reload" title="Neu laden">${ICO.reload}</button>
       </span>
+    </div>
+    <div class="cmd-crumbs">
+      <select class="crumbs-root" onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
+      <span class="crumbs-sep">/</span>
+      <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
     </div>
     ${t.filter!=null?`<div class="cmd-filter"><span class="cf-i">⌕</span><input class="cf-in" value="${esc(t.filter)}" placeholder="Filtern… (Esc schließt)"><span class="cf-x" title="Filter schließen">×</span></div>`:''}
     ${cmdView_(t)==='details'?`<div class="cmd-cols">

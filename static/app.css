@@ -433,7 +433,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cmd-tab.add{color:var(--gold); font-size:18px; min-width:var(--tap-sm); justify-content:center; border-top-color:transparent}
 .cmd-tab.add:hover{color:var(--gold-bright); background:var(--surface-1)}
 
-/* ── Head (Wurzel-Select + Pfad + Quick-Actions) ── */
+/* ── Head (Buttons-Zeile: Historie + Ansicht + Quick-Actions) ── */
 .cmd-head{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3);
   border-bottom:1px solid var(--bd); min-height:var(--tap)}
 .cmd-panewrap.active .cmd-head{border-bottom-color:var(--bd-active)}
@@ -455,6 +455,22 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cmd-head select option{background:#06100f; color:var(--parch)}   /* offene Liste (OS-gerendert, soweit stylebar) */
 .cmd-path{flex:1 1 0; min-width:0; font-size:12px; color:var(--ash); white-space:nowrap; overflow:hidden; display:flex; align-items:center}
 .cmd-quick{display:inline-flex; gap:var(--space-1); flex-shrink:0}
+
+/* ── Crumbs-Zeile (Root-Select + Breadcrumb) — kompakte eigene Zeile unter cmd-head ── */
+.cmd-crumbs{display:flex; align-items:center; gap:var(--space-1);
+  padding:0 var(--space-3); height:28px; min-height:28px;
+  border-bottom:1px solid var(--bd); background:#07120f; overflow:hidden}
+.cmd-panewrap.active .cmd-crumbs{border-bottom-color:var(--bd-active)}
+.crumbs-root{background:transparent; border:none; color:var(--cyan-dim);
+  font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:600;
+  cursor:pointer; padding:0 18px 0 0; max-width:100px; min-width:0; flex-shrink:0;
+  -webkit-appearance:none; -moz-appearance:none; appearance:none; letter-spacing:.03em;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='none' stroke='%235fe3d8' stroke-width='1.8'%3E%3Cpath d='M2 3.5l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 2px center; transition:.15s}
+.crumbs-root:hover{color:var(--cyan)}
+.crumbs-root:focus{outline:1px solid var(--cyan); outline-offset:2px; border-radius:2px}
+.crumbs-root option{background:#06100f; color:var(--parch)}
+.crumbs-sep{color:var(--bd-active); font-size:13px; flex-shrink:0; line-height:1; opacity:.6}
 
 /* ── Spalten-Header (sortierbar) ── */
 /* Header + Zeilen teilen EXAKT dasselbe Grid → pixelgenaue Spalten-Flucht */
@@ -1249,11 +1265,11 @@ body.splitting .cmd-split{background:var(--cyan)}
 .bc-wrap{display:inline-flex; align-items:center; flex-shrink:0}
 .bc-wrap:last-child{flex-shrink:1; min-width:0}                  /* nur das letzte (aktuelle) darf ellipsen */
 .bc-wrap:last-child .bc-seg{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.bc-dd-btn{color:var(--ash); cursor:pointer; font-size:9px; padding:0 2px; opacity:0; transition:.12s}
-.bc-wrap:hover .bc-dd-btn{opacity:.7}
-.bc-dd-btn:hover{opacity:1; color:var(--cyan)}
+.bc-dd-btn{color:var(--cyan-dim); cursor:pointer; font-size:9px; padding:0 2px; opacity:.55; transition:.12s}
+.bc-wrap:hover .bc-dd-btn{opacity:1; color:var(--cyan); text-shadow:0 0 6px #5fe3d888}
+.bc-dd-btn:hover{opacity:1; color:var(--cyan); text-shadow:0 0 8px #5fe3d8cc}
 .bc-ellipsis{cursor:pointer; letter-spacing:1px}
-.bc-ellipsis .bc-dd{font-size:9px; color:var(--ash)}
+.bc-ellipsis .bc-dd{font-size:9px; color:var(--cyan-dim); opacity:.7}
 .bc-ellipsis:hover{color:var(--cyan)}
 .bc-pop{min-width:180px; max-height:50vh; overflow:auto}
 .bc-pop .cmd-mi.cur{color:var(--cyan); background:var(--surface-2)}
