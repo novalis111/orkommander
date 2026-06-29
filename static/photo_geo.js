@@ -66,14 +66,33 @@ async function photoGeoRender(container, ctx) {
   const iconBasisPfad = `${ROOT}/static/vendor/leaflet/images/`;
   L.Icon.Default.prototype.options.imagePath = iconBasisPfad;
 
-  // Geo-Index holen
+  // Geo-Index holen — asynchron: bei building=true pollen bis fertig (großer WebDAV-Ordner
+  // kann Minuten brauchen). Container zeigt solange einen Fortschritts-Spinner.
   let punkte = [];
+  const url = `${ROOT}/api/photo/geo-index?root=${encodeURIComponent(ctx.root)}&path=${encodeURIComponent(ctx.dirPath)}`;
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   try {
-    const url = `${ROOT}/api/photo/geo-index?root=${encodeURIComponent(ctx.root)}&path=${encodeURIComponent(ctx.dirPath)}`;
-    const antwort = await fetch(url);
-    if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
-    const daten = await antwort.json();
-    punkte = daten.points || [];
+    let tries = 0;
+    for (;;) {
+      const antwort = await fetch(url);
+      if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+      const daten = await antwort.json();
+      if (daten.error) { container.innerHTML = `<div class="ph-geo-leer">${esc ? esc(daten.error) : daten.error}</div>`; return; }
+      if (!daten.building) { punkte = daten.points || []; break; }
+      // läuft noch -> Spinner mit verstrichener Zeit, dann erneut fragen
+      tries++;
+      const sec = (tries * 1.5).toFixed(0);
+      if (container.querySelector('.pv-map-spin') || container.querySelector('.ph-geo-load')) {
+        const lt = container.querySelector('.pv-map-ls, .ph-geo-load-sub');
+        if (lt) lt.textContent = `Geo-Daten werden gesammelt … (${sec}s)`;
+      } else {
+        container.innerHTML = `<div class="pv-map-load"><div class="pv-map-spin"></div>
+          <div class="pv-map-lt">Karte wird vorbereitet …</div>
+          <div class="pv-map-ls">Geo-Daten werden gesammelt … (${sec}s)</div></div>`;
+      }
+      if (tries > 400) throw new Error('Zeitüberschreitung');   // ~10 min Deckel
+      await sleep(1500);
+    }
   } catch (err) {
     container.innerHTML = `<div class="ph-geo-fehler">Geo-Index konnte nicht geladen werden: ${esc ? esc(String(err)) : String(err)}</div>`;
     return;
