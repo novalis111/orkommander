@@ -282,9 +282,6 @@ function cmdOpen(){
     </nav>
     <div class="qb-help" id="qb-help"></div>
     <div class="cmd-body">
-      <div class="cmd-bar">
-        <span class="cmd-title">orkommander</span>
-      </div>
       <div class="cmd-panes">
         <div class="cmd-panewrap" id="pane-L" data-i="0"></div>
         <div class="cmd-split" id="cmd-split" title="Ziehen zum Verschieben · Doppelklick = 50/50"></div>
@@ -822,21 +819,24 @@ function cmdRender(i){
   box.innerHTML=`
     <div class="cmd-tabs">${tabbar}</div>
     <div class="cmd-head">
-      <span class="cmd-hist">
+      <span class="cmd-grp cmd-hist">
         <button class="hb" data-hist="-1" title="Zurück (Alt+←)"${HIST[i].idx<=0?' disabled':''}>◄</button>
         <button class="hb" data-hist="1" title="Vorwärts (Alt+→)"${HIST[i].idx>=HIST[i].stack.length-1?' disabled':''}>►</button>
         <button class="hb" data-hist="up" title="Eine Ebene hoch (Rücktaste)"${!t.path?' disabled':''}>▲</button>
       </span>
-      <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
-      <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
-      <span class="cmd-views">
+      <span class="cmd-grp cmd-loc">
+        <select onchange="cmdSetRoot(${i}, this.value)">${rootSel}</select>
+        <span class="cmd-path" title="/${esc(t.path)}">${cmdBreadcrumb(t)}</span>
+      </span>
+      <span class="cmd-head-flex"></span>
+      <span class="cmd-grp cmd-views">
         ${['details','liste','kacheln','galerie'].map(v=>`<button class="va ${cmdView_(t)===v?'on':''}" data-view="${v}" title="${ {details:'Details',liste:'Liste',kacheln:'Kacheln',galerie:'Galerie'}[v] }">${ {details:ICO.vDetails,liste:ICO.vList,kacheln:ICO.vTiles,galerie:ICO.vGallery}[v] }</button>`).join('')}
       </span>
-      <span class="cmd-quick">
+      <span class="cmd-grp cmd-quick">
         <button class="qa" data-qa="upload" title="Dateien hochladen (Bulk, große Dateien ok)">${ICO.upload}</button>
         <button class="qa" data-qa="newmd" title="Neue Markdown-Datei">${ICO.newmd}</button>
         <button class="qa" data-qa="mkdir" title="Neuer Ordner">${ICO.mkdir}</button>
-        ${CMD.clip?`<button class="qa" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">${ICO.paste}</button>`:''}
+        ${CMD.clip?`<button class="qa qa-paste" data-qa="paste" title="Einfügen (${CMD.clip.items.length})">${ICO.paste}</button>`:''}
         <button class="qa" data-qa="link" title="Link zu diesem Ordner kopieren (teilbar im LAN)">${ICO.link}</button>
         <button class="qa" data-qa="reload" title="Neu laden">${ICO.reload}</button>
       </span>

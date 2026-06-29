@@ -426,9 +426,16 @@ body.splitting .cmd-split{background:var(--cyan)}
 .cmd-tab.add:hover{color:var(--gold-bright); background:var(--surface-1)}
 
 /* ── Head (Wurzel-Select + Pfad + Quick-Actions) ── */
-.cmd-head{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-3);
+.cmd-head{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3);
   border-bottom:1px solid var(--bd); min-height:var(--tap)}
 .cmd-panewrap.active .cmd-head{border-bottom-color:var(--bd-active)}
+/* Werkzeug-Gruppen in der Pane-Kopfleiste: dezente Pills, klar getrennt */
+.cmd-head-flex{flex:1 1 0; min-width:8px}
+.cmd-grp{display:inline-flex; align-items:center; flex-shrink:0}
+.cmd-grp.cmd-loc{flex:1 1 auto; min-width:0; gap:var(--space-2)}
+.cmd-grp.cmd-views, .cmd-grp.cmd-quick{gap:2px; padding:2px; background:#06100f80;
+  border:1px solid var(--bd); border-radius:8px}
+.cmd-views + .cmd-quick{margin-left:var(--space-2)}   /* Trenn-Abstand der zwei Werkzeug-Pills */
 .cmd-head select{background:var(--surface-2); border:1px solid var(--bd); color:var(--cyan);
   border-radius:var(--radius-sm); padding:6px 30px 6px var(--space-3); min-height:var(--tap-sm);
   font-family:'JetBrains Mono',monospace; font-size:13px; cursor:pointer; font-weight:500;
@@ -829,7 +836,7 @@ body.splitting .cmd-split{background:var(--cyan)}
 .ch-f{margin-top:var(--space-3); text-align:center; font-size:11px; color:var(--ash); cursor:pointer}
 
 /* ── Ordner-Ansichten (data-view auf .cmd-list) ── */
-.cmd-views{display:flex; gap:2px; margin-left:auto}
+.cmd-views{display:flex; gap:2px}
 .va{width:28px; height:26px; display:flex; align-items:center; justify-content:center; background:transparent;
   border:1px solid transparent; border-radius:var(--radius-sm); color:var(--ash); cursor:pointer; transition:.15s}
 .va:hover{color:var(--cyan); border-color:var(--bd)}
