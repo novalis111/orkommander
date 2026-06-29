@@ -2710,6 +2710,88 @@ async def fs_stat(root: str, path: str) -> JSONResponse:
     })
 
 
+# ── Sidecar-Meta-Layer (Fundament W0.2) ──
+# Foto-/Datei-Metadaten (Rating/Tags/Caption/Notiz/KI-Flag) als portable Sidecar
+# NEBEN der Datei: SSOT, sync-bar (Nextcloud), übersteht Verschieben mit der Datei.
+# Industry-Standard wie Lightroom/digiKam. Cache-Index (semantic.db) ist nur abgeleitet.
+SIDECAR_SUFFIX = ".orko.json"
+
+
+def _sidecar_path(target: Path) -> Path:
+    """Sidecar-Pfad neben der Datei: <datei>.orko.json (im selben Verzeichnis)."""
+    return target.with_name(target.name + SIDECAR_SUFFIX)
+
+
+def _sidecar_read(target: Path) -> dict:
+    """Liest die Sidecar-Meta (leeres dict wenn keine da / kaputt — fail-soft)."""
+    sc = _sidecar_path(target)
+    if not sc.is_file():
+        return {}
+    try:
+        return json.loads(sc.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _sidecar_write(target: Path, meta: dict) -> None:
+    """Schreibt die Sidecar-Meta atomar (tmp+replace). Leeres dict -> Sidecar löschen."""
+    sc = _sidecar_path(target)
+    if not meta:
+        sc.unlink(missing_ok=True)
+        return
+    tmp = sc.with_name(sc.name + ".tmp")
+    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(sc)
+
+
+def _xmp_rating_sync(target: Path, rating: int) -> None:
+    """Schreibt Rating zusätzlich ins XMP der Datei (Lightroom/digiKam-Interop), wenn
+    exiftool da ist. Fail-soft: ohne exiftool oder bei Fehler bleibt die JSON-Sidecar SSOT."""
+    if not shutil.which("exiftool"):
+        return
+    import subprocess
+    try:
+        subprocess.run(
+            ["exiftool", "-overwrite_original", f"-XMP:Rating={int(rating)}", str(target)],
+            capture_output=True, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+@app.get(f"{ROOT}/api/sidecar/get")
+async def sidecar_get(root: str = "", path: str = "") -> JSONResponse:
+    """Liest die Sidecar-Meta einer Datei (Rating/Tags/Caption/Notiz/KI-Flag)."""
+    target = _safe(root, path)
+    if not target.exists():
+        raise HTTPException(404, "Nicht gefunden")
+    return JSONResponse({"meta": _sidecar_read(target)})
+
+
+@app.post(f"{ROOT}/api/sidecar/set")
+async def sidecar_set(root: str = Form(...), path: str = Form(...),
+                      meta: str = Form(...)) -> JSONResponse:
+    """Setzt die Sidecar-Meta (merge in bestehende). `meta` ist ein JSON-Objekt.
+    Rating wird zusätzlich ins XMP gespiegelt (exiftool, fail-soft). SSOT bleibt die JSON-Sidecar."""
+    target = _safe(root, path)
+    if not target.is_file():
+        raise HTTPException(404, "Keine Datei")
+    try:
+        patch = json.loads(meta)
+        if not isinstance(patch, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "meta muss ein JSON-Objekt sein")
+    cur = _sidecar_read(target)
+    cur.update(patch)
+    # Leere Werte (None/"") entfernen sauberen Schlüssel
+    cur = {k: v for k, v in cur.items() if v not in (None, "", [], {})}
+    _sidecar_write(target, cur)
+    if "rating" in patch and isinstance(patch["rating"], int):
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, lambda: _xmp_rating_sync(target, patch["rating"]))
+    return JSONResponse({"meta": cur})
+
+
 @app.post(f"{ROOT}/api/fs/save")
 async def fs_save(root: str = Form(...), path: str = Form(...),
                   content: str = Form("")) -> JSONResponse:    # leerer Inhalt ist erlaubt
