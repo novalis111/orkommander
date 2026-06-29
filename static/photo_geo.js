@@ -163,6 +163,10 @@ async function photoGeoRender(container, ctx) {
 
   const grenzen = [];
   const aktuellerRel = ctx.currentRel || '';
+  // Marker + Icons am Container ablegen, damit photoGeoHighlight() den aktiven Pin später
+  // OHNE Karten-Neubau umschalten kann (Bildwechsel via Filmstrip/Pfeile lässt Karte stehen).
+  container._geoMarkers = [];
+  container._geoIcons = { standard: standardIcon, aktiv: aktivIcon };
 
   for (const punkt of punkte) {
     const lat = parseFloat(punkt.lat);
@@ -178,6 +182,7 @@ async function photoGeoRender(container, ctx) {
       icon: istAktuell ? aktivIcon : standardIcon,
       title: punkt.rel
     });
+    container._geoMarkers.push({ marker, rel: punkt.rel });
 
     // Thumbnail-URL aufbauen
     const bildPfad = ctx.dirPath
@@ -227,4 +232,22 @@ async function photoGeoRender(container, ctx) {
       karte.invalidateSize();
     });
   });
+}
+
+/**
+ * Aktiven Pin umschalten OHNE die Karte neu zu bauen (Bildwechsel via Filmstrip/Pfeile).
+ * container = dieselbe Karte-DOM (mit _geoMarkers/_geoIcons aus photoGeoRender).
+ * currentRel = relativer Pfad/Dateiname des jetzt aktiven Bildes.
+ */
+function photoGeoHighlight(container, currentRel) {
+  if (!container || !container._geoMarkers || !container._geoIcons) return;
+  const cur = currentRel || '';
+  const ist = (rel) => cur === rel || cur.endsWith('/' + rel) || rel.endsWith('/' + cur);
+  let aktiv = null;
+  for (const { marker, rel } of container._geoMarkers) {
+    const an = ist(rel);
+    marker.setIcon(an ? container._geoIcons.aktiv : container._geoIcons.standard);
+    if (an) aktiv = marker;
+  }
+  if (aktiv) { aktiv.openPopup(); if (aktiv.setZIndexOffset) aktiv.setZIndexOffset(1000); }
 }

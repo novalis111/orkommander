@@ -2215,6 +2215,15 @@ body.pv-active{overflow:hidden}
 .pv-tb-btn:hover kbd{opacity:.9; color:var(--cyan); border-color:var(--cyan-dim)}
 .pv-tb-hint{font-size:9px; color:var(--ash); opacity:.55; padding:5px 2px 1px; line-height:1.4;
   font-family:'JetBrains Mono',monospace}
+/* Prominenter Primär-Button (Herunterladen) — volle Breite, betont */
+.pv-tb-btn.pv-tb-primary{width:100%; justify-content:center; gap:8px; margin-bottom:5px;
+  color:var(--cyan); border-color:var(--cyan-dim); background:rgba(29,110,110,.18); font-size:12px}
+.pv-tb-btn.pv-tb-primary:hover{color:#04100f; background:linear-gradient(180deg,var(--cyan),var(--cyan-dim));
+  border-color:var(--cyan); box-shadow:0 0 16px #5fe3d844}
+/* Gruppen-Label-Hinweis (z.B. „0–5 · Taste X verwirft") */
+.pv-grp-hint{text-transform:none; letter-spacing:0; opacity:.7; font-size:9px; font-weight:400; margin-left:4px}
+.pv-grp-hint b{color:var(--ember); font-weight:700}
+.pv-rate.pv-rate-rej .pv-star{filter:grayscale(.6); opacity:.5}   /* verworfen → Bewertung gedämpft */
 
 /* ── Diashow: Ken-Burns-Zoom, Timer-Balken, Crossfade ── */
 .pv-slidebar{position:absolute; top:0; left:0; height:3px; width:0; z-index:var(--z-local-5);

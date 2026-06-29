@@ -3552,12 +3552,11 @@ function cmdPhotoViewerRender(){
       </div>
       <div class="pv-tb-body">
         <div class="pv-tb-group">
-          <div class="pv-tb-grp-label">Bewerten</div>
+          <div class="pv-tb-grp-label">Bewerten <span class="pv-grp-hint">0–5 · Taste X verwirft${reject?' · <b>verworfen</b>':''}</span></div>
           <div class="pv-tb-rate-row">
-            <span class="pv-rate" data-pv-rate title="Bewerten (Tasten 0–5)">
+            <span class="pv-rate${reject?' pv-rate-rej':''}" data-pv-rate title="Bewerten (Tasten 0–5) · X verwirft">
               ${[1,2,3,4,5].map(n=>`<button class="pv-star${n<=rate?' on':''}" data-star="${n}" title="${n} Stern${n>1?'e':''} (${n})">★</button>`).join('')}
             </span>
-            <button class="pv-rej-btn${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕</button>
           </div>
         </div>
         <div class="pv-tb-sep"></div>
@@ -3603,22 +3602,23 @@ function cmdPhotoViewerRender(){
         <div class="pv-tb-sep"></div>
         <div class="pv-tb-group">
           <div class="pv-tb-grp-label">Bearbeiten</div>
+          <button class="pv-tb-btn pv-tb-primary" data-pv="download" title="Original herunterladen">⬇ Herunterladen</button>
           <div class="pv-tb-grid2">
             <button class="pv-tb-btn" data-pv="rotate-l" title="90° links drehen + speichern">↺ Links</button>
             <button class="pv-tb-btn" data-pv="rotate-r" title="90° rechts drehen + speichern">↻ Rechts</button>
             <button class="pv-tb-btn${PV.cropActive?' on':''}" data-pv="crop" title="Zuschneiden">✂ Crop</button>
             <button class="pv-tb-btn" data-pv="tool-gray" title="Graustufen">◑ Grau</button>
           </div>
-          <div class="pv-tb-hint">Pfeile/Leertaste = blättern · Tab = Chrome aus</div>
           <details class="pv-tb-more">
             <summary>mehr…</summary>
             <div class="pv-tb-grid2">
               <button class="pv-tb-btn" data-pv="tool-webp" title="Als WebP speichern">⬡ WebP</button>
               <button class="pv-tb-btn" data-pv="tool-strip-exif" title="EXIF entfernen">⊘ EXIF</button>
               <button class="pv-tb-btn" data-pv="tool-ocr" title="Text erkennen (OCR)">Ⓣ OCR</button>
-              <button class="pv-tb-btn" data-pv="download" title="Herunterladen">⬇ Save</button>
+              <button class="pv-tb-btn${reject?' on':''}" data-pv="reject" title="Verwerfen (X)">✕ Verwerfen</button>
             </div>
           </details>
+          <div class="pv-tb-hint">Pfeile/Leertaste = blättern · Tab = Chrome aus</div>
         </div>
         <div class="pv-tb-sep"></div>
         <div class="pv-tb-group">
@@ -3750,10 +3750,25 @@ function pvGo(delta){
   if(PV.mapLoading) return;   // Karte lädt im Vordergrund -> kein Durchblättern (sieht man nicht)
   const vis=pvVisibleIdxs(); if(!vis.length) return;
   let pos=vis.indexOf(PV.idx); if(pos<0) pos=0;
-  pos=(pos+delta+vis.length)%vis.length; PV.idx=vis[pos];
+  pos=(pos+delta+vis.length)%vis.length; pvNavTo(vis[pos]);
+}
+// Zentrale Bild-Navigation. Bei OFFENER Karte NUR Bild+Status nachladen (Karte bleibt
+// stehen — kein Leaflet-Neubau, kein Tile-Reload bei jedem Filmstrip-Klick). Sonst voll rendern.
+function pvNavTo(idx){
+  PV.idx=idx;
   pvResetView(); PV._full=false; PV._fullLoading=false; PV.exif=PV.hist=PV.meta=null;
-  cmdPhotoViewerRender();
-  pvPreloadNeighbors();   // nächste/vorige Vorschau vorausladen (flüssig über Mounts)
+  if(PV.mapView){
+    const img=$('#photo-viewer [data-pv-img]'); if(img){ img.src=pvPreviewUrl(); }
+    const c=pvCur(); const t=$('#photo-viewer .pv-title'); if(t){ t.textContent=String(c.rel).split('/').pop(); }
+    const cnt=$('#photo-viewer .pv-count'); if(cnt){ cnt.innerHTML=`${PV.idx+1}<i>/</i>${PV.list.length}`; }
+    cmdPvLoadMeta();          // EXIF/Sterne/Badge fürs neue Bild
+    cmdPvFilmstrip();         // Filmstrip-Markierung mitziehen
+    if(typeof photoGeoHighlight==='function'){ const cont=$('#photo-viewer [data-pv-mapview]');
+      if(cont) photoGeoHighlight(cont, String(c.rel).split('/').pop()); }   // aktiven Pin umschalten, Karte bleibt
+  } else {
+    cmdPhotoViewerRender();
+  }
+  pvPreloadNeighbors();
 }
 
 // ── Diashow: Auto-Advance mit Ken-Burns-Zoom, Crossfade-Wechsel + Timer-Balken. ──
@@ -3951,7 +3966,7 @@ function cmdPvFilmstrip(){
     </button>`;
   }).join('');
   const frames=[...film.querySelectorAll('.pv-frame')];
-  frames.forEach(f=> f.onclick=()=>{ PV.idx=+f.dataset.fidx; pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); });
+  frames.forEach(f=> f.onclick=()=>{ pvNavTo(+f.dataset.fidx); });   // zentrale Nav (Karte bleibt bei aktiver Map stehen)
   // ── Apple-Dock-Magnify: Frames nahe dem Cursor wachsen abgestuft (nur im Strip-Modus) ──
   if(PV.filmMode==='strip'){
     const R=190, MAX=0.6;                    // Einflussradius px · max +60% Vergrößerung
@@ -4096,12 +4111,7 @@ function cmdPvRenderMap(){
     // Pin-Klick: Bild wechseln, KARTE BLEIBT OFFEN (Owner). Nur Bild+Status nachladen,
     // Karte nicht neu rendern -> kein Flackern, kein Verlust der Karten-Position.
     onPick:(rel)=>{ const full=dir?(dir+'/'+rel):rel; const ix=PV.list.findIndex(x=>x.rel===full);
-      if(ix<0) return;
-      PV.idx=ix; pvResetView(); PV._full=false; PV.exif=PV.hist=PV.meta=null;
-      const img=$('#photo-viewer [data-pv-img]'); if(img){ img.src=pvPreviewUrl(); }
-      const c2=pvCur(); const t=$('#photo-viewer .pv-title'); if(t){ t.textContent=String(c2.rel).split('/').pop(); }
-      cmdPvLoadMeta();        // EXIF/Sterne/Badge für das neue Bild
-      cmdPvFilmstrip();       // Filmstrip-Markierung mitziehen
+      if(ix>=0) pvNavTo(ix);   // Bild wechseln, Karte bleibt stehen + Pin-Highlight (zentral)
     } });
   if(p&&p.then){ p.then(done).catch(done); } else { done(); }
 }
