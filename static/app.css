@@ -1811,10 +1811,14 @@ body.pv-active{overflow:hidden}
 .pv-rejected .pv-img{opacity:.5; filter:grayscale(.45)}
 
 /* — Topbar — auto-hide, 3 Zonen: Titel | Bewertung | Werkzeuge — */
-.pv-top{position:relative; z-index:var(--z-local-8); display:flex; align-items:center; gap:var(--space-4);
-  padding:11px 18px; min-height:56px;
-  background:linear-gradient(180deg, rgba(6,10,11,.92) 0%, rgba(6,10,11,.55) 70%, transparent 100%);
+/* Topbar SCHWEBT über dem Bild (absolute), nimmt KEINEN Layout-Platz — sonst „verdrängt"
+   sie das Bild nach unten und gezoomte Bilder wirken oben abgeschnitten. pointer-events:none
+   am Container (Buttons reaktivieren), damit das Bild darunter voll greifbar bleibt. */
+.pv-top{position:absolute; top:0; left:0; right:0; z-index:var(--z-local-8); display:flex;
+  align-items:center; gap:var(--space-4); padding:11px 18px; min-height:56px; pointer-events:none;
+  background:linear-gradient(180deg, rgba(6,10,11,.85) 0%, rgba(6,10,11,.4) 60%, transparent 100%);
   transition:transform .25s ease, opacity .25s ease}
+.pv-top button, .pv-top .pv-top-r, .pv-top .pv-top-l{pointer-events:auto}
 .pv-top-l{display:flex; align-items:baseline; gap:12px; min-width:0; flex:1}
 .pv-title{font-family:'Cinzel',serif; font-weight:700; font-size:17px; color:var(--gold-bright);
   letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46vw;
@@ -2160,6 +2164,32 @@ body.pv-active{overflow:hidden}
   text-shadow:none; box-shadow:0 0 16px #5fe3d855, inset 0 0 0 1px #5fe3d8}
 .pv-tb-grid2{display:grid; grid-template-columns:1fr 1fr; gap:5px}
 .pv-tb-grid2 .pv-tb-btn{width:auto; padding:7px 8px; justify-content:center; gap:5px; font-size:11px}
+.pv-tb-seg-3{grid-template-columns:repeat(3,1fr)}
+/* Bearbeiten: EINE Icon-Reihe (Matrix-Style), die wichtigsten Aktionen */
+.pv-tb-iconrow{display:grid; grid-template-columns:repeat(5,1fr); gap:0;
+  border:1px solid var(--cyan-dim); border-radius:8px; overflow:hidden; background:#040a0b;
+  box-shadow:inset 0 0 18px #0008, 0 0 14px #5fe3d814}
+.pv-tb-icon{appearance:none; background:transparent; border:none; border-right:1px solid #0f3a3d77;
+  color:var(--cyan-dim); cursor:pointer; padding:9px 0; font-size:16px; line-height:1; transition:.14s}
+.pv-tb-icon:last-child{border-right:none}
+.pv-tb-icon:hover{color:var(--cyan); background:rgba(29,110,110,.2); text-shadow:0 0 9px #5fe3d8aa}
+.pv-tb-icon.on{color:#04100f; background:linear-gradient(180deg,var(--cyan),var(--cyan-dim)); box-shadow:inset 0 0 0 1px #5fe3d8}
+/* Haupt-„Mehr"-Collapse (Ansehen/KI/Konvertieren/Filmstreifen) */
+.pv-tb-more-main{margin-top:4px; border-top:1px solid var(--bd); padding-top:6px}
+.pv-tb-more-main>summary{font-size:11px; letter-spacing:.06em; color:var(--cyan-dim); padding:7px 4px;
+  text-transform:uppercase; font-family:'JetBrains Mono',monospace; cursor:pointer; user-select:none; list-style:none}
+.pv-tb-more-main>summary::-webkit-details-marker{display:none}
+.pv-tb-more-main>summary::before{content:'▸ '; transition:.14s}
+.pv-tb-more-main[open]>summary::before{content:'▾ '}
+.pv-tb-more-main>summary:hover{color:var(--cyan)}
+.pv-tb-more-main[open]>.pv-tb-group{animation:pv-fade-in .2s ease}
+/* Filmstreifen-Settings: Label + Segment je Zeile, sauber ausgerichtet (Matrix-Style). */
+.pv-tb-film{gap:6px}
+.pv-film-row{display:flex; align-items:center; gap:8px}
+.pv-film-key{flex:0 0 50px; font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--ash); opacity:.7}
+.pv-film-row .pv-tb-seg{flex:1}
+.pv-film-row .pv-seg-btn{font-size:14px; padding:6px 0}
 .pv-tb-more{margin-top:5px}
 .pv-tb-more summary{list-style:none; cursor:pointer; font-family:'JetBrains Mono',monospace;
   font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--cyan-dim);
@@ -2263,3 +2293,20 @@ body.pv-active{overflow:hidden}
 .pv-mini-btn:hover{color:var(--cyan); background:rgba(29,110,110,.2); box-shadow:0 0 12px #5fe3d833}
 .pv-mini-count{font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--ash); padding:0 6px; white-space:nowrap}
 .pv-mini-x{font-size:14px; color:var(--cyan-dim)}
+
+/* Speichern-Dialog für Bild-Edits (Überschreiben / Als Kopie / Abbrechen + Merken). */
+.pv-save-dlg .pv-cf-box{width:min(440px,92vw); background:linear-gradient(160deg,#0d2024,#070f10);
+  border:1px solid var(--cyan-dim); border-radius:14px; padding:22px 24px;
+  box-shadow:0 30px 90px #000d, 0 0 40px #5fe3d822; animation:pv-fade-in .2s ease}
+.pv-cf-h{font-family:'Cinzel',serif; font-size:18px; color:var(--gold-bright); margin-bottom:8px}
+.pv-cf-t{font-family:'JetBrains Mono',monospace; font-size:12.5px; color:var(--parch); line-height:1.5; margin-bottom:16px}
+.pv-cf-remember{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ash);
+  cursor:pointer; margin-bottom:18px; user-select:none}
+.pv-cf-remember input{accent-color:var(--cyan); width:15px; height:15px; cursor:pointer}
+.pv-cf-bar{display:flex; justify-content:flex-end; gap:9px; flex-wrap:wrap}
+.pv-cf-btn{font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:600; cursor:pointer;
+  padding:9px 16px; border-radius:9px; background:transparent; border:1px solid var(--bd); color:var(--ash); transition:.14s}
+.pv-cf-btn:hover{color:var(--parch); border-color:var(--ash)}
+.pv-cf-btn.pv-cf-primary{background:rgba(29,110,110,.22); border-color:var(--cyan-dim); color:var(--cyan)}
+.pv-cf-btn.pv-cf-primary:hover{color:#04100f; background:linear-gradient(180deg,var(--cyan),var(--cyan-dim));
+  border-color:var(--cyan); box-shadow:0 0 16px #5fe3d855}
