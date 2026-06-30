@@ -1179,8 +1179,11 @@ function cmdFavMenu(i){
   document.querySelector('#fav-menu')?.remove();
   const t=tab(i);
   const hereLeaf=(t.path? t.path.split('/').pop() : '') || t.root;
-  // Schicht-Zustand: Favoriten by default OFFEN, Verlauf + Mounts EINGEKLAPPT (Owner-Vision).
-  const layers = _fmLayers() || {fav:true, rec:false, mnt:false};
+  // Schicht-Zustand: Favoriten IMMER offen beim Öffnen (Owner-Vision) — sonst überspringt die
+  // Pfeiltasten-Navigation die Favoriten-Zeilen unsichtbar, sobald „fav" mal zugeklappt+persistiert
+  // wurde, und der Cursor landet beim nächsten Header (Verlauf/Mounts) statt beim Ziel-Favoriten.
+  // Verlauf + Mounts bleiben wie gewohnt persistiert (default eingeklappt).
+  const layers = Object.assign({fav:true, rec:false, mnt:false}, _fmLayers()||{}, {fav:true});
   const m=document.createElement('div'); m.id='fav-menu'; m.className='cmd-pal-ov';
   m.innerHTML=`<div class="cp-box fm-box fm-cockpit">
     <div class="fm-head"><span class="fm-q-ic">⌖</span><input id="fm-q" placeholder="Tippen filtert alles — Favorit · Verlauf · Mount…" autocomplete="off" spellcheck="false"></div>
