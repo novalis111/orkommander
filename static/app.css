@@ -1890,17 +1890,26 @@ body.pv-active{overflow:hidden}
 
 /* LINKER Stack: Toolbox (oben) + Info + Histogramm — vertikal gestapelt, kompakt, Matrix-Style.
    Endet über dem Filmstrip. Im no-chrome-Modus (Tab) weg. */
-/* ══ MOSAIK (Masonry): Glas-Kacheln am linken Rand statt Scroll-Wurst ══
-   CSS-Multicol packt die Kacheln dicht in 2 schmale Spalten (break-inside:avoid hält jede
-   Kachel zusammen). Translucent + Matrix-Schimmer. Bei schmalem Viewport 1 Spalte. */
+/* ══ MOSAIK: „Werkzeuge" (größte Box) IMMER linke Spalte, übrige Boxen rechts als Stapel ══
+   Translucent Glas-Kacheln, Matrix-Schimmer. Zwei feste Flex-Spalten — Toolbox links, der
+   Rest-Container rechts. Bei schmalem Viewport klappt der Rest unter die Werkzeuge. */
 .pv-lstack{position:absolute; top:64px; left:14px; bottom:var(--pv-strip-h); z-index:var(--z-local-9);
-  width:456px; max-width:42vw; overflow-x:visible; overflow-y:hidden; pointer-events:none}
-/* Flex-Spalten-Wrap statt CSS-Multicol: Boxen stapeln in Spalte 1 von oben; ist sie voll
-   (feste lstack-Höhe), wrappt die nächste Box in Spalte 2. Vorteil ggü. Multicol: Kinder
-   respektieren ihre max-height + interne Scroll-Bodies (Toolbox bleibt gedeckelt). */
-.pv-mosaic{display:flex; flex-flow:column wrap; align-content:flex-start; gap:10px}
-.pv-mosaic>*{pointer-events:auto; width:218px; flex:0 0 auto}
-@media (max-width:1180px){ .pv-lstack{width:228px} }
+  width:456px; max-width:44vw; overflow-x:visible; overflow-y:hidden; pointer-events:none}
+.pv-mosaic2{display:flex; flex-direction:row; align-items:flex-start; gap:10px; height:100%}
+.pv-mosaic2>*{pointer-events:auto}
+/* Linke Spalte: Werkzeuge, feste Breite, volle Höhe (Body scrollt intern). */
+.pv-mcol-tools{flex:0 0 218px; width:218px; max-height:100%}
+/* Rechte Spalte: übrige Kacheln (KI-Panel, Histogramm, Info) untereinander gestapelt. */
+.pv-mcol-rest{flex:0 0 218px; width:218px; display:flex; flex-direction:column; gap:10px;
+  max-height:100%; overflow-y:auto; overflow-x:visible; scrollbar-width:thin}
+.pv-mcol-rest>*{flex:0 0 auto}
+/* Ist die Toolbox ausgeblendet (nicht .open), kollabiert ihre Spalte → Rest rückt nach links. */
+.pv-mosaic2:has(.pv-toolbox:not(.open)) .pv-mcol-tools{flex:0 0 0; width:0; overflow:hidden}
+@media (max-width:1180px){
+  .pv-lstack{width:228px}
+  .pv-mosaic2{flex-direction:column; flex-wrap:nowrap; overflow-y:auto}
+  .pv-mcol-tools, .pv-mcol-rest{flex:0 0 auto; width:218px; max-height:none}
+}
 .pv-nochrome .pv-lstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
 
 /* ── Einheitliche Glas-Kachel (alle Boxen im Mosaik) ── */

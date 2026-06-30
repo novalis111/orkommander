@@ -3933,7 +3933,8 @@ function pvToolPanelOpen(id){
   const meta=PV_TOOL_PROMPT[id]; const tool=PV_IMAGE_TOOLS.find(t=>t.id===id);
   let el=$('#pv-toolpanel');
   if(!el){ el=document.createElement('div'); el.id='pv-toolpanel'; el.className='pv-toolpanel pv-tile';
-    ($('[data-pv-lstack]')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
+    // In die RECHTE Mosaik-Spalte (neben „Werkzeuge"), vorn. Fallbacks falls Struktur fehlt.
+    ($('[data-pv-rest]')||$('[data-pv-lstack]')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
   el.className='pv-toolpanel pv-tile'+(pvTileCol('ki')?' collapsed':'');
   el.innerHTML=`<div class="pv-tile-h pv-tp-h" data-tilehead="ki">
       <span class="pv-tile-t">${tool?tool.icon:'✨'} ${esc(tool?tool.label:id)}</span>
@@ -4187,12 +4188,11 @@ function cmdPhotoViewerRender(){
       </div>
     </header>
 
-    <!-- LINKS: MOSAIK aus Glas-Kacheln (Masonry, translucent, Matrix-Schimmer). Jede Kachel
-         hat einen einheitlichen Kopf mit ▾ (einklappen) + ✕ (ausblenden). Reihenfolge: Toolbox,
-         KI-Panel (wird per pvToolPanelOpen vorn eingefügt), Histogramm, Info(EXIF zuletzt → kein
-         Springen beim Nachladen). -->
-    <div class="pv-lstack pv-mosaic" data-pv-lstack>
-      <aside class="pv-tile pv-toolbox${PV.toolboxOpen?' open':''}${pvTileCol('tools')?' collapsed':''}" data-pv-toolbox data-tile="tools">
+    <!-- LINKS: Werkzeuge (größte Box) IMMER eigene linke Spalte; rechts daneben stapeln sich die
+         übrigen Glas-Kacheln als Mosaik (KI-Panel wird per pvToolPanelOpen in .pv-mcol-rest vorn
+         eingefügt; Histogramm, Info zuletzt → kein Springen beim EXIF-Nachladen). -->
+    <div class="pv-lstack pv-mosaic2" data-pv-lstack>
+      <aside class="pv-tile pv-toolbox pv-mcol-tools${PV.toolboxOpen?' open':''}${pvTileCol('tools')?' collapsed':''}" data-pv-toolbox data-tile="tools">
         <div class="pv-tile-h" data-tilehead="tools">
           <span class="pv-tile-t">⚙ Werkzeuge</span>
           <span class="pv-tile-acts">
@@ -4202,8 +4202,10 @@ function cmdPhotoViewerRender(){
         </div>
         <div class="pv-tb-body pv-tile-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
       </aside>
-      <aside class="pv-tile pv-panel${pvTileCol('hist')?' collapsed':''}" data-pv-panel data-tile="hist" style="display:${PV.showPanel?'flex':'none'}"></aside>
-      <div class="pv-tile pv-info${pvTileCol('info')?' collapsed':''}" data-pv-info data-tile="info" style="display:${PV.showInfo?'block':'none'}"></div>
+      <div class="pv-mcol-rest" data-pv-rest>
+        <aside class="pv-tile pv-panel${pvTileCol('hist')?' collapsed':''}" data-pv-panel data-tile="hist" style="display:${PV.showPanel?'flex':'none'}"></aside>
+        <div class="pv-tile pv-info${pvTileCol('info')?' collapsed':''}" data-pv-info data-tile="info" style="display:${PV.showInfo?'block':'none'}"></div>
+      </div>
     </div>
 
     <!-- RECHTS: das große Viewport-Widget (Karte; später Timeline/Places) — endet über dem Filmstrip. -->
