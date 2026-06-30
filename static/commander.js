@@ -765,6 +765,14 @@ function cmdCycleTab(i, delta){
   p.at=(p.at+delta+p.tabs.length)%p.tabs.length;
   cmdActivateTab(i); cmdRender(i);
 }
+// Läuft die App als installierte PWA (display:standalone)? Nur dann reicht der Browser
+// Strg+W/Strg+T an die App durch — im normalen Tab fängt sie der Browser ab (geschützt).
+function cmdIsStandalone(){
+  try{ return window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: window-controls-overlay)').matches
+    || navigator.standalone === true; }   // iOS-Safari-Heimbildschirm
+  catch(e){ return false; }
+}
 function cmdCloseTab(i, ti){ const p=CMD.panes[i];
   if(ti==null) ti=p.at;   // ohne Index: aktiven Tab schließen (Tastatur)
   _pushClosed(i, p.tabs[ti]);
@@ -2316,8 +2324,11 @@ function cmdKeys(ev){
   if(ev.altKey && k==='.'){ ev.preventDefault(); cmdCycleTab(i, +1); return; }            // Alt+. = nächster Tab
   if(ev.altKey && k===','){ ev.preventDefault(); cmdCycleTab(i, -1); return; }            // Alt+, = voriger Tab
   if(ev.altKey && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }    // Alt+Shift+T = wiederherstellen
-  if(mod && !ev.shiftKey && (k==='w'||k==='W')){ ev.preventDefault(); cmdCloseTab(i); return; }         // Strg+W (PWA-Bonus)
-  if(mod && ev.shiftKey && (k==='t'||k==='T')){ ev.preventDefault(); cmdReopenTab(); return; }          // Strg+Shift+T (PWA-Bonus)
+  // Strg+W / Strg+Shift+T: NUR als installierte PWA (standalone) — dort reicht der Browser sie
+  // durch. Im normalen Tab fängt sie der Browser ab; KEIN preventDefault/No-op hier, sonst würde
+  // Strg+W BEIDES tun (Cockpit-Tab + Browser-Tab). Im Tab also gar nicht anfassen.
+  if(mod && !ev.shiftKey && (k==='w'||k==='W') && cmdIsStandalone()){ ev.preventDefault(); cmdCloseTab(i); return; }
+  if(mod && ev.shiftKey && (k==='t'||k==='T') && cmdIsStandalone()){ ev.preventDefault(); cmdReopenTab(); return; }
   if(mod && ev.shiftKey && (k==='f'||k==='F')){ ev.preventDefault(); cmdSearch(i); return; }   // rekursive Suche
   if(mod && ev.shiftKey && (k==='i'||k==='I')){ ev.preventDefault(); cmdPhotoSearchPane(i); return; }  // semantische Foto-Suche
   if(mod && !ev.shiftKey && (k==='b'||k==='B')){ ev.preventDefault(); cmdBranchView(i); return; }  // Strg+B = rekursive Bild-Ansicht (Branch-View)

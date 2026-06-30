@@ -4833,6 +4833,16 @@ async def favicon() -> FileResponse:
     return FileResponse(str(STATIC / "img" / "favicon.ico"), media_type="image/x-icon")
 
 
+# PWA-Manifest: auch unter ROOT erreichbar (der <link> zeigt auf static/, aber Smoke/Tools
+# fragen gern /manifest.webmanifest direkt). Korrekter media-type für Installierbarkeit.
+@app.get("/manifest.webmanifest")
+@app.get(f"{ROOT}/manifest.webmanifest")
+async def web_manifest() -> FileResponse:
+    return FileResponse(
+        str(STATIC / "manifest.webmanifest"), media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"})
+
+
 # statische Assets (Hero-Image, css/js) unter ROOT/static
 app.mount(f"{ROOT}/static", StaticFiles(directory=str(STATIC)), name="static")
 
