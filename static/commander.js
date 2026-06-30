@@ -3798,8 +3798,10 @@ function cmdPhotoViewerRender(){
         </div>
         <div class="pv-tb-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
       </aside>
-      <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
       <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
+      <!-- Info(EXIF) als LETZTES Element: lädt async nach, sein Höhen-Wachstum verschiebt nichts
+           darunter → kein „Springen" der Boxen beim Bildwechsel. -->
+      <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
     </div>
 
     <!-- RECHTS: das große Viewport-Widget (Karte; später Timeline/Places) — endet über dem Filmstrip. -->

@@ -1901,9 +1901,10 @@ body.pv-active{overflow:hidden}
 .pv-rstack:empty, .pv-rstack:not(:has(>*:not([style*="display:none"]))){pointer-events:none}
 .pv-rstack>*{pointer-events:auto}
 .pv-nochrome .pv-rstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
-/* Info-Box: KEIN Scroll — voller EXIF-Inhalt sichtbar (content-Höhe). Bekommt im Stack
-   Vorrang; die Toolbox darüber schrumpft stattdessen (sie hat eigenen Body-Scroll). */
-.pv-info{flex:0 0 auto;
+/* Info-Box: KEIN Scroll — voller EXIF-Inhalt sichtbar (content-Höhe). Steht als LETZTES
+   im Stack, damit ihr async-Nachladen nichts darunter verschiebt. min-height reserviert den
+   typischen Platz, damit auch die Box selbst beim Wechsel kaum springt. */
+.pv-info{flex:0 0 auto; min-height:54px;
   background:rgba(6,12,13,.62); border:1px solid var(--bd); border-right:2px solid var(--cyan);
   border-radius:11px; padding:13px 15px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 10px 34px #000a;
   animation:pv-fade-in .2s ease}
