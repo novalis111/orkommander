@@ -67,5 +67,11 @@ Caching das Dev stoert), Icon-Set, `<link rel=manifest>` in index.html, `Ctrl+W`
 (greift nur im standalone-Mode, im Browser-Tab harmloser No-op). Installierbar = „App-Gefuehl"
 + behebt Strg+W. **NICHT** voll-offline (Tool braucht Server-Backend) — nur App-Shell.
 
-**Status:** PWA+Strg+W in Fundament-Welle 0 aufnehmen. Leitivo-Abgrenzung ist verbindliche
-Plan-Leitplanke fuer alle Wellen.
+**Status:** ✅ UMGESETZT + DEPLOYT (Fundament-Welle 0, 2026-06-30). manifest.webmanifest
+(enterprise-grade: id/name/short_name=Orko/display:standalone/display_override/theme/3 Icons
+inkl. maskable), Root-Route `/manifest.webmanifest` (application/manifest+json), Service-Worker
+(network-first App-Shell, kein aggressives Offline-Caching), `<link rel=manifest>`+theme-color
+in index.html. Strg+W (+Strg+Shift+T) greift NUR im standalone-Mode (`cmdIsStandalone()` via
+`matchMedia('(display-mode: standalone)')`) — im Browser-Tab harmloser No-op, KEIN globales
+preventDefault. Live verifiziert: SW aktiviert, Manifest 200, Strg+W schließt Cockpit-Tab nur
+standalone. Leitivo-Abgrenzung bleibt verbindliche Plan-Leitplanke fuer alle Wellen.
