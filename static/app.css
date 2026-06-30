@@ -2009,6 +2009,19 @@ body.pv-active{overflow:hidden}
 .pv-toolpanel.busy::after{content:''; position:absolute; inset:0; border-radius:13px; pointer-events:none;
   box-shadow:inset 0 0 0 1px #d4af6a55; animation:pv-tp-pulse 1.4s ease-in-out infinite}
 @keyframes pv-tp-pulse{0%,100%{opacity:.3} 50%{opacity:.9}}
+/* KI-Render-Fortschritt: echter Balken + Phasentext + elapsed-Uhr (statt mickriger Punkte). */
+.pv-tp-prog{display:flex; flex-direction:column; gap:5px}
+.pv-tp-track{position:relative; height:6px; border-radius:6px; overflow:hidden;
+  background:#06100f; border:1px solid var(--bd)}
+.pv-tp-fill{height:100%; width:0; border-radius:6px; transition:width .5s ease;
+  background:linear-gradient(90deg,var(--cyan-dim),var(--cyan)); box-shadow:0 0 10px #5fe3d855}
+/* Unbestimmte Phase (Kaltstart/Queue): laufender Streifen statt fixer Breite */
+.pv-tp-prog.indet .pv-tp-fill{width:35%; animation:pv-tp-slide 1.3s ease-in-out infinite}
+@keyframes pv-tp-slide{0%{margin-left:-35%} 100%{margin-left:100%}}
+.pv-tp-meta{display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  font-family:'JetBrains Mono',monospace; font-size:10.5px}
+.pv-tp-phase{flex:1; color:var(--cyan); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pv-tp-clock{flex:0 0 auto; color:var(--ash); font-variant-numeric:tabular-nums}
 /* Kacheln transluzent + ins dunkle Theme getönt — überdecken nicht mehr alles, Pins bleiben klar. */
 .pv-mapview .leaflet-tile-pane{opacity:.78; filter:brightness(.7) saturate(.85)}
 /* Offline-Fallback: grobe SVG-Weltkarte als Hintergrund (man sieht zumindest die Kontinente) */

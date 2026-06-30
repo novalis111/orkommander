@@ -979,19 +979,54 @@ async def _run_env(cmd: list[str], env: dict | None = None, timeout: int = 1800)
         raise RuntimeError(f"Exit {proc.returncode}: {tail}")
 
 
-async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path]:
-    """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder."""
+async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str,
+                          job: dict | None = None, out_dir: str | None = None) -> list[Path]:
+    """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder.
+    Setzt (wenn `job` übergeben) laufend job['note']/job['progress'], damit das
+    Frontend echte Phasen ("ComfyUI startet…", "Schritt X/Y") + Fortschritt zeigt.
+    `out_dir` (= params['_out_dir']) legt das Ergebnis NEBEN die Quelldatei (In-Place-Edit);
+    fehlt es, landet es im Default RENDER_DIR/<job> (wie zuvor)."""
     import urllib.parse
     import urllib.request
-    await _ensure_comfyui()                       # Backend on-demand (Power-Jobs)
+
+    def _note(msg, prog=None):
+        if job is not None:
+            job["note"] = msg
+            if prog is not None:
+                job["progress"] = prog
+
+    # ComfyUI kalt? → on-demand hochfahren (kann beim ersten Mal Minuten dauern: Modell-Load).
+    if not _comfy_up():
+        _note("ComfyUI startet… (erstmaliger Modell-Load, das dauert etwas)")
+    await _ensure_comfyui(on_progress=lambda m: _note(m))
+    _note("Auftrag wird übergeben…")
     pid = await asyncio.get_event_loop().run_in_executor(None, _comfy_post, workflow)
     if not pid:
         raise RuntimeError("ComfyUI hat den Auftrag nicht angenommen (Backend nicht erreichbar?).")
-    job_out = RENDER_DIR / job_id; job_out.mkdir(exist_ok=True)
+    # Ergebnis NEBEN die Quelldatei (In-Place-Edit), wenn out_dir gesetzt — sonst Default-Render-Ordner.
+    job_out = Path(out_dir) if out_dir else (RENDER_DIR / job_id)
+    job_out.mkdir(parents=True, exist_ok=True)
+    # Erwartete Step-Zahl aus dem Workflow ziehen (KSampler.steps) für %-Anzeige.
+    total_steps = 0
+    for node in workflow.values():
+        if isinstance(node, dict) and "steps" in (node.get("inputs") or {}):
+            try:
+                total_steps = max(total_steps, int(node["inputs"]["steps"]))
+            except (TypeError, ValueError):
+                pass
+    _note("KI rechnet… (Modell wird geladen)" if not _comfy_up() else "KI rechnet…")
     deadline = time.time() + 1200
     stalls = 0
+    t_sampling = time.time()        # ab hier läuft (nach Modell-Load) das Sampling
+    # Erwartete Sampling-Dauer grob: total_steps × ~8.5s/Step (GGUF-Q8 auf 12GB-VRAM gemessen).
+    est_total = max(20.0, (total_steps or 24) * 8.5)
     while time.time() < deadline:
         await asyncio.sleep(2)
+        # Ehrliche Fortschritts-Schätzung (ComfyUI liefert Step-Detail nur via WS;
+        # elapsed/erwartet ist robust und reicht für eine sich bewegende Anzeige). Bei 95% kappen,
+        # bis das echte Ergebnis da ist — nie 100% vortäuschen.
+        frac = min(0.95, (time.time() - t_sampling) / est_total)
+        _note(f"KI rechnet… ~{int(frac * 100)}%", round(frac, 3))
         try:
             hist = json.loads(urllib.request.urlopen(
                 f"http://127.0.0.1:8188/history/{pid}", timeout=10).read())
@@ -1015,6 +1050,7 @@ async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str) -> list[Path
                     dest = job_out / f"{prefix}_{img['filename']}"
                     dest.write_bytes(raw); saved.append(dest)
             if saved:
+                _note("Ergebnis wird gespeichert…", 1.0)
                 return saved
     raise RuntimeError("Timeout beim Warten auf ComfyUI")
 
@@ -1079,7 +1115,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
                               "console_log_level": 1}},
             "18": {"class_type": "SaveImage", "inputs": {"images": ["32", 0], "filename_prefix": "faceswap"}},
         }
-        return await _comfy_run_wait(wf, job["id"], "reactor")
+        return await _comfy_run_wait(wf, job["id"], "reactor", job, params.get("_out_dir"))
 
     if engine == "supir":
         # SUPIR_Upscale (ComfyUI-SUPIR): All-in-One-Node, liefert direkt IMAGE → eigener Tail.
@@ -1102,7 +1138,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
                        "encoder_tile_size_pixels": 512, "decoder_tile_size_latent": 64}},
             "18": {"class_type": "SaveImage", "inputs": {"images": ["21", 0], "filename_prefix": "supir"}},
         }
-        return await _comfy_run_wait(wf, job["id"], "supir")
+        return await _comfy_run_wait(wf, job["id"], "supir", job, params.get("_out_dir"))
     # Inpaint: Prompt verstaerken, damit FLUX-Fill ein EIGENSTAENDIGES Objekt malt
     # (sonst neigt es zu "Umgebung fortsetzen"). Nur fuer inpaint, nicht andere Engines.
     eff_prompt = prompt
@@ -1216,7 +1252,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
 
     wf["17"] = {"class_type": "VAEDecode", "inputs": {"samples": ["16", 0], "vae": ["12", 0]}}
     wf["18"] = {"class_type": "SaveImage", "inputs": {"images": ["17", 0], "filename_prefix": engine}}
-    return await _comfy_run_wait(wf, job["id"], engine)
+    return await _comfy_run_wait(wf, job["id"], engine, job, params.get("_out_dir"))
 
 
 def _ksampler(model_n, pos_n, neg_n, latent_n, seed, steps, denoise):
@@ -1453,9 +1489,17 @@ async def job_status(job_id: str) -> JSONResponse:
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(404, "Job unbekannt")
+    # note/progress/started durchreichen → Frontend kann echte Phasen + elapsed zeigen
+    # (Power-Renders dauern bei ComfyUI-Kaltstart mehrere Minuten; ohne diese Felder
+    #  sah der Fortschritt „mickrig" aus und das Frontend brach fälschlich mit Fehler ab).
     return JSONResponse({**{k: job[k] for k in ("id", "status", "result", "error")},
                          "result_names": job.get("result_names", []),
-                         "seed": job.get("seed")})
+                         "seed": job.get("seed"),
+                         "note": job.get("note"),
+                         "progress": job.get("progress"),
+                         "queue_pos": job.get("queue_pos"),
+                         "started": job.get("started"),
+                         "ts": job.get("ts")})
 
 
 @app.get(f"{ROOT}/api/jobs")

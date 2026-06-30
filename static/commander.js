@@ -3955,10 +3955,27 @@ function pvToolPanelOpen(id){
   el.querySelector('.pv-tp-go').onclick=run;
 }
 function pvToolPanelClose(){ const el=$('#pv-toolpanel'); if(el) el.remove(); PV.toolPanel=null; }
-// Tool anwenden: Bild + Prompt → /api/render, Job-Polling mit Live-Fortschritt im Panel.
+// Tool anwenden: Bild + Prompt → /api/render, Job-Polling mit ECHTEM Live-Fortschritt im Panel.
+// Power-Renders (FLUX-Kontext via ComfyUI) dauern bei Kaltstart mehrere Minuten — daher
+// großzügiges Timeout (15 min), Phasen-Anzeige (note vom Backend) + elapsed-Uhr + Balken.
 async function pvToolPanelApply(id, params, el){
   const c=pvCur(); const st=el.querySelector('.pv-tp-status'); const go=el.querySelector('.pv-tp-go');
-  go.disabled=true; el.classList.add('busy'); st.textContent='Bild wird geladen …';
+  // Fortschritts-UI (Balken + Phasentext + Uhr) einmalig aufbauen
+  let prog=el.querySelector('.pv-tp-prog');
+  if(!prog){ prog=document.createElement('div'); prog.className='pv-tp-prog';
+    prog.innerHTML=`<div class="pv-tp-track"><div class="pv-tp-fill"></div></div>
+      <div class="pv-tp-meta"><span class="pv-tp-phase"></span><span class="pv-tp-clock"></span></div>`;
+    el.querySelector('.pv-tp-bar').insertAdjacentElement('beforebegin', prog); }
+  const fill=prog.querySelector('.pv-tp-fill'), phase=prog.querySelector('.pv-tp-phase'), clock=prog.querySelector('.pv-tp-clock');
+  const setProg=(frac, indeterminate)=>{ prog.classList.toggle('indet', !!indeterminate);
+    if(!indeterminate) fill.style.width=Math.round((frac||0)*100)+'%'; };
+  const t0=Date.now();
+  const fmtClock=()=>{ const s=Math.floor((Date.now()-t0)/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  go.disabled=true; el.classList.add('busy');
+  phase.textContent='Bild wird geladen …'; setProg(0, true);
+  const tick=setInterval(()=>{ clock.textContent=fmtClock(); }, 1000); clock.textContent='0:00';
+  st.textContent='';
+  const cleanup=()=>{ clearInterval(tick); el.classList.remove('busy'); go.disabled=false; };
   try{
     const blob=await (await fetch(pvRawUrl())).blob();
     const name=String(c.rel).split('/').pop();
@@ -3967,29 +3984,34 @@ async function pvToolPanelApply(id, params, el){
     // Ergebnis neben das Original
     const folder=c.rel.split('/').slice(0,-1).join('/');
     fd.append('out_root', c.root); fd.append('out_path', folder);
-    st.textContent='KI arbeitet …';
+    phase.textContent='Auftrag wird übergeben …';
     const r=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
     if(r.error) throw new Error(r.error);
     const jobId=r.job_id||r.id;
-    if(!jobId){ st.textContent='Fertig.'; pvToolPanelDone(el, r.output); return; }
-    // Live-Polling
-    let tries=0;
+    if(!jobId){ cleanup(); setProg(1); phase.textContent='✓ Fertig.'; pvToolPanelDone(el, r.output, c, folder); return; }
+    // Live-Polling alle 2s, Timeout 15 min (Power-Render mit Kaltstart). Einzelne fehlgeschlagene
+    // Abfragen tolerieren wir (Netzwerk-Hänger), erst nach mehreren Fehlern in Folge abbrechen.
+    const MAX_TRIES=450, FAIL_LIMIT=6; let tries=0, fails=0;
     const poll=setInterval(async()=>{
       tries++;
-      try{
-        const jr=await (await fetch(`${ROOT}/api/job/${jobId}`)).json();
-        if(jr.progress!=null) st.textContent=`KI arbeitet … ${Math.round(jr.progress*100)}%`;
-        else st.textContent='KI arbeitet … '+('·'.repeat((tries%4)+1));
-        if(jr.status==='done'||jr.status==='error'||tries>120){
-          clearInterval(poll); el.classList.remove('busy'); go.disabled=false;
-          if(jr.status==='done'){ st.textContent='✓ Fertig — Ergebnis im Ordner.';
-            const res=(jr.result&&jr.result[0])||jr.output_name;
-            pvToolPanelDone(el, res, c, folder);
-          } else { st.textContent='⚠ '+(jr.error||'Fehlgeschlagen'); }
-        }
-      }catch(e){ clearInterval(poll); el.classList.remove('busy'); go.disabled=false; st.textContent='⚠ Job-Abfrage fehlgeschlagen'; }
-    }, 1200);
-  }catch(e){ el.classList.remove('busy'); go.disabled=false; st.textContent='⚠ '+e; }
+      let jr;
+      try{ jr=await (await fetch(`${ROOT}/api/job/${jobId}`)).json(); fails=0; }
+      catch(e){ if(++fails>=FAIL_LIMIT){ clearInterval(poll); cleanup(); setProg(0,true); phase.textContent='⚠ Job-Abfrage unterbrochen'; } return; }
+      // Phase aus Backend-note; Balken aus progress (sonst indeterminate solange < running-Sampling)
+      if(jr.note) phase.textContent=jr.note;
+      else if(jr.status==='queued') phase.textContent='In der Warteschlange …'+(jr.queue_pos?` (Pos. ${jr.queue_pos})`:'');
+      else phase.textContent='KI arbeitet …';
+      if(jr.progress!=null) setProg(jr.progress, false); else setProg(0, true);
+      if(jr.status==='done' || jr.status==='error' || tries>MAX_TRIES){
+        clearInterval(poll); cleanup();
+        if(jr.status==='done'){ setProg(1, false); phase.textContent='✓ Fertig — Ergebnis im Ordner.';
+          const res=(jr.result_names&&jr.result_names[0]) || (jr.result&&jr.result[0]) || jr.output_name;
+          pvToolPanelDone(el, res, c, folder);
+        } else if(tries>MAX_TRIES){ setProg(0,true); phase.textContent='⚠ Zeitüberschreitung — der Render läuft evtl. noch (siehe Job-Dock).'; }
+        else { setProg(0,true); phase.textContent='⚠ '+(jr.error||'Fehlgeschlagen'); }
+      }
+    }, 2000);
+  }catch(e){ cleanup(); setProg(0,true); phase.textContent='⚠ '+e; }
 }
 // Ergebnis fertig: anbieten, es im Viewer zu öffnen.
 function pvToolPanelDone(el, resultName, c, folder){
