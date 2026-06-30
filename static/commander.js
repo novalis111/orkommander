@@ -3996,7 +3996,8 @@ async function pvToolPanelApply(id, params, el){
     const r=await (await fetch(`${ROOT}/api/render`,{method:'POST',body:fd})).json();
     if(r.error) throw new Error(r.error);
     const jobId=r.job_id||r.id;
-    if(!jobId){ cleanup(); setProg(1); phase.textContent='✓ Fertig.'; pvToolPanelDone(el, r.output, c, folder); return; }
+    if(!jobId){ cleanup(); setProg(1); phase.textContent='✓ Fertig.';
+      pvToolPanelDone(el, {url:(r.result&&r.result[0])||'', name:r.output, fallbackFolder:folder, fallbackRoot:c.root}); return; }
     // Live-Polling alle 2s, Timeout 15 min (Power-Render mit Kaltstart). Einzelne fehlgeschlagene
     // Abfragen tolerieren wir (Netzwerk-Hänger), erst nach mehreren Fehlern in Folge abbrechen.
     const MAX_TRIES=450, FAIL_LIMIT=6; let tries=0, fails=0;
@@ -4013,28 +4014,46 @@ async function pvToolPanelApply(id, params, el){
       if(jr.status==='done' || jr.status==='error' || tries>MAX_TRIES){
         clearInterval(poll); cleanup();
         if(jr.status==='done'){ setProg(1, false); phase.textContent='✓ Fertig — Ergebnis im Ordner.';
-          const res=(jr.result_names&&jr.result_names[0]) || (jr.result&&jr.result[0]) || jr.output_name;
-          pvToolPanelDone(el, res, c, folder);
+          // Wahrheit = die echte Result-URL vom Backend (kennt den realen Ablageort: neben dem
+          // Original ODER im renders/<job>-Ordner). NICHT den Pfad raten — sonst kaputtes Bild.
+          const resUrl=(jr.result&&jr.result[0]) || '';
+          const resName=(jr.result_names&&jr.result_names[0]) || jr.output_name;
+          pvToolPanelDone(el, {url:resUrl, name:resName, fallbackFolder:folder, fallbackRoot:c.root});
         } else if(tries>MAX_TRIES){ setProg(0,true); phase.textContent='⚠ Zeitüberschreitung — der Render läuft evtl. noch (siehe Job-Dock).'; }
         else { setProg(0,true); phase.textContent='⚠ '+(jr.error||'Fehlgeschlagen'); }
       }
     }, 2000);
   }catch(e){ cleanup(); setProg(0,true); phase.textContent='⚠ '+e; }
 }
-// Ergebnis fertig: anbieten, es im Viewer zu öffnen.
-function pvToolPanelDone(el, resultName, c, folder){
-  if(!resultName || !c) return;
-  const rel=(folder?folder+'/':'')+String(resultName).split('/').pop();
+// root+rel aus einer Backend-Result-URL (…/api/fs/raw?root=X&path=Y) ziehen — der reale Ablageort.
+function _pvParseResultUrl(url){
+  if(!url) return null;
+  try{ const u=new URL(url, location.origin); const root=u.searchParams.get('root'); const rel=u.searchParams.get('path');
+    if(root && rel!=null) return {root, rel}; }catch(e){}
+  // Fallback: nackter Query-Parse (falls URL relativ/ungewöhnlich)
+  const mr=url.match(/[?&]root=([^&]+)/), mp=url.match(/[?&]path=([^&]+)/);
+  if(mr && mp){ try{ return {root:decodeURIComponent(mr[1]), rel:decodeURIComponent(mp[1])}; }catch(e){} }
+  return null;
+}
+// Ergebnis fertig: anbieten, es im Viewer zu öffnen. `res` = {url, name, fallbackFolder, fallbackRoot}.
+// Der Ziel-Eintrag kommt aus der ECHTEN Result-URL (realer Ablageort); nur wenn die fehlt,
+// wird als letzter Ausweg aus Original-Ordner + Dateiname geraten.
+function pvToolPanelDone(el, res){
+  if(!res) return;
+  const name=res.name || (res.url? res.url.split('/').pop().split('?')[0] : '');
+  let target=_pvParseResultUrl(res.url);
+  if(!target && name){ const rel=(res.fallbackFolder?res.fallbackFolder+'/':'')+String(name).split('/').pop();
+    target={root:res.fallbackRoot, rel}; }
   const bar=el.querySelector('.pv-tp-bar');
-  if(bar && !el.querySelector('.pv-tp-open')){
+  if(target && bar && !el.querySelector('.pv-tp-open')){
     const b=document.createElement('button'); b.className='pv-tp-open'; b.textContent='→ Ergebnis ansehen';
-    b.onclick=()=>{ const ix=PV.list.findIndex(x=>x.root===c.root&&x.rel===rel);
-      if(ix>=0){ PV.idx=ix; } else { PV.list.splice(PV.idx+1,0,{root:c.root,rel}); PV.idx=PV.idx+1; }
+    b.onclick=()=>{ const ix=PV.list.findIndex(x=>x.root===target.root&&x.rel===target.rel);
+      if(ix>=0){ PV.idx=ix; } else { PV.list.splice(PV.idx+1,0,{root:target.root, rel:target.rel}); PV.idx=PV.idx+1; }
       pvToolPanelClose(); pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender();
       if(typeof cmdLoad==='function'&&typeof CMD!=='undefined') cmdLoad(CMD.active); };
     bar.prepend(b);
   }
-  toast('✓','KI-Bearbeitung fertig', resultName, null,null,false);
+  toast('✓','KI-Bearbeitung fertig', name, null,null,false);
 }
 const PV_TOOL_CATS = [
   {cat:'ai-edit',  key:'tools-ai',      label:'KI-Bild'},
