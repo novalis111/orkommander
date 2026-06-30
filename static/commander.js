@@ -3584,7 +3584,7 @@ function pvToolPanelOpen(id){
   const meta=PV_TOOL_PROMPT[id]; const tool=PV_IMAGE_TOOLS.find(t=>t.id===id);
   let el=$('#pv-toolpanel');
   if(!el){ el=document.createElement('div'); el.id='pv-toolpanel'; el.className='pv-toolpanel';
-    ($('#pv-toolpanel-host')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
+    ($('[data-pv-lstack]')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
   el.innerHTML=`<div class="pv-tp-h"><span>${tool?tool.icon:'✨'} ${esc(tool?tool.label:id)}</span>
       <button class="pv-tp-x" title="Schließen (Esc)">✕</button></div>
     <textarea class="pv-tp-prompt" rows="3" placeholder="${esc(meta.prompt)}"></textarea>
@@ -3789,20 +3789,23 @@ function cmdPhotoViewerRender(){
       </div>
     </header>
 
-    <!-- Rechter Stack: Info/Histogramm/Karte stapeln sich vertikal → KEINE Kollision. -->
-    <div class="pv-rstack" data-pv-rstack>
+    <!-- LINKS: vertikaler Widget-Stack — Toolbox oben, Info + Histogramm darunter (kompakt). -->
+    <div class="pv-lstack" data-pv-lstack>
+      <aside class="pv-toolbox${PV.toolboxOpen?' open':''}${PV.toolboxCollapsed?' collapsed':''}" data-pv-toolbox>
+        <div class="pv-tb-header">
+          <span class="pv-tb-title">Werkzeuge</span>
+          <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
+        </div>
+        <div class="pv-tb-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
+      </aside>
       <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
       <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
-      <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'flex':'none'}"></div>
     </div>
 
-    <aside class="pv-toolbox${PV.toolboxOpen?' open':''}${PV.toolboxCollapsed?' collapsed':''}" data-pv-toolbox>
-      <div class="pv-tb-header">
-        <span class="pv-tb-title">Werkzeuge</span>
-        <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
-      </div>
-      <div class="pv-tb-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
-    </aside>
+    <!-- RECHTS: das große Viewport-Widget (Karte; später Timeline/Places) — endet über dem Filmstrip. -->
+    <div class="pv-rstack" data-pv-rstack>
+      <div class="pv-mapview" data-pv-mapview style="display:${PV.mapView?'flex':'none'}"></div>
+    </div>
 
     <footer class="pv-bottom${PV.filmMode==='off'?' pv-bottom-empty':''}" data-pv-bottom>
       <div class="pv-film pv-film-${PV.filmMode} pv-film-sz-${PV.filmSize}" data-pv-film style="${PV.filmMode==='off'?'display:none':''}"></div>

@@ -1876,15 +1876,28 @@ body.pv-active{overflow:hidden}
 
 /* — EXIF-Overlay (auf dem Bild, oben links unter der Topbar + Status-Badge) — */
 /* Info-Panel RECHTS (Toolbox liegt jetzt links) — max-width begrenzt, scrollt bei langem Inhalt. */
-/* Rechter Stack: alle Sekundär-Widgets (Info/Histogramm/Karte) leben hier vertikal gestapelt
-   → automatisches Floaten, NIE Überlappung. Schrumpft mit dem Inhalt; nimmt nur so viel Breite/
-   Höhe wie nötig. Im no-chrome-Modus (Tab) ganz weg. */
-.pv-rstack{position:absolute; top:64px; right:14px; bottom:14px; z-index:var(--z-local-7);
-  width:min(34vw,340px); display:flex; flex-direction:column; gap:10px; align-items:stretch;
+/* Filmstrip-Höhe als Variable (Modus/Größe-abhängig) — beide Seiten-Stacks enden DARÜBER,
+   damit nichts hinter dem Filmstrip verschwindet. --film-h kommt aus der Größenstufe. */
+.pv{--pv-strip-h:124px}
+.pv:has(.pv-bottom-empty){--pv-strip-h:14px}                  /* Filmstrip aus → Stacks bis fast unten */
+.pv-film-sz-s{--pv-strip-h:104px} .pv-film-sz-m{--pv-strip-h:140px} .pv-film-sz-l{--pv-strip-h:200px}
+
+/* LINKER Stack: Toolbox (oben) + Info + Histogramm — vertikal gestapelt, kompakt, Matrix-Style.
+   Endet über dem Filmstrip. Im no-chrome-Modus (Tab) weg. */
+.pv-lstack{position:absolute; top:64px; left:14px; bottom:var(--pv-strip-h); z-index:var(--z-local-9);
+  width:248px; display:flex; flex-direction:column; gap:10px; align-items:stretch; pointer-events:none}
+.pv-lstack>*{pointer-events:auto}
+.pv-nochrome .pv-lstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
+
+/* RECHTER Stack: das große Viewport-Widget (Karte; später Timeline/Places). Endet über dem
+   Filmstrip, nimmt den restlichen Platz rechts. */
+.pv-rstack{position:absolute; top:64px; right:14px; bottom:var(--pv-strip-h); z-index:var(--z-local-7);
+  width:min(42vw,560px); display:flex; flex-direction:column; gap:10px; align-items:stretch;
   pointer-events:none}
+.pv-rstack:empty, .pv-rstack:not(:has(>*:not([style*="display:none"]))){pointer-events:none}
 .pv-rstack>*{pointer-events:auto}
 .pv-nochrome .pv-rstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
-.pv-info{flex:0 0 auto; max-height:45%; overflow-y:auto; scrollbar-width:thin;
+.pv-info{flex:0 1 auto; max-height:38%; overflow-y:auto; scrollbar-width:thin;
   background:rgba(6,12,13,.62); border:1px solid var(--bd); border-right:2px solid var(--cyan);
   border-radius:11px; padding:13px 15px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 10px 34px #000a;
   animation:pv-fade-in .2s ease}
@@ -2169,17 +2182,17 @@ body.pv-active{overflow:hidden}
 .pv-map-lt{font-family:'Cinzel',serif; color:var(--cyan); font-size:16px; letter-spacing:.05em}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
 
-/* ── PV-Toolbox (Werkzeug-Widget, rechts, collapsible) ── */
-/* Höhe folgt dem INHALT (bottom:auto), nur ein Deckel begrenzt sie. „Mehr" darf bis zum
-   Deckel wachsen; danach ist die Box wieder klein. Leicht transluzent (Matrix-Stil). */
-.pv-toolbox{position:absolute; top:64px; left:14px; bottom:auto; max-height:calc(100vh - 200px);
-  z-index:var(--z-local-9); width:248px; display:flex; flex-direction:column;
+/* ── PV-Toolbox (Werkzeug-Widget, oben im linken Stack, collapsible) ── */
+/* Kind des linken Stacks: Höhe folgt dem INHALT, schrumpfbar (flex), lässt Platz für Info/Hist
+   darunter. „Mehr" wächst bis zum eigenen Deckel, danach wieder klein. Transluzent (Matrix). */
+.pv-toolbox{flex:0 1 auto; min-height:0; max-height:100%; display:flex; flex-direction:column;
   background:rgba(6,12,13,.66); backdrop-filter:blur(16px) saturate(1.1);
   border:1px solid var(--cyan-dim); border-radius:14px;
   box-shadow:0 20px 60px #000b, 0 0 30px #5fe3d81a;
   transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
   transform-origin:top left; overflow:hidden}
-.pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none}
+.pv-toolbox:not(.open){flex:0 0 auto; transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none;
+  max-height:0; margin:0; border:none}
 .pv-toolbox.open{transform:none; opacity:1}
 .pv-toolbox.open.collapsed .pv-tb-body{max-height:0; padding-top:0; padding-bottom:0; opacity:0; overflow:hidden}
 .pv-toolbox.open.collapsed .pv-tb-collapse{transform:rotate(180deg)}
