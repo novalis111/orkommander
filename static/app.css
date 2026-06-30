@@ -1889,8 +1889,12 @@ body.pv-active{overflow:hidden}
 /* LINKER Stack: Toolbox (oben) + Info + Histogramm — vertikal gestapelt, kompakt, Matrix-Style.
    Endet über dem Filmstrip. Im no-chrome-Modus (Tab) weg. */
 .pv-lstack{position:absolute; top:64px; left:14px; bottom:var(--pv-strip-h); z-index:var(--z-local-9);
-  width:248px; display:flex; flex-direction:column; gap:10px; align-items:stretch; pointer-events:none}
+  width:248px; display:flex; flex-direction:column; gap:10px; align-items:stretch;
+  overflow-y:auto; overflow-x:visible; scrollbar-width:thin; pointer-events:none}
 .pv-lstack>*{pointer-events:auto}
+/* Keine Box im Stack schrumpft → Höhenänderung einer Box verschiebt die anderen NICHT
+   (kein Springen beim EXIF-Nachladen). Wird alles zusammen zu hoch, scrollt der ganze Stack. */
+.pv-lstack>.pv-toolbox, .pv-lstack>.pv-info, .pv-lstack>.pv-panel{flex:0 0 auto}
 .pv-nochrome .pv-lstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
 
 /* RECHTER Stack: das große Viewport-Widget (Karte; später Timeline/Places). Endet über dem
@@ -2190,9 +2194,9 @@ body.pv-active{overflow:hidden}
 .pv-map-ls{font-family:'JetBrains Mono',monospace; color:var(--ash); font-size:12px}
 
 /* ── PV-Toolbox (Werkzeug-Widget, oben im linken Stack, collapsible) ── */
-/* Kind des linken Stacks: Höhe folgt dem INHALT, schrumpfbar (flex), lässt Platz für Info/Hist
-   darunter. „Mehr" wächst bis zum eigenen Deckel, danach wieder klein. Transluzent (Matrix). */
-.pv-toolbox{flex:0 1 auto; min-height:0; max-height:100%; display:flex; flex-direction:column;
+/* Kind des linken Stacks: Höhe folgt dem INHALT (flex:0 0 auto, schrumpft NICHT → kein Springen
+   der Boxen darunter). „Mehr" scrollt im eigenen Body; wird der ganze Stack zu hoch, scrollt er. */
+.pv-toolbox{flex:0 0 auto; min-height:0; display:flex; flex-direction:column;
   background:rgba(6,12,13,.66); backdrop-filter:blur(16px) saturate(1.1);
   border:1px solid var(--cyan-dim); border-radius:14px;
   box-shadow:0 20px 60px #000b, 0 0 30px #5fe3d81a;
