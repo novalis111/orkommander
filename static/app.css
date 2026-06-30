@@ -41,7 +41,7 @@
   --z-drawer:41;    /* Sidebar-Drawer (über Scrim) */
   --z-scrim:50;     /* Modal-Scrim-Basis (Render-Overlay-Container) */
   --z-view:60;      /* Editor/Viewer-View, Submenü, FS-Badge */
-  --z-lightbox:80;  /* Lightbox (Render-Ergebnis) */
+  --z-lightbox:80;  /* reservierter Layer 80 (Render-Ergebnis-Overlay); Lightbox entfernt (W1 HARD CUT) */
   --z-dock:85;      /* Job-Dock unten-links */
   --z-float:90;     /* Toasts, Kontextmenüs, Palette, Foto-Viewer */
   --z-tooltip:95;   /* Quickbar-Tooltip */
@@ -211,34 +211,6 @@ body::before{
 .vedit:focus{outline:none; border-color:var(--cyan)}
 .vmsg{margin-top:8px; font-size:12px}
 .vmsg .ok{color:var(--cyan)} .vmsg .err{color:var(--ember)}
-
-/* ---- LIGHTBOX (Bild-Viewer) ---- */
-.lightbox{position:fixed; inset:0; background:#04070af2; z-index:var(--z-lightbox); display:none;
-  flex-direction:column}
-.lightbox.open{display:flex}
-.lb-bar{display:flex; align-items:center; gap:8px; padding:12px 18px; flex-wrap:wrap;
-  background:#0a1014cc; border-bottom:1px solid #1d6e6e33}
-.lb-bar .lb-name{flex:1; color:var(--gold-bright); font-family:'Cinzel',serif; font-size:15px;
-  word-break:break-all; min-width:120px}
-.lb-btn{background:#0f262a; border:1px solid #1d6e6e44; color:var(--cyan); cursor:pointer;
-  padding:8px 12px; border-radius:8px; font-family:'Space Mono',monospace; font-size:13px;
-  transition:.2s; white-space:nowrap}
-.lb-btn:hover{border-color:var(--gold); color:var(--gold-bright)}
-.lb-btn.danger{color:var(--ember)} .lb-btn.danger:hover{border-color:var(--ember)}
-.lb-stage{flex:1; overflow:hidden; position:relative; display:flex; align-items:center;
-  justify-content:center; cursor:grab; touch-action:none}
-.lb-stage.panning{cursor:grabbing}
-.lb-stage img{max-width:100%; max-height:100%; transform-origin:center center;
-  transition:transform .05s linear; user-select:none; pointer-events:none; -webkit-user-drag:none}
-/* Diashow-Crossfade: Layer = voll-flächiger flex-zentrierter Container, Transform geht aufs <img> darin
-   (keine Zentrierungs-Kollision mit Pan/Zoom mehr → Bild sitzt sauber mittig) */
-.lb-layer{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  transition:opacity .55s ease, transform .55s ease; will-change:opacity}
-.lb-layer.lb-enter{opacity:0; transform:scale(1.04)}   /* cooler Effekt: sanft rein-zoomen + faden */
-.lb-page{color:var(--cyan); font-family:'JetBrains Mono',monospace; font-size:12px; flex-shrink:0}
-.lb-spacer{flex:1}
-.lb-foot{padding:8px 18px; background:#0a1014cc; border-top:1px solid #1d6e6e33;
-  color:var(--ash); font-size:11px; text-align:center}
 
 /* ---- TOASTS (Async-Benachrichtigung) ---- */
 .toasts{position:fixed; right:18px; bottom:18px; z-index:var(--z-float); display:flex;
@@ -1128,36 +1100,6 @@ body.splitting .cmd-split{background:var(--cyan)}
 .qrow{display:flex; align-items:center; gap:var(--space-2)}
 .qrow .q-info{flex:1; min-width:0}
 
-/* ── Diashow: dezenter Timer-Balken (CSS-getrieben, läuft synchron zum Autoplay) ── */
-.lb-timer{position:absolute; top:0; left:0; height:2px; width:0; z-index:var(--z-local-5); pointer-events:none;
-  background:linear-gradient(90deg, #1d6e6e, var(--cyan)); box-shadow:0 0 8px var(--cyan); opacity:0}
-.lb-timer.run{opacity:.85; animation:lbTimer var(--lb-dur,5000ms) linear forwards}
-@keyframes lbTimer{from{width:0} to{width:100%}}
-/* Übergang einen Tick eleganter: Crossfade + sanftes Zoom + kurzer Blur-In (KISS) */
-.lb-layer.lb-enter{opacity:0; transform:scale(1.05); filter:blur(6px)}
-.lb-layer{transition:opacity .5s ease, transform .5s ease, filter .5s ease}
-
-/* ── Diashow-Optionen-Controls (Zeit/Übergang/Random) ── */
-.lb-sel{background:var(--surface-2); border:1px solid var(--bd); color:var(--cyan); border-radius:var(--radius-sm);
-  padding:4px 6px; font-family:'JetBrains Mono',monospace; font-size:12px; cursor:pointer; -webkit-appearance:none; appearance:none}
-.lb-sel:hover{border-color:var(--cyan)}
-#lb-rnd.on{color:var(--cyan); background:var(--surface-3); box-shadow:0 0 8px #1d6e6e55}
-/* ── Übergangs-Varianten (data-fx auf #lb-stage steuert den lb-enter-Startzustand) ── */
-.lb-stage[data-fx="fade"] .lb-layer.lb-enter{opacity:0; transform:scale(1.05); filter:blur(6px)}
-.lb-stage[data-fx="zoom"] .lb-layer.lb-enter{opacity:0; transform:scale(1.35)}
-.lb-stage[data-fx="slide"] .lb-layer.lb-enter{opacity:0; transform:translateX(8%)}
-.lb-stage[data-fx="none"] .lb-layer{transition:none}
-.lb-stage[data-fx="none"] .lb-layer.lb-enter{opacity:1; transform:none; filter:none}
-
-/* ── Bild-Editor: Crop-Overlay (Matrix) ── */
-.lb-crop{position:absolute; inset:0; z-index:var(--z-local-8)}
-.lb-crop-box{position:absolute; border:1.5px solid var(--cyan); box-shadow:0 0 0 9999px rgba(2,8,9,.62), 0 0 14px #1d6e6e88;
-  cursor:move; background:repeating-linear-gradient(0deg,#5fe3d808 0 1px,transparent 1px 28px)}
-.lb-ch{position:absolute; right:-7px; bottom:-7px; width:14px; height:14px; background:var(--cyan);
-  border-radius:2px; box-shadow:0 0 8px var(--cyan); cursor:nwse-resize}
-.lb-crop-bar{position:absolute; left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:var(--space-2);
-  background:#06100fdd; border:1px solid var(--bd-active); border-radius:var(--radius-md); padding:8px}
-
 /* ── Agent-Spawn-Modal (Briefing → Copy-Befehl) ── */
 .as-row{display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap}
 .as-row label{font-size:12px; color:var(--ash)}
@@ -1217,36 +1159,6 @@ body.splitting .cmd-split{background:var(--cyan)}
     repeating-linear-gradient(90deg, #5fe3d80a 0 1px, transparent 1px 5px),
     linear-gradient(0deg, #060d0e, #04090a);
   border-top:1px solid #1d6e6e2e; border-left:none }
-
-/* ── Lightbox-Redesign W1/W2: schlanke Leiste + Werkzeug-Panel + Rand-Nav ── */
-.lb-bar{flex-wrap:nowrap}                                  /* nur noch 4 Buttons → kein Umbruch */
-.lb-btn.lb-close{margin-left:6px; border-color:#1d6e6e88}
-.lb-btn.lb-close:hover{border-color:var(--ember); color:var(--ember)}
-.lb-tools-btn.on, #lb-tools-btn.on{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 10px #1d6e6e88}
-/* Galerie-Nav-Pfeile direkt am Bildrand (dezent, halbtransparent) */
-.lb-nav{position:absolute; top:50%; transform:translateY(-50%); z-index:var(--z-local-6);
-  width:48px; height:72px; border:none; border-radius:8px; cursor:pointer;
-  background:#0a1014aa; color:var(--cyan); font-size:30px; line-height:1; opacity:.35; transition:.2s}
-.lb-nav:hover{opacity:1; background:#0f262aee; color:var(--gold-bright); box-shadow:0 0 16px #1d6e6e88}
-.lb-nav-prev{left:14px} .lb-nav-next{right:14px}
-/* Werkzeug-Panel: Slide-in von rechts, gruppiert */
-.lb-panel{position:absolute; top:58px; right:-320px; width:288px; max-height:calc(100% - 110px); overflow:auto; z-index:var(--z-local-8);
-  background:linear-gradient(160deg,#0d2024f5,#06100ff5); border:1px solid #1d6e6e66; border-radius:12px;
-  padding:14px; box-shadow:0 0 40px #000a; transition:right .22s ease; backdrop-filter:blur(4px)}
-.lb-panel.open{right:14px}
-.lb-pg{margin-bottom:14px}
-.lb-pg-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
-  margin-bottom:7px; padding-bottom:4px; border-bottom:1px solid #1d6e6e33}
-.lb-pi{display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:#0f262a;
-  border:1px solid #1d6e6e44; border-radius:6px; color:var(--parch); font:inherit; font-size:13px;
-  padding:9px 12px; margin-bottom:6px; cursor:pointer; transition:.15s}
-.lb-pi:hover{border-color:var(--gold); color:var(--gold-bright); background:#13343a}
-.lb-pi.on{border-color:var(--cyan); color:var(--cyan)}
-.lb-pi.danger{color:var(--ember); border-color:#7a2a1a}
-.lb-pi.danger:hover{border-color:var(--ember); background:#3a1410; color:var(--ember)}
-.lb-pg-danger{margin-top:6px; padding-top:12px; border-top:1px solid #7a2a1a44}
-.lb-pl{display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--ash); font-size:12px; margin-bottom:6px}
-.lb-pl .lb-sel{background:#06100f; border:1px solid #1d6e6e55; color:var(--parch); border-radius:5px; padding:5px 8px; font:inherit; font-size:12px}
 
 /* ── Matrix-Scrollbars für Markdown-Editor (CodeMirror + Preview) ── */
 .CodeMirror-scroll, .cv-prev-pane, .cv-md, .editor-preview, .editor-preview-side, #cv-edit{
@@ -1638,8 +1550,6 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
   border:1px solid var(--bd); border-radius:var(--radius-sm); padding:8px 11px; margin-bottom:10px}
 .xfer-list{font-size:11.5px; color:var(--ash); line-height:1.7; max-height:160px; overflow-y:auto}
 
-
-
 /* OneTimeSecret-Link-Ergebnis */
 .ots-link{margin-top:12px; padding:10px; background:#0a1a1d; border:1px solid var(--cyan); border-radius:var(--radius-sm); color:var(--cyan); font-size:12.5px}
 
@@ -1786,7 +1696,6 @@ body.fs-pane-0 #pane-R, body.fs-pane-1 #pane-L{display:none !important}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0d2024; color:var(--parch); border:1px solid var(--bd)}
 .leaflet-bar a{background:#0d2024; color:var(--cyan); border-color:var(--bd)}
 .leaflet-bar a:hover{background:#13474a}
-
 
 /* ════════════════════════════════════════════════════════════════════════
    FOTO-COCKPIT — Vollbild-Loupe-Viewer (#photo-viewer)

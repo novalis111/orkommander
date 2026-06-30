@@ -1,6 +1,6 @@
 // orkommander Frontend — app.js
 // Begleit-Logik zum Commander (commander.js = SSOT-Oberflaeche): Tool-Registry,
-// Modals (openTool/openInpaint), Lightbox-Viewer, iterativer Bild-Workflow,
+// Modals (openTool/openInpaint), iterativer Bild-Workflow,
 // Async-Job-Toasts. Reines Vanilla-JS, kein Build.
 'use strict';
 
@@ -375,255 +375,33 @@ function fmtSize(b){
   return (v>=100?v.toFixed(0):v.toFixed(1))+' '+u[i];   // 1.5 MB · 234 KB · 12.0 GB — bündig
 }
 
-// ---- Lightbox / Bild-Viewer mit Zoom/Pan/Rotate + Diashow + iterativen Aktionen ----
-let lb={root:'',rel:'',url:'',scale:1,rot:0,x:0,y:0,drag:null,list:[],idx:0,autoplay:null};
-function openLightboxUrl(url){ lb={root:'',rel:'',url,scale:1,rot:0,x:0,y:0,drag:null,list:[],idx:0,autoplay:null}; showLightbox(url, url.split('/').pop().split('?')[0]); }
-// list = optionale Bildliste [{root,rel}] desselben Ordners → ermöglicht prev/next/Diashow
+// ---- Bild-Ansicht: delegiert an den photo-Viewer (commander.js, SSOT). ----
+// Die alte Lightbox wurde entfernt (W1 HARD CUT). Diese Brücke hält die Tool-Ergebnis-
+// Einsprungpunkte (Gallery/Toast/Job-Dock/Queue) am neuen Vollbild-Viewer.
+function _pvOpenFromUrl(url){
+  if (typeof cmdPhotoViewerOpen !== 'function') { window.open(url, '_blank'); return; }
+  try {
+    const u = new URL(url, location.origin);
+    // fs/raw?root=X&path=Y  -> direkt root/rel
+    const m = u.pathname.match(/\/api\/fs\/raw$/);
+    if (m && u.searchParams.get('root')) {
+      cmdPhotoViewerOpen(u.searchParams.get('root'), u.searchParams.get('path') || '');
+      return;
+    }
+    // .../files/<rel>  -> OUT_DIR liegt unter orko_data/.orko_web
+    const f = u.pathname.match(/\/files\/(.+)$/);
+    if (f) {
+      cmdPhotoViewerOpen('orko_data', '.orko_web/' + decodeURIComponent(f[1]));
+      return;
+    }
+  } catch (e) { /* fällt unten durch */ }
+  window.open(url, '_blank');   // unbekanntes Format: neuer Tab als Fallback
+}
+function openLightboxUrl(url){ _pvOpenFromUrl(url); }
+// list = optionale Bildliste [{root,rel}] desselben Ordners
 function openLightbox(root, rel, list){
-  const url=`${ROOT}/api/fs/raw?root=${root}&path=${encodeURIComponent(rel)}`;
-  const imgs=(list&&list.length)?list:[{root,rel}];
-  const idx=Math.max(0, imgs.findIndex(x=>x.root===root && x.rel===rel));
-  lb={root,rel,url,scale:1,rot:0,x:0,y:0,drag:null,list:imgs,idx,autoplay:null};
-  showLightbox(url, rel.split('/').pop());
-}
-function lbGo(delta){
-  if(!lb.list || lb.list.length<2) return;
-  if(delta==='rnd'){ let n; do{ n=Math.floor(Math.random()*lb.list.length); }while(n===lb.idx && lb.list.length>1); lb.idx=n; }
-  else lb.idx=(lb.idx+delta+lb.list.length)%lb.list.length;
-  const it=lb.list[lb.idx];
-  lb.root=it.root; lb.rel=it.rel; lb.url=`${ROOT}/api/fs/raw?root=${it.root}&path=${encodeURIComponent(it.rel)}`;
-  lb.scale=1; lb.rot=0; lb.x=0; lb.y=0;
-  lbCrossfade(lb.url, it.rel.split('/').pop());
-  if(lb.autoplay) lbTimerRestart();        // Timer-Balken bei jedem Wechsel neu (auch manuell)
-}
-function lbCrossfade(url, name){
-  const stage=$('#lb-stage'); if(!stage) return;
-  const layer=document.createElement('div'); layer.className='lb-layer lb-enter';
-  const img=document.createElement('img'); img.src=url; layer.appendChild(img);
-  const reveal=()=>{
-    // ALLE bisherigen Layer ausblenden + nach dem Fade entfernen (stapel-sicher bei schnellem Klick)
-    stage.querySelectorAll('.lb-layer').forEach(old=>{ old.style.opacity='0'; old.classList.add('lb-gone'); setTimeout(()=>old.remove(), 600); });
-    stage.appendChild(layer);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{ layer.classList.remove('lb-enter'); }));  // Fade+Zoom-In
-    // ID-Hoheit: nur das neue Bild ist #lb-img (für lbApply/Pan)
-    const prev=document.getElementById('lb-img'); if(prev) prev.removeAttribute('id');
-    img.id='lb-img'; lbApply();
-    const nm=$('.lb-name'); if(nm) nm.textContent=name;
-    const pg=$('#lb-page'); if(pg) pg.textContent=`${lb.idx+1} / ${lb.list.length}`;
-    const nx=lb.list[lb.idx+1]; if(nx){ const pre=new Image(); pre.src=`${ROOT}/api/fs/raw?root=${nx.root}&path=${encodeURIComponent(nx.rel)}`; }
-  };
-  if(img.complete) reveal(); else img.onload=reveal;
-}
-// Diashow-Optionen (persistiert)
-const LB_OPT={ get dur(){return +(localStorage.getItem('lbDur')||5000);}, set dur(v){localStorage.setItem('lbDur',v); lbTimerRestart();},
-  get fx(){return localStorage.getItem('lbFx')||'fade';}, set fx(v){localStorage.setItem('lbFx',v); const s=$('#lb-stage'); if(s) s.dataset.fx=v;},
-  get rnd(){return localStorage.getItem('lbRnd')==='1';}, set rnd(v){localStorage.setItem('lbRnd', v?'1':'0');} };
-function lbPlay(){
-  if(lb.autoplay){ lbStop(); return; }
-  lb.autoplay=setInterval(()=>lbGo(LB_OPT.rnd?'rnd':1), LB_OPT.dur);
-  const b=$('#lb-play'); if(b){ b.textContent='⏸'; b.title='Diashow pausieren'; }
-  lbTimerRestart();
-}
-function lbStop(){ if(lb.autoplay){ clearInterval(lb.autoplay); lb.autoplay=null; }
-  const b=$('#lb-play'); if(b){ b.textContent='▶'; b.title='Diashow starten'; }
-  const t=$('#lb-timer'); if(t) t.classList.remove('run'); }
-// CSS-getriebener Timer-Balken: Klasse neu setzen (Reflow-Trick) → Animation läuft frisch
-function lbTimerRestart(){
-  const t=$('#lb-timer'); if(!t) return;
-  t.classList.remove('run'); void t.offsetWidth;          // Reflow erzwingen
-  t.style.setProperty('--lb-dur', LB_OPT.dur+'ms');
-  if(lb.autoplay) t.classList.add('run');
-}
-async function lbFullscreen(){
-  const el=$('#lightbox'); if(!el) return;
-  try{ if(!document.fullscreenElement) await el.requestFullscreen(); else await document.exitFullscreen(); }catch(e){}
-}
-function showLightbox(url, name){
-  let el=$('#lightbox');
-  if(!el){ el=document.createElement('div'); el.id='lightbox'; el.className='lightbox'; document.body.appendChild(el); }
-  const canEdit = !!lb.rel; // nur Dateien (mit rel) koennen iteriert/geloescht werden
-  const multi = lb.list && lb.list.length>1;
-  el.innerHTML=`
-    <div class="lb-bar">
-      <span class="lb-name">${esc(name)}</span>
-      ${multi?`<span class="lb-page" id="lb-page">${lb.idx+1} / ${lb.list.length}</span>`:''}
-      <span class="lb-spacer"></span>
-      <button class="lb-btn" id="lb-tools-btn" onclick="lbTogglePanel()" title="Werkzeuge">🛠</button>
-      <button class="lb-btn" onclick="lbFullscreen()" title="Vollbild (F)">⛶</button>
-      <a class="lb-btn" href="${url}${url.includes('?')?'&':'?'}download=1" download title="Herunterladen">⬇</a>
-      <button class="lb-btn lb-close" onclick="closeLightbox()" title="Schließen (Esc)">✕</button>
-    </div>
-    <div class="lb-timer" id="lb-timer"></div>
-    ${multi?`<button class="lb-nav lb-nav-prev" onclick="lbGo(-1)" title="Vorheriges (←)">‹</button>
-      <button class="lb-nav lb-nav-next" onclick="lbGo(1)" title="Nächstes (→)">›</button>`:''}
-    <div class="lb-stage" id="lb-stage"><div class="lb-layer"><img id="lb-img" src="${url}"></div></div>
-    <div class="lb-foot">${multi?'← → blättern · Leertaste = Diashow · ':''}Mausrad = Zoom · Ziehen = verschieben · Rechtsklick = kopieren · 🛠 = Werkzeuge</div>
-    <div id="lb-panel" class="lb-panel">
-      <div class="lb-pg"><div class="lb-pg-h">Ansicht</div>
-        <button class="lb-pi" onclick="lbZoom(1.25)">＋ Vergrößern</button>
-        <button class="lb-pi" onclick="lbZoom(0.8)">－ Verkleinern</button>
-        <button class="lb-pi" onclick="lbRotate()">⟳ Drehen</button>
-        <button class="lb-pi" onclick="lbReset()">⟲ Zurücksetzen</button>
-      </div>
-      ${canEdit?`<div class="lb-pg"><div class="lb-pg-h">Bearbeiten</div>
-        <button class="lb-pi" onclick="lbCropStart()">✂ Zuschneiden</button>
-        <button class="lb-pi" id="lb-saverot" onclick="lbSaveRotated()" style="display:none">💾 Gedreht speichern</button>
-      </div>
-      <div class="lb-pg"><div class="lb-pg-h">KI-Werkzeuge</div>
-        <button class="lb-pi" onclick="lbIterate()">🪄 Mit KI verändern</button>
-        <button class="lb-pi" onclick="lbUpscale()">🔍 Hochskalieren</button>
-      </div>`:''}
-      ${multi?`<div class="lb-pg"><div class="lb-pg-h">Diashow</div>
-        <button class="lb-pi" id="lb-play" onclick="lbPlay()">▶ Starten / Pause</button>
-        <label class="lb-pl">Bildzeit
-          <select class="lb-sel" id="lb-dur" onchange="LB_OPT.dur=+this.value; if(lb.autoplay){lbStop();lbPlay();}">
-            <option value="2000">2s</option><option value="3000">3s</option><option value="5000">5s</option><option value="8000">8s</option><option value="12000">12s</option></select></label>
-        <label class="lb-pl">Übergang
-          <select class="lb-sel" id="lb-fx" onchange="LB_OPT.fx=this.value">
-            <option value="fade">Crossfade</option><option value="zoom">Zoom</option><option value="slide">Slide</option><option value="none">Hart</option></select></label>
-        <button class="lb-pi" id="lb-rnd" onclick="LB_OPT.rnd=!LB_OPT.rnd; this.classList.toggle('on',LB_OPT.rnd)">🔀 Zufällige Reihenfolge</button>
-      </div>`:''}
-      ${canEdit?`<div class="lb-pg lb-pg-danger"><button class="lb-pi danger" onclick="lbDelete()">🗑 Löschen</button></div>`:''}
-    </div>`;
-  el.classList.add('open');
-  // Diashow-Optionen aus localStorage in die Controls + Stage spiegeln
-  const stage=$('#lb-stage'); if(stage) stage.dataset.fx=LB_OPT.fx;
-  const dsel=$('#lb-dur'); if(dsel) dsel.value=String(LB_OPT.dur);
-  const fsel=$('#lb-fx'); if(fsel) fsel.value=LB_OPT.fx;
-  const rb=$('#lb-rnd'); if(rb) rb.classList.toggle('on', LB_OPT.rnd);
-  wireLightbox();
-}
-function lbApply(){ const i=$('#lb-img'); if(i) i.style.transform=`translate(${lb.x}px,${lb.y}px) scale(${lb.scale}) rotate(${lb.rot}deg)`; }
-function lbZoom(f){ lb.scale=Math.max(0.2,Math.min(8,lb.scale*f)); lbApply(); }
-function lbRotate(){ lb.rot=(lb.rot+90)%360; lbApply();
-  const b=$('#lb-saverot'); if(b && lb.rel) b.style.display=lb.rot?'inline-flex':'none'; }
-// Gedrehtes Bild als neue Datei speichern (Canvas brennt Rotation ein)
-async function lbSaveRotated(){
-  if(!lb.rel || !lb.rot) return;
-  const src=$('#lb-img'); if(!src) return;
-  const full=new Image();
-  full.onload=async()=>{
-    const rad=lb.rot*Math.PI/180, swap=(lb.rot%180!==0);
-    const cv=document.createElement('canvas');
-    cv.width=swap?full.naturalHeight:full.naturalWidth; cv.height=swap?full.naturalWidth:full.naturalHeight;
-    const ctx=cv.getContext('2d'); ctx.translate(cv.width/2,cv.height/2); ctx.rotate(rad);
-    ctx.drawImage(full,-full.naturalWidth/2,-full.naturalHeight/2);
-    cv.toBlob(b=>lbSaveBlob(b,'gedreht'),'image/png');
-  };
-  full.src=lb.url;
-}
-// Crop: Auswahl-Rechteck über dem Bild, Apply schneidet zu + speichert
-function lbCropStart(){
-  if(!lb.rel) return;
-  lbStop();
-  const stage=$('#lb-stage'); const img=$('#lb-img'); if(!stage||!img) return;
-  if($('#lb-crop')) return;
-  const r=img.getBoundingClientRect(), sr=stage.getBoundingClientRect();
-  const ov=document.createElement('div'); ov.id='lb-crop'; ov.className='lb-crop';
-  // Startauswahl: mittlere 60%
-  const w=r.width*0.6, h=r.height*0.6, x=(r.left-sr.left)+(r.width-w)/2, y=(r.top-sr.top)+(r.height-h)/2;
-  ov.innerHTML=`<div class="lb-crop-box" id="lb-cbox" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">
-    <span class="lb-ch" data-h="se"></span></div>
-    <div class="lb-crop-bar"><button class="lb-btn" id="lb-cdo">✂ Zuschneiden + speichern</button><button class="lb-btn" id="lb-cx">Abbrechen</button></div>`;
-  stage.appendChild(ov);
-  const box=$('#lb-cbox'); let drag=null;
-  box.addEventListener('pointerdown',e=>{ if(e.target.classList.contains('lb-ch')) return;
-    drag={mode:'move', sx:e.clientX, sy:e.clientY, l:box.offsetLeft, t:box.offsetTop}; box.setPointerCapture(e.pointerId); });
-  const handle=box.querySelector('.lb-ch');
-  handle.addEventListener('pointerdown',e=>{ e.stopPropagation(); drag={mode:'size', sx:e.clientX, sy:e.clientY, w:box.offsetWidth, h:box.offsetHeight}; handle.setPointerCapture(e.pointerId); });
-  const move=e=>{ if(!drag) return;
-    if(drag.mode==='move'){ box.style.left=Math.max(0,drag.l+(e.clientX-drag.sx))+'px'; box.style.top=Math.max(0,drag.t+(e.clientY-drag.sy))+'px'; }
-    else { box.style.width=Math.max(30,drag.w+(e.clientX-drag.sx))+'px'; box.style.height=Math.max(30,drag.h+(e.clientY-drag.sy))+'px'; } };
-  ov.addEventListener('pointermove',move);
-  ov.addEventListener('pointerup',()=>drag=null);
-  $('#lb-cx').onclick=()=>ov.remove();
-  $('#lb-cdo').onclick=()=>lbCropApply(box, img);
-}
-function lbCropApply(box, img){
-  const full=new Image();
-  full.onload=()=>{
-    const ir=img.getBoundingClientRect(), br=box.getBoundingClientRect();
-    const scale=full.naturalWidth/ir.width;             // Display-px → natural-px
-    const sx=Math.max(0,(br.left-ir.left)*scale), sy=Math.max(0,(br.top-ir.top)*scale);
-    const sw=Math.min(full.naturalWidth-sx, br.width*scale), sh=Math.min(full.naturalHeight-sy, br.height*scale);
-    const cv=document.createElement('canvas'); cv.width=Math.round(sw); cv.height=Math.round(sh);
-    cv.getContext('2d').drawImage(full, sx,sy,sw,sh, 0,0,sw,sh);
-    cv.toBlob(b=>lbSaveBlob(b,'crop'),'image/png');
-    $('#lb-crop')?.remove();
-  };
-  full.src=lb.url;
-}
-async function lbSaveBlob(blob, suffix){
-  if(!blob) return;
-  const folder=lb.rel.split('/').slice(0,-1).join('/');
-  const base=lb.rel.split('/').pop().replace(/\.[^.]+$/,'');
-  const fd=new FormData(); fd.append('root',lb.root); fd.append('path',folder);
-  fd.append('name', `${base}_${suffix}.png`); fd.append('image', blob, `${base}_${suffix}.png`);
-  try{ const r=await (await fetch(`${ROOT}/api/fs/save-image`,{method:'POST',body:fd})).json();
-    toast('💾','Gespeichert', r.name||'', null,null,false);
-    if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(0); cmdLoad(1); }
-  }catch(e){ toast('⚠️','Speichern fehlgeschlagen', ''+e, null,null,true); }
-}
-function lbReset(){ lb.scale=1; lb.rot=0; lb.x=0; lb.y=0; lbApply(); }
-function lbTogglePanel(){ const p=$('#lb-panel'); const b=$('#lb-tools-btn');
-  if(p){ const open=p.classList.toggle('open'); if(b) b.classList.toggle('on', open); } }
-function wireLightbox(){
-  const stage=$('#lb-stage');
-  stage.onwheel=e=>{ e.preventDefault(); lbZoom(e.deltaY<0?1.12:0.9); };
-  // Pointer Events + setPointerCapture: kein "klebender" Drag mehr, + Touch.
-  stage.addEventListener('pointerdown', e=>{
-    if(e.button!==0) return;   // nur Linksklick pannt — Rechtsklick fällt durch zum nativen "Bild kopieren"
-    e.preventDefault();
-    lb.drag={sx:e.clientX-lb.x, sy:e.clientY-lb.y, id:e.pointerId};
-    stage.classList.add('panning');
-    stage.setPointerCapture(e.pointerId);
-  });
-  stage.addEventListener('pointermove', e=>{
-    if(!lb.drag || lb.drag.id!==e.pointerId) return;
-    lb.x=e.clientX-lb.drag.sx; lb.y=e.clientY-lb.drag.sy; lbApply();
-  });
-  const endDrag = e=>{
-    if(!lb.drag) return;
-    try{ stage.releasePointerCapture(lb.drag.id); }catch(_){}
-    lb.drag=null; stage.classList.remove('panning');
-  };
-  stage.addEventListener('pointerup', endDrag);
-  stage.addEventListener('pointercancel', endDrag);
-  stage.addEventListener('pointerleave', endDrag);
-  // Doppelklick = Zoom-Reset (Convenience)
-  stage.addEventListener('dblclick', ()=>lbReset());
-}
-function closeLightbox(){ lbStop(); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
-  const el=$('#lightbox'); if(el) el.classList.remove('open'); }
-async function lbDelete(){
-  if(!lb.rel || !confirm('Bild löschen?\n'+lb.rel)) return;
-  const fd=new FormData(); fd.append('root',lb.root); fd.append('path',lb.rel);
-  const r=await fetch(`${ROOT}/api/fs/delete`,{method:'POST',body:fd});
-  if(!r.ok){ toast('⚠️','Löschen fehlgeschlagen','HTTP '+r.status, null,null,true); return; }
-  closeLightbox();
-  // Commander (= die App) aktualisieren
-  if(typeof cmdLoad==='function' && typeof CMD!=='undefined'){ cmdLoad(0); cmdLoad(1); }
-}
-// iterativer Workflow: aktuelles Bild als img2img-Input in ein Tool laden
-function lbIterate(){
-  openImageAction('flux_img2img', 'Dieses Bild verändern');
-}
-function lbUpscale(){
-  openImageAction('upscale', 'Bild hochskalieren');
-}
-// generisch: Tool mit dem aktuellen Lightbox-Bild als Eingabe oeffnen
-async function openImageAction(toolId, titleHint){
-  const tool = TOOLS.find(t=>t.id===toolId);
-  if(!tool){ toast('ℹ️','Noch nicht verfügbar', toolId+' — Modell lädt evtl. noch', null,null,true); return; }
-  // Bild vom Server holen und als File ins erste file/Input-Feld setzen
-  const blob = await (await fetch(lb.url)).blob();
-  const fileName = (lb.rel||'bild').split('/').pop().split('?')[0] || 'bild.png';
-  closeLightbox();
-  openTool(tool);
-  // Datei in das (erste) file-Input injizieren
-  const inp = $('#panel-body input[type=file]');
-  if(inp){ const dt=new DataTransfer(); dt.items.add(new File([blob], fileName, {type:blob.type||'image/png'})); inp.files=dt.files;
-    const z=inp.closest('.dz'); if(z){ z.classList.add('has'); showFiles(z, inp.files, '🖼️ '); } }
+  if (typeof cmdPhotoViewerOpen === 'function') cmdPhotoViewerOpen(root, rel, list);
+  else _pvOpenFromUrl(`${ROOT}/api/fs/raw?root=${root}&path=${encodeURIComponent(rel)}`);
 }
 
 // ---- Quick-Links ----
@@ -733,27 +511,16 @@ function showFiles(zone, files, pre){
 function closeModal(){ $('#scrim').classList.remove('open'); $('#panel').classList.remove('wide'); }
 $('#close').onclick=closeModal;
 $('#scrim').onclick=e=>{ if(e.target.id==='scrim') closeModal(); };
-// Escape: NUR wenn Lightbox/Modal offen → schließen + Event STOPPEN (sonst läuft cmdKeys nach
-// und schließt den ganzen Commander). stopImmediatePropagation = Event-Ownership.
+// Escape: NUR wenn das Tool-Modal (#scrim) offen → schließen + Event STOPPEN (sonst läuft
+// cmdKeys nach und schließt den ganzen Commander). Der Foto-Viewer hat eine eigene Esc-Kette.
 document.addEventListener('keydown',e=>{
-  const lbOpen=$('#lightbox')&&$('#lightbox').classList.contains('open');
-  // Lightbox-Navigation: Pfeile blättern, Leertaste = Diashow, F = Vollbild
-  if(lbOpen && (e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key===' '||e.key==='f'||e.key==='F')){
-    e.stopImmediatePropagation(); e.preventDefault();
-    if(e.key==='ArrowRight') lbGo(1);
-    else if(e.key==='ArrowLeft') lbGo(-1);
-    else if(e.key===' ') lbPlay();
-    else lbFullscreen();
-    return;
-  }
   if(e.key!=='Escape') return;
-  if(lbOpen){ e.stopImmediatePropagation(); closeLightbox(); }
-  else if($('#scrim')&&$('#scrim').classList.contains('open')){ e.stopImmediatePropagation(); closeModal(); }
+  if($('#scrim')&&$('#scrim').classList.contains('open')){ e.stopImmediatePropagation(); closeModal(); }
 }, true);   // capture-phase: läuft VOR cmdKeys, kann es bei Modal-offen stoppen
 
 // ---- Init ----
 // Commander ist SSOT-Oberflaeche. app.js liefert nur noch: TOOLS-Registry (fuers
-// Kontextmenue), Modals (openTool/openInpaint), Lightbox, Job-Queue.
+// Kontextmenue), Modals (openTool/openInpaint), Job-Queue. Bild-Ansicht = photo-Viewer (commander.js).
 // Hub-Kachel-Reste (hero/quicklinks/tools-grid) nur ausfuehren wenn DOM vorhanden.
 const hero=$('#hero');
 if(hero){ hero.src=`${ROOT}/static/img/orko_avatar.png`;

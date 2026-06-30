@@ -1520,12 +1520,9 @@ function cmdOpenEntry(i,e){
   const t=tab(i);
   if(e.up){ cmdGoUp(i); return; }     // ".." = eine Ebene hoch, Cursor auf den Herkunfts-Ordner
   if(e.dir){ cmdGo(i, e.rel); return; }
-  // Bild → NEUER photo-Pane (Foto-Cockpit W1): Pixel-Viewer/EXIF/Histogramm/Rating/KI.
-  // Provider (read-only) bleiben beim Legacy-Modal (kein Sidecar-/EXIF-Schreibpfad).
-  if(e.kind==='image'){
-    if(t.root.startsWith('prov_')){ openLightbox(t.root, e.rel, cmdImageList(i)); }
-    else { cmdOpenPhotoTab(i, t.root, e.rel, cmdImageList(i)); }
-  }
+  // Bild → photo-Viewer (Foto-Cockpit W1, SSOT): Pixel-Viewer/EXIF/Histogramm/Rating/KI.
+  // Auch Provider-Bilder (prov_, read-only): der Viewer lädt Meta defensiv, schreibt nur auf Aktion.
+  if(e.kind==='image'){ cmdOpenPhotoTab(i, t.root, e.rel, cmdImageList(i)); }
   // Markdown → editor-Tab IM Pane (Default, weiterarbeiten im anderen Pane). Provider=read-only→Modal.
   else if(e.name.toLowerCase().endsWith('.md') && !t.root.startsWith('prov_')){ cmdOpenEditorTab(i, t.root, e.rel); }
   else if(e.kind==='text'||e.kind==='pdf'){ cmdView(i, e); }    // anderer Text/PDF: Viewer-Modal
@@ -1905,9 +1902,7 @@ function cmdMenu(ev, i, e){
     }
   } else if(e.kind==='image'){
     // 3 häufigste direkt, Rest in zwei thematischen Submenüs (Audit-Konsolidierung 17→3+2)
-    items.push(['👁 Ansehen', ()=> t.root.startsWith('prov_')
-      ? openLightbox(t.root, e.rel, cmdImageList(i))
-      : cmdOpenPhotoTab(i, t.root, e.rel, cmdImageList(i))]);
+    items.push(['👁 Ansehen', ()=> cmdOpenPhotoTab(i, t.root, e.rel, cmdImageList(i))]);
     items.push(['🪄 Bearbeiten (Anweisung)', ()=>cmdToTool('kontext', i, e)]);
     items.push(['🔍 Hochskalieren', ()=>cmdToTool('upscale', i, e)]);
     items.push(['—', null]);
