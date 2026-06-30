@@ -217,6 +217,28 @@ function fileIcon(e){
 }
 function favs(){ try{ return JSON.parse(localStorage.getItem('orkoFavs')||'[]'); }catch(e){ return []; } }
 function setFavs(f){ localStorage.setItem('orkoFavs', JSON.stringify(f)); }
+// Favoriten-ORDNER (Gruppierung im Strg+D-Cockpit). Bewusst SEPARAT vom flachen orkoFavs-
+// Array gehalten: alte flache Favs bleiben unverändert gültig (kein `folder` → Wurzel/„Ohne
+// Ordner"), und die index-basierten Konsumenten (Sidebar, Palette) bleiben heil. Ein Favorit
+// gehört per optionalem String-Feld `folder` (= Ordner-id) in einen Ordner; fehlt es, ist er los.
+// Schema je Ordner: {id, label, open}. `open` steuert auf-/zugeklappt im Dialog.
+function favFolders(){ try{ const a=JSON.parse(localStorage.getItem('orkoFavFolders')||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function setFavFolders(a){ localStorage.setItem('orkoFavFolders', JSON.stringify(a)); }
+// Kollisionsarme id (kein Date.now-Zwang): höchste vorhandene +1, als 'fd<num>'.
+function _newFolderId(){ const ex=favFolders().map(f=>+((''+f.id).replace(/^fd/,''))||0); return 'fd'+((ex.length?Math.max(...ex):0)+1); }
+function favFolderAdd(label){ const a=favFolders(); const id=_newFolderId(); a.push({id, label:label||'Neuer Ordner', open:true}); setFavFolders(a); return id; }
+function favFolderRename(id, label){ const a=favFolders(); const f=a.find(x=>x.id===id); if(f){ f.label=label; setFavFolders(a); } }
+function favFolderToggle(id){ const a=favFolders(); const f=a.find(x=>x.id===id); if(f){ f.open=!f.open; setFavFolders(a); } }
+// Ordner löschen: Favoriten darin werden NICHT gelöscht, nur aus dem Ordner gelöst (→ Wurzel).
+function favFolderDelete(id){ setFavFolders(favFolders().filter(x=>x.id!==id));
+  const f=favs(); let ch=false; f.forEach(x=>{ if(x.folder===id){ delete x.folder; ch=true; } }); if(ch) setFavs(f); }
+// Favorit (per stabiler root+path-Identität, NICHT per Index) einem Ordner zuordnen / lösen.
+function favSetFolder(root, path, folderId){ const f=favs(); const x=f.find(e=>e.root===root && (e.path||'')===(path||''));
+  if(!x) return; if(folderId) x.folder=folderId; else delete x.folder; setFavs(f); }
+// Favorit per Identität umbenennen / löschen (Dialog arbeitet identitätsbasiert, da Gruppierung
+// die Array-Reihenfolge bricht — Index wäre dort unzuverlässig).
+function favRenameByKey(root, path, label){ const f=favs(); const x=f.find(e=>e.root===root && (e.path||'')===(path||'')); if(x){ x.label=label; setFavs(f); } }
+function favDeleteByKey(root, path){ const f=favs().filter(e=>!(e.root===root && (e.path||'')===(path||''))); setFavs(f); }
 // Jump-History (zuletzt besuchte Orte, Pane-übergreifend, Ring-Buffer). Speist das
 // Strg+D-Menü als Quick-Jumps. Dedupliziert auf root+path, neueste zuerst, Cap RECENT_MAX.
 const RECENT_MAX=14;
@@ -1143,93 +1165,321 @@ async function cmdShareQR(i, e){
       <a href="${d.url}" target="_blank" style="display:inline-block;margin-top:10px;font-size:11px;color:var(--cyan)">${esc(d.url)}</a>`;
   }catch(err){ $('#qr-body').innerHTML=`<div class="errbox">QR fehlgeschlagen: ${esc(''+err)}</div>`; }
 }
-// Sprung-Menü (Strg+D): Mountpoints · zuletzt besucht · Favoriten — plus aktuellen merken /
-// neuen Ordner anlegen. Ein gemeinsames Quick-Jump-Pad: Tippen filtert über ALLE Sektionen,
-// ↑↓ wählen, Enter springt/handelt, Esc schließt. Mounts kommen aus loadRoots (gecacht).
+// ════════════════════════════════════════════════════════════════════════════
+// Strg+D — Navigations-COCKPIT. Geschichtet (von oben): FAVORITEN (offen, mit
+// auf-/zuklappbaren Favoriten-ORDNERN + inline-CRUD) · VERLAUF (eingeklappt) ·
+// MOUNTPOINTS (eingeklappt, nested Ordner via lazy /api/fs/tree). Unten Convenience
+// („hier merken" / „Ordner anlegen + merken"). Sofort-Tippen filtert ALLES quer,
+// klappt Treffer-Schichten/Ordner auf; ↑↓ wählen, →/← Schicht auf/zu, Enter springt,
+// F2 umbenennen, Entf löschen, Esc schließt. Tastatur-First, kein Maus-Zwang.
+//   Persistenz: orkoFavs (flach +`folder`) · orkoFavFolders · orkoFmLayers (Schicht-Zustand).
+function _fmLayers(){ try{ const o=JSON.parse(localStorage.getItem('orkoFmLayers')); return (o&&typeof o==='object')?o:null; }catch(e){ return null; } }
+function _fmLayersSet(o){ localStorage.setItem('orkoFmLayers', JSON.stringify(o)); }
 function cmdFavMenu(i){
   document.querySelector('#fav-menu')?.remove();
   const t=tab(i);
-  const here=(t.path.split('/').pop()||t.root);
+  const hereLeaf=(t.path? t.path.split('/').pop() : '') || t.root;
+  // Schicht-Zustand: Favoriten by default OFFEN, Verlauf + Mounts EINGEKLAPPT (Owner-Vision).
+  const layers = _fmLayers() || {fav:true, rec:false, mnt:false};
   const m=document.createElement('div'); m.id='fav-menu'; m.className='cmd-pal-ov';
-  m.innerHTML=`<div class="cp-box fm-box">
-    <div class="fm-head"><span class="fm-q-ic">⌖</span><input id="fm-q" placeholder="Springen — Mount, Verlauf oder Favorit…" autocomplete="off"></div>
+  m.innerHTML=`<div class="cp-box fm-box fm-cockpit">
+    <div class="fm-head"><span class="fm-q-ic">⌖</span><input id="fm-q" placeholder="Tippen filtert alles — Favorit · Verlauf · Mount…" autocomplete="off" spellcheck="false"></div>
     <div class="fm-list" id="fm-list"><div class="fm-loading">⟳ lädt …</div></div>
     <div class="fm-actions">
-      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(here)}" als Favorit merken</span><span class="fm-key">★</span></div>
-      <div class="fm-row fm-act" data-act="newfolder"><span class="fm-ic">📁</span><span class="fm-nm">Neuen Ordner anlegen + merken…</span></div>
+      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(hereLeaf)}" als Favorit merken</span><span class="fm-key">★</span></div>
+      <div class="fm-row fm-act" data-act="newfolderfs"><span class="fm-ic">📂</span><span class="fm-nm">Ordner anlegen (im Dateisystem) + merken…</span></div>
+      <div class="fm-row fm-act" data-act="newgroup"><span class="fm-ic">🗂</span><span class="fm-nm">Favoriten-Ordner anlegen (Gruppe)…</span></div>
     </div></div>`;
   document.body.appendChild(m);
   overlayEsc(m, ()=>m.remove());
   m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
   const q=$('#fm-q'); q.focus();
+  const list=$('#fm-list');
 
-  let cur=0;
-  const visRows=()=>[...m.querySelectorAll('.fm-row:not([hidden])')];
-  const mark=()=>{ const rs=visRows(); cur=Math.max(0,Math.min(cur, rs.length-1));
-    rs.forEach((r,n)=>r.classList.toggle('on', n===cur)); };
-  const run=(r)=>{
-    if(!r) return;
-    if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); m.remove(); sideGo(root, p.join('|')); }
-    else if(r.dataset.act==='add'){ m.remove(); cmdBookmarkAdd(i); }
-    else if(r.dataset.act==='newfolder'){ m.remove(); cmdNewFolderFav(i); }
-  };
-  // Sektionen erst zeichnen, sobald die Mounts da sind (gecacht → praktisch sofort).
-  (async()=>{
+  let cur=0;                                  // Cursor über die SICHTBAREN, navigierbaren Zeilen
+  const navRows=()=>[...list.querySelectorAll('.fm-nav:not([hidden])')]
+    .filter(r=> !r.closest('.fm-grp.col') && !r.closest('.fm-layer.col'));   // in zu-Schicht/-Ordner → nicht navigierbar
+  const mark=()=>{ const rs=navRows(); cur=Math.max(0,Math.min(cur, rs.length-1));
+    list.querySelectorAll('.fm-row.on').forEach(r=>r.classList.remove('on'));
+    rs[cur]?.classList.add('on'); rs[cur]?.scrollIntoView({block:'nearest'}); };
+
+  const persist=()=>_fmLayersSet(layers);
+  const jump=(root,path)=>{ m.remove(); sideGo(root, path||''); };
+
+  // ── Renderer: zeichnet die ganze geschichtete Liste neu (nach jeder CRUD-Mutation) ──────
+  async function render(){
     const roots=await loadRoots();
-    const list=$('#fm-list'); if(!list || !m.isConnected) return;
-    const here2={root:t.root, path:t.path||''};
-    // Mountpoints: alle Roots, aktueller zuerst markiert. prov_ (Live-Provider) auch anspringbar.
-    const mountRows=(roots||[]).map(r=>{
-      const lbl=r.label || ({orko_data:'🏠 Heimat', orko:'📦 Orko'}[r.key] || r.key);
-      const isHere=(r.key===here2.root && !here2.path);
-      return `<div class="fm-row${isHere?' fm-here':''}" data-jump="${esc(r.key)}|" title="${esc(r.path||r.key)}">
-        <span class="fm-ic">${esc(_mountGlyph(r))}</span><span class="fm-nm">${esc(lbl)}</span>
-        <span class="fm-sub">${esc(r.path||'')}</span>${isHere?'<span class="fm-badge">hier</span>':''}</div>`;
+    if(!list || !m.isConnected) return;
+    const here={root:t.root, path:t.path||''};
+
+    // — Schicht FAVORITEN: Ordner (auf/zu, Drop-Ziel) + lose Favoriten ————————————
+    const allFavs=favs();
+    const folders=favFolders();
+    const favLine=(f)=>{
+      const sub=`${f.root}${f.path?'/'+f.path:''}`;
+      return `<div class="fm-row fm-nav fm-fav" data-jump="${esc(f.root)}|${esc(f.path||'')}"
+          data-froot="${esc(f.root)}" data-fpath="${esc(f.path||'')}" draggable="true" title="${esc(sub)}">
+        <span class="fm-ic">★</span><span class="fm-nm">${esc(f.label)}</span>
+        <span class="fm-sub">${esc(sub)}</span>
+        <span class="fm-tools">
+          <button class="fm-tool" data-favmove title="In Ordner verschieben">⤳</button>
+          <button class="fm-tool" data-favren title="Umbenennen (F2)">✎</button>
+          <button class="fm-tool fm-tool-del" data-favdel title="Entfernen (Entf)">✕</button>
+        </span></div>`;
+    };
+    const inFolder=(id)=>allFavs.filter(f=>f.folder===id).map(favLine).join('');
+    const loose=allFavs.filter(f=>!f.folder || !folders.some(g=>g.id===f.folder));
+    let favBody=folders.map(g=>{
+      const open=g.open!==false; const kids=inFolder(g.id);
+      const cnt=allFavs.filter(f=>f.folder===g.id).length;
+      return `<div class="fm-grp${open?'':' col'}" data-grp="${esc(g.id)}">
+        <div class="fm-row fm-grp-h fm-nav" data-grptoggle="${esc(g.id)}">
+          <span class="fm-chev"></span><span class="fm-ic">🗂</span>
+          <span class="fm-nm" data-grplabel>${esc(g.label)}</span>
+          <span class="fm-grp-n">${cnt}</span>
+          <span class="fm-tools">
+            <button class="fm-tool" data-grpren title="Ordner umbenennen">✎</button>
+            <button class="fm-tool fm-tool-del" data-grpdel title="Ordner auflösen">✕</button>
+          </span></div>
+        <div class="fm-grp-body"><div class="fm-grp-inner">${kids || '<div class="fm-empty fm-grp-empty">— leer · Favorit hierher ziehen —</div>'}</div></div>
+      </div>`;
     }).join('');
-    // Zuletzt besucht: den aktuellen Ort selbst nicht doppelt zeigen.
-    const rec=recents().filter(e=> !(e.root===here2.root && e.path===here2.path)).slice(0,8);
-    const recRows=rec.map(e=>{
-      const leaf=(e.path? e.path.split('/').pop() : '')|| (({orko_data:'Heimat'}[e.root])||e.root);
-      return `<div class="fm-row" data-jump="${esc(e.root)}|${esc(e.path)}" title="${esc(e.root)}/${esc(e.path)}">
+    favBody += loose.map(favLine).join('');
+    if(!allFavs.length && !folders.length) favBody='<div class="fm-empty">— noch keine Favoriten —</div>';
+
+    // — Schicht VERLAUF: zuletzt besuchte Orte (aktuellen nicht doppelt) ———————————
+    const rec=recents().filter(e=> !(e.root===here.root && e.path===here.path)).slice(0,12);
+    const recBody=rec.length? rec.map(e=>{
+      const leaf=(e.path? e.path.split('/').pop() : '') || (({orko_data:'Heimat'}[e.root])||e.root);
+      return `<div class="fm-row fm-nav" data-jump="${esc(e.root)}|${esc(e.path||'')}" title="${esc(e.root)}/${esc(e.path||'')}">
         <span class="fm-ic fm-ic-rec">🕘</span><span class="fm-nm">${esc(leaf)}</span>
         <span class="fm-sub">${esc(e.root)}${e.path?'/'+esc(e.path):''}</span></div>`;
-    }).join('');
-    // Favoriten: mit Lösch-Knopf (Convenience: auch wieder loswerden).
-    const fl=favs();
-    const favRows=fl.map((f,idx)=>`<div class="fm-row" data-jump="${esc(f.root)}|${esc(f.path||'')}" data-fav="${idx}" title="${esc(f.root)}/${esc(f.path||'')}">
-        <span class="fm-ic">★</span><span class="fm-nm">${esc(f.label)}</span>
-        <span class="fm-sub">${esc(f.root)}${f.path?'/'+esc(f.path):''}</span>
-        <button class="fm-del" data-del="${idx}" title="Favorit entfernen">✕</button></div>`).join('');
-    const sec=(title, glyph, body)=> body ? `<div class="fm-sec"><div class="fm-sec-h">${glyph} ${title}</div>${body}</div>` : '';
-    list.innerHTML =
-      sec('Mountpoints','🧭',mountRows) +
-      sec('Zuletzt besucht','🕘',recRows) +
-      sec('Favoriten','★', favRows || '<div class="fm-empty">— noch keine —</div>') ;
-    wire();
-    mark();
-  })();
+    }).join('') : '<div class="fm-empty">— noch nichts besucht —</div>';
 
+    // — Schicht MOUNTPOINTS: alle Roots (nested folders lazy beim Aufklappen) ————————
+    const mntBody=(roots||[]).map(r=>{
+      const lbl=r.label || ({orko_data:'🏠 Heimat', orko:'📦 Orko'}[r.key] || r.key);
+      const isHere=(r.key===here.root && !here.path);
+      return `<div class="fm-mount" data-mroot="${esc(r.key)}">
+        <div class="fm-row fm-nav fm-mount-h${isHere?' fm-here':''}" data-jump="${esc(r.key)}|" data-mtoggle="${esc(r.key)}" title="${esc(r.path||r.key)}">
+          <span class="fm-chev fm-chev-sub"></span><span class="fm-ic">${esc(_mountGlyph(r))}</span>
+          <span class="fm-nm">${esc(lbl)}</span>
+          <span class="fm-sub">${esc(r.path||'')}</span>${isHere?'<span class="fm-badge">hier</span>':''}</div>
+        <div class="fm-tree" data-mtree="${esc(r.key)}"></div></div>`;
+    }).join('') || '<div class="fm-empty">— keine Mountpoints —</div>';
+
+    const layer=(key, title, glyph, body)=>{
+      const col = layers[key]===false ? ' col' : '';
+      return `<div class="fm-layer${col}" data-layer="${key}">
+        <div class="fm-layer-h fm-nav" data-laytoggle="${key}">
+          <span class="fm-chev"></span><span class="fm-layer-g">${glyph}</span>
+          <span class="fm-layer-t">${title}</span></div>
+        <div class="fm-layer-body"><div class="fm-layer-inner">${body}</div></div></div>`;
+    };
+    list.innerHTML =
+      layer('fav','Favoriten','★', favBody) +
+      layer('rec','Verlauf','🕘', recBody) +
+      layer('mnt','Mountpoints','🧭', mntBody);
+    wire();
+    if(q.value.trim()) applyFilter();      // Re-Render mitten im Filter → Filter neu anwenden
+    mark();
+  }
+
+  // ── Verdrahtung aller interaktiven Zeilen nach jedem Render ────────────────────────────
   function wire(){
-    m.querySelectorAll('.fm-row').forEach(r=> r.onclick=(ev)=>{
-      if(ev.target.classList.contains('fm-del')){ ev.stopPropagation();
-        cmdFavDelete(+ev.target.dataset.del); cmdFavMenu(i); return; }   // löschen + Menü neu
-      run(r);
+    // Schicht-Header: auf/zu (Klick & Chevron)
+    list.querySelectorAll('[data-laytoggle]').forEach(h=>h.onclick=(ev)=>{
+      ev.stopPropagation(); const k=h.dataset.laytoggle;
+      layers[k]=!(layers[k]!==false); persist();
+      h.closest('.fm-layer').classList.toggle('col', layers[k]===false); mark();
+    });
+    // Favoriten-Ordner-Header: auf/zu, umbenennen, auflösen
+    list.querySelectorAll('[data-grptoggle]').forEach(h=>h.onclick=(ev)=>{
+      if(ev.target.closest('.fm-tool')) return;
+      ev.stopPropagation(); favFolderToggle(h.dataset.grptoggle); render();
+    });
+    list.querySelectorAll('[data-grpren]').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation();
+      const g=b.closest('.fm-grp'); _inlineEdit(g.querySelector('[data-grplabel]'), (val)=>{ if(val){ favFolderRename(g.dataset.grp, val); } render(); }); });
+    list.querySelectorAll('[data-grpdel]').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation();
+      favFolderDelete(b.closest('.fm-grp').dataset.grp); toast('🗂','Ordner aufgelöst','Favoriten bleiben erhalten',null,null,false); render(); });
+    // Favoriten-Zeilen: springen + inline-CRUD + Drag
+    list.querySelectorAll('.fm-fav').forEach(r=>{
+      const root=r.dataset.froot, path=r.dataset.fpath;
+      r.onclick=(ev)=>{ if(ev.target.closest('.fm-tool')) return; jump(root, path); };
+      r.querySelector('[data-favren]').onclick=(ev)=>{ ev.stopPropagation();
+        _inlineEdit(r.querySelector('.fm-nm'), (val)=>{ if(val){ favRenameByKey(root,path,val); } render(); }); };
+      r.querySelector('[data-favdel]').onclick=(ev)=>{ ev.stopPropagation();
+        favDeleteByKey(root,path); render(); };
+      r.querySelector('[data-favmove]').onclick=(ev)=>{ ev.stopPropagation(); _moveMenu(r, root, path); };
+      // Drag&Drop: Favorit in einen Ordner (oder heraus auf die lose Liste)
+      r.ondragstart=(ev)=>{ ev.dataTransfer.setData('text/x-orko-favkey', root+'\n'+path); r.classList.add('fm-dragging'); ev.stopPropagation(); };
+      r.ondragend=()=>r.classList.remove('fm-dragging');
+    });
+    // Drop-Ziele: Ordner-Body (→ in Ordner) und Favoriten-Schicht-Body (→ heraus/Wurzel)
+    list.querySelectorAll('.fm-grp').forEach(g=>{
+      g.ondragover=(ev)=>{ if(ev.dataTransfer.types.includes('text/x-orko-favkey')){ ev.preventDefault(); g.classList.add('fm-drop'); } };
+      g.ondragleave=(ev)=>{ if(!g.contains(ev.relatedTarget)) g.classList.remove('fm-drop'); };
+      g.ondrop=(ev)=>{ g.classList.remove('fm-drop'); const d=ev.dataTransfer.getData('text/x-orko-favkey'); if(!d) return;
+        ev.preventDefault(); ev.stopPropagation(); const [r,...p]=d.split('\n'); favSetFolder(r, p.join('\n'), g.dataset.grp); render(); };
+    });
+    const favLayerBody=list.querySelector('.fm-layer[data-layer="fav"] .fm-layer-body');
+    if(favLayerBody){
+      favLayerBody.ondragover=(ev)=>{ if(ev.dataTransfer.types.includes('text/x-orko-favkey') && !ev.target.closest('.fm-grp')){ ev.preventDefault(); favLayerBody.classList.add('fm-drop-root'); } };
+      favLayerBody.ondragleave=(ev)=>{ if(!favLayerBody.contains(ev.relatedTarget)) favLayerBody.classList.remove('fm-drop-root'); };
+      favLayerBody.ondrop=(ev)=>{ favLayerBody.classList.remove('fm-drop-root'); if(ev.target.closest('.fm-grp')) return;
+        const d=ev.dataTransfer.getData('text/x-orko-favkey'); if(!d) return; ev.preventDefault();
+        const [r,...p]=d.split('\n'); favSetFolder(r, p.join('\n'), null); render(); };
+    }
+    // Verlaufs- + reine Sprung-Zeilen
+    list.querySelectorAll('.fm-row[data-jump]:not(.fm-fav):not(.fm-mount-h)').forEach(r=>{
+      r.onclick=()=>{ const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); };
+    });
+    // Mountpoint-Header: Klick auf Name = springen; Chevron = nested Tree lazy auf/zu
+    list.querySelectorAll('.fm-mount-h').forEach(r=>{
+      r.onclick=(ev)=>{ if(ev.target.closest('.fm-chev')){ ev.stopPropagation(); _toggleMtree(r); return; }
+        const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); };
     });
   }
-  q.oninput=()=>{ const v=q.value.toLowerCase().trim();
-    m.querySelectorAll('.fm-list .fm-row').forEach(r=>{ r.hidden = v && !r.textContent.toLowerCase().includes(v); });
-    // Sektions-Header verstecken, wenn keine sichtbare Zeile mehr darin ist
-    m.querySelectorAll('.fm-sec').forEach(s=>{ const any=[...s.querySelectorAll('.fm-row')].some(r=>!r.hidden);
-      s.hidden = v && !any; });
-    cur=0; mark(); };
+
+  // Nested-Tree eines Mounts (oder Unterordners) lazy laden/auf-zuklappen ─────────────────
+  async function _toggleMtree(headerRow, treeEl){
+    const tree = treeEl || headerRow.parentElement.querySelector(':scope > .fm-tree');
+    if(!tree) return;
+    const open = tree.classList.toggle('open');
+    headerRow.classList.toggle('fm-exp', open);
+    if(open && !tree.dataset.loaded){
+      tree.dataset.loaded='1';
+      // root: Mount-Header trägt data-mtoggle, Tree-Knoten data-troot, sonst aus .fm-mount-Container
+      const root=headerRow.dataset.troot || headerRow.dataset.mtoggle || headerRow.closest('.fm-mount')?.dataset.mroot;
+      const base=headerRow.dataset.tpath || '';
+      tree.innerHTML='<div class="fm-tree-load">⟳ …</div>';
+      const dirs=await treeChildren(root, base);
+      tree.innerHTML = dirs.length ? dirs.map(d=>{
+        const full=(base?base+'/':'')+d.name;
+        return `<div class="fm-tnode">
+          <div class="fm-row fm-nav fm-tdir" data-jump="${esc(root)}|${esc(full)}"
+               data-troot="${esc(root)}" data-tpath="${esc(full)}" title="${esc(full)}">
+            <span class="fm-chev fm-chev-sub${d.has_sub?'':' fm-chev-none'}"></span>
+            <span class="fm-ic">📁</span><span class="fm-nm">${esc(d.name)}</span></div>
+          <div class="fm-tree" data-loaded2></div></div>`;
+      }).join('') : '<div class="fm-empty fm-tree-empty">— keine Unterordner —</div>';
+      // Verdrahtung der frisch geladenen Tree-Zeilen
+      tree.querySelectorAll('.fm-tdir').forEach(r=>{
+        r.onclick=(ev)=>{ if(ev.target.closest('.fm-chev') && !ev.target.closest('.fm-chev-none')){ ev.stopPropagation();
+            _toggleMtree(r, r.parentElement.querySelector(':scope > .fm-tree')); return; }
+          jump(r.dataset.troot, r.dataset.tpath); };
+      });
+      mark();
+    } else { mark(); }
+  }
+
+  // Inline-Editor: ersetzt ein Label-Element kurzzeitig durch ein <input> (kein prompt!) ───
+  function _inlineEdit(labelEl, done){
+    if(!labelEl || labelEl.querySelector('input')) return;
+    const old=labelEl.textContent;
+    const inp=document.createElement('input'); inp.className='fm-inline-in'; inp.value=old; inp.spellcheck=false;
+    labelEl.textContent=''; labelEl.appendChild(inp); inp.focus(); inp.select();
+    let settled=false;
+    const finish=(commit)=>{ if(settled) return; settled=true; const v=inp.value.trim(); done(commit? v : null); };
+    inp.onkeydown=(ev)=>{ ev.stopPropagation();
+      if(ev.key==='Enter'){ ev.preventDefault(); finish(true); }
+      else if(ev.key==='Escape'){ ev.preventDefault(); finish(false); } };
+    inp.onblur=()=>finish(true);
+  }
+
+  // „In Ordner verschieben"-Popover an einer Favoriten-Zeile (Tastatur + Maus) ────────────
+  function _moveMenu(rowEl, root, path){
+    rowEl.querySelector('.fm-pop')?.remove();
+    const cur=favs().find(f=>f.root===root && (f.path||'')===(path||''))?.folder||'';
+    const opts=[{id:'', label:'— ohne Ordner —'}].concat(favFolders().map(g=>({id:g.id, label:g.label})));
+    const pop=document.createElement('div'); pop.className='fm-pop';
+    pop.innerHTML=opts.map(o=>`<div class="fm-pop-i${o.id===cur?' on':''}" data-fid="${esc(o.id)}">${o.id?'🗂 ':''}${esc(o.label)}</div>`).join('')
+      + `<div class="fm-pop-i fm-pop-new" data-newgrp>＋ neuer Ordner…</div>`;
+    rowEl.appendChild(pop);
+    const close=()=>pop.remove();
+    pop.querySelectorAll('.fm-pop-i').forEach(it=>it.onclick=(ev)=>{ ev.stopPropagation();
+      if(it.dataset.newgrp!=null){ const id=favFolderAdd('Neuer Ordner'); favSetFolder(root,path,id); close(); render(); return; }
+      favSetFolder(root, path, it.dataset.fid||null); close(); render(); });
+    setTimeout(()=>document.addEventListener('click', close, {once:true}), 0);
+  }
+
+  // ── Cross-Sektion-Live-Filter ─────────────────────────────────────────────────────────
+  function applyFilter(){
+    const v=q.value.toLowerCase().trim();
+    list.querySelectorAll('.fm-row').forEach(r=>{
+      if(r.classList.contains('fm-layer-h')||r.classList.contains('fm-grp-h')) return;  // Header gesondert
+      const txt=(r.querySelector('.fm-nm')?.textContent+' '+(r.querySelector('.fm-sub')?.textContent||'')).toLowerCase();
+      r.hidden = v && !txt.includes(v);
+    });
+    // Ordner: Header sichtbar lassen wenn Treffer drin; bei aktivem Filter automatisch aufklappen
+    list.querySelectorAll('.fm-grp').forEach(g=>{
+      const any=[...g.querySelectorAll('.fm-fav')].some(r=>!r.hidden);
+      g.classList.toggle('fm-filterhit', !!v && any);
+      g.querySelector('.fm-grp-h').hidden = v && !any;
+    });
+    // Schichten: Header sichtbar lassen wenn Treffer drin; bei Treffer aufklappen (col entfernen)
+    list.querySelectorAll('.fm-layer').forEach(s=>{
+      const any=[...s.querySelectorAll('.fm-row.fm-nav:not(.fm-layer-h):not(.fm-grp-h)')].some(r=>!r.hidden);
+      if(v){ s.classList.toggle('fm-filterhit', any); s.querySelector('.fm-layer-h').hidden=!any; }
+      else { s.classList.remove('fm-filterhit'); s.querySelector('.fm-layer-h').hidden=false; }
+    });
+  }
+
+  q.oninput=()=>{ applyFilter(); cur=0; mark(); };
   q.onkeydown=(ev)=>{
-    const rs=visRows();
-    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
-    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); rs[cur]?.scrollIntoView({block:'nearest'}); }
-    else if(ev.key==='Enter'){ ev.preventDefault(); run(rs[cur]); }
+    const rs=navRows();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); }
+    else if(ev.key==='ArrowRight'){ const r=rs[cur];   // → öffnet Schicht/Ordner/Mount unter Cursor
+      if(r && r.dataset.laytoggle){ ev.preventDefault(); layers[r.dataset.laytoggle]=true; persist(); r.closest('.fm-layer').classList.remove('col'); mark(); }
+      else if(r && r.dataset.grptoggle){ const g=r.closest('.fm-grp'); if(g.classList.contains('col')){ ev.preventDefault(); favFolderToggle(r.dataset.grptoggle); render(); } }
+      else if(r && r.classList.contains('fm-mount-h') && !r.classList.contains('fm-exp')){ ev.preventDefault(); _toggleMtree(r); } }
+    else if(ev.key==='ArrowLeft'){ const r=rs[cur];    // ← schließt
+      if(r && r.dataset.laytoggle){ ev.preventDefault(); layers[r.dataset.laytoggle]=false; persist(); r.closest('.fm-layer').classList.add('col'); mark(); }
+      else if(r && r.dataset.grptoggle){ const g=r.closest('.fm-grp'); if(!g.classList.contains('col')){ ev.preventDefault(); favFolderToggle(r.dataset.grptoggle); render(); } } }
+    else if(ev.key==='Enter'){ ev.preventDefault(); const r=rs[cur]; if(!r) return;
+      if(r.dataset.laytoggle){ r.click(); } else if(r.dataset.grptoggle){ favFolderToggle(r.dataset.grptoggle); render(); }
+      else if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); } }
+    else if(ev.key==='F2'){ const r=rs[cur];   // F2 = umbenennen (Favorit oder Ordner)
+      if(r && r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favren]').click(); }
+      else if(r && r.dataset.grptoggle){ ev.preventDefault(); r.querySelector('[data-grpren]')?.click(); } }
+    else if(ev.key==='Delete'){ const r=rs[cur];   // Entf = löschen (Favorit)
+      if(r && r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favdel]').click(); } }
   };
-  // Aktions-Zeilen sind sofort verdrahtet (liegen außerhalb der async-Liste)
-  m.querySelectorAll('.fm-actions .fm-row').forEach(r=>r.onclick=()=>run(r));
+
+  // Convenience-Aktionen unten — sofort verdrahtet (außerhalb der async-Liste)
+  m.querySelectorAll('.fm-actions .fm-row').forEach(r=>r.onclick=async()=>{
+    const a=r.dataset.act;
+    if(a==='add'){ if(cmdFavAdd(t.root, t.path)){ layers.fav=true; persist(); } render(); if(typeof TREE!=='undefined'&&TREE.open) renderTree(); }
+    else if(a==='newfolderfs'){ await _newFolderFavInline(); }
+    else if(a==='newgroup'){ const id=favFolderAdd('Neuer Ordner'); layers.fav=true; persist(); await render();
+      const lbl=list.querySelector(`.fm-grp[data-grp="${id}"] [data-grplabel]`); if(lbl) _inlineEdit(lbl, (val)=>{ if(val) favFolderRename(id, val); render(); }); }
+  });
+  // Neuen FS-Ordner anlegen + merken — inline (kein blockierendes prompt)
+  async function _newFolderFavInline(){
+    const nm=await _askInline('Name des neuen Ordners (wird angelegt + gemerkt):'); if(!nm) return;
+    const rel=(t.path?t.path+'/':'')+nm;
+    try{ await _fsPost('mkdir', {root:t.root, path:rel}); }
+    catch(err){ return toast('⚠️','Ordner fehlgeschlagen', ''+err, null,null,true); }
+    cmdFavAdd(t.root, rel); cmdLoad(i); if(typeof TREE!=='undefined'&&TREE.open) renderTree();
+    layers.fav=true; persist(); render(); toast('📂','Angelegt + gemerkt', nm, null,null,false);
+  }
+
+  render();
+}
+// Kleiner Inline-Prompt im Strg+D-Cockpit (statt blockierendem window.prompt). Promise<string|null>.
+function _askInline(label){
+  return new Promise(res=>{
+    const box=document.querySelector('#fav-menu .fm-actions'); if(!box){ res(prompt(label)); return; }
+    const row=document.createElement('div'); row.className='fm-ask';
+    row.innerHTML=`<span class="fm-ic">✎</span><input class="fm-ask-in" placeholder="${esc(label)}" spellcheck="false">`;
+    box.prepend(row); const inp=row.querySelector('input'); inp.focus();
+    let done=false; const fin=(v)=>{ if(done) return; done=true; row.remove(); res(v); };
+    inp.onkeydown=(ev)=>{ ev.stopPropagation();
+      if(ev.key==='Enter'){ ev.preventDefault(); fin(inp.value.trim()||null); }
+      else if(ev.key==='Escape'){ ev.preventDefault(); fin(null); } };
+    inp.onblur=()=>fin(inp.value.trim()||null);
+  });
 }
 // Glyph für einen Mount-Root: Cloud/USB/Provider/Heimat — visuell unterscheidbar.
 function _mountGlyph(r){

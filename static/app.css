@@ -1435,6 +1435,96 @@ body.splitting .cmd-split{background:var(--cyan)}
 .fm-del:hover{opacity:1; color:var(--ember); background:#e0734a22}
 .fm-empty{padding:10px 14px; color:var(--ash); font-size:12px; opacity:.7}
 
+/* ══════════════════════════════════════════════════════════════════════════
+   Strg+D — NAVIGATIONS-COCKPIT (geschichtet: Favoriten · Verlauf · Mountpoints)
+   Tastatur-First, cyan/dark, JetBrains Mono. Schichten klappen wie die Sidebar
+   (grid-template-rows 1fr↔0fr). Ordner + nested Tree eingerückt; Tools on hover/focus.
+   ══════════════════════════════════════════════════════════════════════════ */
+.fm-cockpit{width:min(540px,94vw)}
+.fm-cockpit .fm-list{padding:2px 6px 6px}
+
+/* — Schicht (Layer) — */
+.fm-layer{margin-top:2px}
+.fm-layer-h{display:flex; align-items:center; gap:10px; padding:8px 10px; cursor:pointer; user-select:none;
+  border-radius:var(--radius-sm); position:relative}
+.fm-layer-h:hover{background:#5fe3d80a}
+.fm-layer-g{flex:0 0 auto; font-size:13px; filter:saturate(.9)}
+.fm-layer-t{flex:1; font-size:10px; letter-spacing:.16em; text-transform:uppercase; font-weight:700;
+  color:var(--cyan-dim); font-family:'JetBrains Mono',monospace; transition:color .18s}
+.fm-layer:not(.col) > .fm-layer-h .fm-layer-t{color:var(--cyan); text-shadow:0 0 10px #5fe3d855}
+.fm-layer-body{display:grid; grid-template-rows:1fr; transition:grid-template-rows .24s ease; min-height:0}
+.fm-layer-inner{overflow:hidden; min-height:0}
+.fm-layer.col > .fm-layer-body{grid-template-rows:0fr}
+/* Live-Filter-Treffer in einer eingeklappten Schicht → temporär aufklappen (col-Zustand bleibt erhalten) */
+.fm-layer.col.fm-filterhit > .fm-layer-body{grid-template-rows:1fr}
+
+/* — Chevron (geteilt: Schicht + Ordner + Mount/Tree) — */
+.fm-chev{flex:0 0 auto; width:7px; height:7px; position:relative; transition:transform .2s ease; opacity:.75}
+.fm-chev::before{content:""; position:absolute; inset:0; border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor; transform:rotate(-45deg); transform-origin:60% 60%}
+.fm-layer:not(.col) > .fm-layer-h .fm-chev,
+.fm-layer.col.fm-filterhit > .fm-layer-h .fm-chev,
+.fm-grp:not(.col) > .fm-grp-h .fm-chev,
+.fm-grp.col.fm-filterhit > .fm-grp-h .fm-chev,
+.fm-mount-h.fm-exp .fm-chev,
+.fm-tdir .fm-tree.open ~ * .fm-chev{transform:rotate(45deg)}
+.fm-chev-sub{color:var(--cyan-dim)}
+.fm-chev-none{opacity:0; pointer-events:none}
+
+/* — Favoriten-Ordner (Gruppe) — */
+.fm-grp{margin:1px 0}
+.fm-grp-h{padding-left:8px}
+.fm-grp-h .fm-ic{color:var(--gold-bright)}
+.fm-grp-n{flex:0 0 auto; font-size:10px; color:var(--ash); font-family:'JetBrains Mono',monospace;
+  background:#5fe3d815; border:1px solid var(--bd); border-radius:9px; padding:0 7px; min-width:14px; text-align:center}
+.fm-grp-body{display:grid; grid-template-rows:1fr; transition:grid-template-rows .2s ease; min-height:0}
+.fm-grp-inner{overflow:hidden; min-height:0}
+.fm-grp.col > .fm-grp-body{grid-template-rows:0fr}
+.fm-grp.col.fm-filterhit > .fm-grp-body{grid-template-rows:1fr}
+.fm-grp .fm-fav, .fm-grp-empty{margin-left:18px; border-left:1px solid var(--bd)}
+.fm-grp.fm-drop{background:#5fe3d812; border-radius:var(--radius-sm); outline:1px dashed var(--cyan-dim)}
+.fm-grp.fm-filterhit > .fm-grp-h .fm-nm{color:var(--cyan)}
+.fm-grp-empty{font-size:11px; padding:6px 14px}
+
+/* — Favoriten-Zeile: Tools (move/rename/del) erscheinen auf hover/focus — */
+.fm-tools{flex:0 0 auto; display:flex; gap:2px; opacity:0; transition:opacity .12s}
+.fm-row:hover .fm-tools, .fm-row.on .fm-tools{opacity:1}
+.fm-tool{width:23px; height:23px; display:flex; align-items:center; justify-content:center;
+  background:transparent; border:none; color:var(--ash); font-size:12px; cursor:pointer; border-radius:5px; transition:.12s}
+.fm-tool:hover{color:var(--cyan); background:#5fe3d818}
+.fm-tool-del:hover{color:var(--ember); background:#e0734a22}
+.fm-fav{cursor:grab}
+.fm-fav.fm-dragging{opacity:.4}
+.fm-layer[data-layer="fav"] .fm-layer-body.fm-drop-root{background:#5fe3d80a; border-radius:var(--radius-sm)}
+
+/* — Inline-Editor (rename) statt window.prompt — */
+.fm-inline-in{width:100%; box-sizing:border-box; background:#06100f; border:1px solid var(--cyan);
+  border-radius:4px; color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px;
+  padding:2px 6px; outline:none; box-shadow:0 0 10px #1d6e6e55}
+
+/* — „In Ordner verschieben"-Popover — */
+.fm-pop{position:absolute; right:8px; top:calc(100% - 4px); z-index:var(--z-local-10);
+  min-width:170px; background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid var(--cyan-dim);
+  border-radius:var(--radius-sm); box-shadow:0 8px 26px #000b, 0 0 18px #1d6e6e33; padding:3px; overflow:hidden}
+.fm-pop-i{padding:7px 11px; font-size:12px; color:var(--parch); border-radius:4px; cursor:pointer; white-space:nowrap}
+.fm-pop-i:hover{background:#5fe3d818; color:var(--cyan)}
+.fm-pop-i.on{color:var(--cyan); box-shadow:inset 2px 0 0 var(--cyan)}
+.fm-pop-new{border-top:1px solid var(--bd); margin-top:2px; color:var(--cyan-dim)}
+
+/* — Mountpoints + nested Tree — */
+.fm-mount-h .fm-chev-sub{margin-right:1px}
+.fm-tree{display:none; margin-left:18px; border-left:1px solid var(--bd)}
+.fm-tree.open{display:block}
+.fm-tnode > .fm-tree{margin-left:16px}
+.fm-tdir .fm-ic{color:var(--cyan-dim)}
+.fm-tree-load, .fm-tree-empty{padding:6px 14px; font-size:11px; color:var(--ash); opacity:.7}
+
+/* — Inline-Ask (Ordner-Name) in der Convenience-Leiste — */
+.fm-ask{display:flex; align-items:center; gap:10px; padding:7px 14px}
+.fm-ask-in{flex:1; box-sizing:border-box; background:#06100f; border:1px solid var(--cyan);
+  border-radius:var(--radius-sm); color:var(--parch); font-family:'JetBrains Mono',monospace; font-size:13px;
+  padding:8px 11px; outline:none; box-shadow:0 0 12px #1d6e6e44}
+
 /* ══ Orko-fragen-Modal — sauberes vertikales Layout (war zerschossen) ══ */
 #oa-body{display:flex; flex-direction:column; gap:14px}
 .oa-ask-block{display:flex; flex-direction:column; gap:7px}
