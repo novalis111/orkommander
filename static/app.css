@@ -1901,7 +1901,9 @@ body.pv-active{overflow:hidden}
 .pv-rstack:empty, .pv-rstack:not(:has(>*:not([style*="display:none"]))){pointer-events:none}
 .pv-rstack>*{pointer-events:auto}
 .pv-nochrome .pv-rstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
-.pv-info{flex:0 1 auto; max-height:38%; overflow-y:auto; scrollbar-width:thin;
+/* Info-Box: KEIN Scroll — voller EXIF-Inhalt sichtbar (content-Höhe). Bekommt im Stack
+   Vorrang; die Toolbox darüber schrumpft stattdessen (sie hat eigenen Body-Scroll). */
+.pv-info{flex:0 0 auto;
   background:rgba(6,12,13,.62); border:1px solid var(--bd); border-right:2px solid var(--cyan);
   border-radius:11px; padding:13px 15px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 10px 34px #000a;
   animation:pv-fade-in .2s ease}
@@ -1917,8 +1919,8 @@ body.pv-active{overflow:hidden}
   border-radius:999px; padding:2px 9px; font-family:'JetBrains Mono',monospace}
 .pv-info-aimark{font-size:9px; color:var(--gold); opacity:.7; letter-spacing:.05em}
 
-/* Histogramm/Geo-Panel — Kind des rechten Stacks (kein absolutes Positionieren mehr). */
-.pv-panel{flex:0 0 auto; max-height:42%; display:flex; flex-direction:column; gap:10px;
+/* Histogramm-Panel — Kind des linken Stacks, content-Höhe (Canvas voll sichtbar, kein Abschnitt). */
+.pv-panel{flex:0 0 auto; display:flex; flex-direction:column; gap:10px;
   background:rgba(6,12,13,.62); border:1px solid var(--bd); border-radius:13px;
   padding:14px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 12px 40px #000b;
   animation:pv-fade-in .2s ease}
