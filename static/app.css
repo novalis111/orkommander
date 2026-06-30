@@ -1898,7 +1898,7 @@ body.pv-active{overflow:hidden}
 /* Flex-Spalten-Wrap statt CSS-Multicol: Boxen stapeln in Spalte 1 von oben; ist sie voll
    (feste lstack-Höhe), wrappt die nächste Box in Spalte 2. Vorteil ggü. Multicol: Kinder
    respektieren ihre max-height + interne Scroll-Bodies (Toolbox bleibt gedeckelt). */
-.pv-mosaic{height:100%; display:flex; flex-flow:column wrap; align-content:flex-start; gap:10px}
+.pv-mosaic{display:flex; flex-flow:column wrap; align-content:flex-start; gap:10px}
 .pv-mosaic>*{pointer-events:auto; width:218px; flex:0 0 auto}
 @media (max-width:1180px){ .pv-lstack{width:228px} }
 .pv-nochrome .pv-lstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
