@@ -1463,6 +1463,9 @@ function cmdFavMenu(i){
   const moveTo=(key)=>{ const rs=navRows(); const ix=rs.findIndex(r=>rowKey(r)===key); if(ix>=0){ cur=ix; mark(); } };
 
   q.onkeydown=(ev)=>{
+    ev.stopPropagation();   // sonst bubbelt z.B. Enter zum globalen Pane-Handler hoch und cmdOpenEntry()
+    // springt zusätzlich auf den im Hintergrund-Pane markierten Cursor-Eintrag — Race mit dem
+    // hier ausgelösten sideGo(), wer zuletzt lädt gewinnt → Owner landet am falschen Ziel.
     const rs=navRows();
     const r=rs[cur];
     const k=ev.key;
