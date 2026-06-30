@@ -52,9 +52,9 @@ function openTool(t, prefill){
   const f = (t.fields||[]).map(fd=>fieldHtml(fd, prefill)).join('');
   const verb = t.kind==='basket' ? 'An Orko geben' : 'Magie wirken';
   $('#panel').classList.remove('wide');
-  // Ziel-Pfad anzeigen: WO landet das Ergebnis? (cmdOutTarget = aktiver Commander-Ordner)
+  // Ziel-Pfad: WO landet das Ergebnis? Klickbar → Picker (aktueller Ordner ODER ein Favorit).
   const tgt = (t.kind==='render' && window.cmdOutTarget)
-    ? `<div class="tgtpath">📁 Ergebnis → <b>${esc(window.cmdOutTarget.root)}</b>/${esc(window.cmdOutTarget.path||'')}</div>` : '';
+    ? `<div class="tgtpath" id="tgtpath" title="Klicken: Ziel-Ordner wählen">📁 Ergebnis → <b id="tgt-root">${esc(window.cmdOutTarget.root)}</b><span id="tgt-path">/${esc(window.cmdOutTarget.path||'')}</span> <span class="tgt-edit">▾ ändern</span></div>` : '';
   $('#panel-body').innerHTML = `
     <h2>${t.icon} ${esc(t.title)}</h2><div class="pst">${esc(t.subtitle)}</div>${tgt}
     <form id="spell" data-tool="${t.id}" data-kind="${t.kind}">${f}
@@ -63,12 +63,41 @@ function openTool(t, prefill){
     <div class="result" id="result"></div>`;
   $('#spell').onsubmit = cast;
   $('#scrim').classList.add('open');
+  if($('#tgtpath')) $('#tgtpath').onclick = openTargetPicker;
   wireDropPaste();
   // Diktier-Mic in alle großen Freitext-Felder des Tools (Render-Prompts, Korb-Auftrag/Notizen)
   if(typeof attachVoiceToField==='function'){
     const ctx=window.cmdOutTarget||{};
     document.querySelectorAll('#panel-body textarea').forEach(ta=>attachVoiceToField(ta, ()=>ctx));
   }
+}
+// Ziel-Ordner-Picker für gerenderte Bilder: „aktueller Ordner" ODER ein Favorit.
+// Setzt window.cmdOutTarget {root,path}; aktualisiert die angezeigte Ziel-Zeile.
+function openTargetPicker(ev){
+  if(ev) ev.stopPropagation();
+  document.querySelector('#tgt-pop')?.remove();
+  const host=$('#tgtpath'); if(!host) return;
+  const cur = (typeof tab==='function' && typeof CMD!=='undefined') ? tab(CMD.active) : null;
+  const favList = (typeof favs==='function') ? favs() : [];
+  const opt=(root,path,label,glyph)=>`<div class="tgt-opt" data-root="${esc(root)}" data-path="${esc(path||'')}">
+    <span class="tgt-opt-ic">${glyph}</span><span class="tgt-opt-nm">${esc(label)}</span>
+    <span class="tgt-opt-sub">${esc(root)}${path?'/'+esc(path):''}</span></div>`;
+  let html='';
+  if(cur) html+=opt(cur.root, cur.path, 'Aktueller Ordner', '📂');
+  if(favList.length){
+    html+='<div class="tgt-sec">Favoriten</div>';
+    html+=favList.map(fv=>opt(fv.root, fv.path, fv.label, '★')).join('');
+  }
+  if(!html) html='<div class="tgt-empty">— kein Ziel verfügbar —</div>';
+  const pop=document.createElement('div'); pop.id='tgt-pop'; pop.className='tgt-pop'; pop.innerHTML=html;
+  host.appendChild(pop);
+  pop.querySelectorAll('.tgt-opt').forEach(o=>o.onclick=(e)=>{ e.stopPropagation();
+    window.cmdOutTarget={root:o.dataset.root, path:o.dataset.path};
+    const r=$('#tgt-root'), p=$('#tgt-path');
+    if(r) r.textContent=o.dataset.root; if(p) p.textContent='/'+(o.dataset.path||'');
+    pop.remove();
+  });
+  setTimeout(()=>document.addEventListener('click', ()=>pop.remove(), {once:true}), 0);
 }
 // ---- Inpaint mit Pinsel-Masken-Editor ----
 let inpaintState=null;

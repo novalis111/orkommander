@@ -734,10 +734,27 @@ body.splitting .cmd-split{background:var(--cyan)}
   transition:opacity .12s, transform .12s}
 .qb-help.show{opacity:1; transform:translateX(0)}
 /* Ziel-Pfad im Tool-Modal (WO landet das Ergebnis) */
-.tgtpath{background:var(--surface-3); border:1px solid var(--bd); border-radius:var(--radius-md);
+.tgtpath{position:relative; background:var(--surface-3); border:1px solid var(--bd); border-radius:var(--radius-md);
   padding:var(--space-2) var(--space-3); margin-bottom:var(--space-4); font-size:12px; color:var(--cyan);
-  font-family:'JetBrains Mono',monospace}
+  font-family:'JetBrains Mono',monospace; cursor:pointer; transition:border-color .14s}
+.tgtpath:hover{border-color:var(--bd-active)}
 .tgtpath b{color:var(--gold-bright)}
+.tgt-edit{float:right; color:var(--ash); font-size:11px}
+.tgtpath:hover .tgt-edit{color:var(--cyan)}
+/* Ziel-Ordner-Picker (aktueller Ordner + Favoriten) */
+.tgt-pop{position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:var(--z-local-10);
+  background:linear-gradient(160deg,#0d2024,#06100f); border:1px solid var(--cyan-dim);
+  border-radius:var(--radius-md); box-shadow:0 12px 34px #000c, 0 0 18px #1d6e6e33;
+  padding:4px; max-height:280px; overflow-y:auto; scrollbar-width:thin}
+.tgt-sec{font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--ash);
+  padding:7px 10px 3px; opacity:.7}
+.tgt-opt{display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:var(--radius-sm); cursor:pointer}
+.tgt-opt:hover{background:#5fe3d818}
+.tgt-opt-ic{flex:0 0 auto; color:var(--gold)}
+.tgt-opt-nm{flex:0 0 auto; color:var(--parch); font-size:12.5px}
+.tgt-opt-sub{flex:1; min-width:0; color:var(--ash); font-size:10px; font-family:'JetBrains Mono',monospace;
+  opacity:.7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right}
+.tgt-empty{padding:10px; color:var(--ash); font-size:12px; opacity:.7}
 
 /* ═══════ SPLIT-EDITOR + COMPANION + INLINE-GEN (W1-W3) ═══════ */
 .cv-body.cv-split{display:flex; gap:1px; background:var(--bd); padding:0; overflow:hidden; flex:1; min-height:0}

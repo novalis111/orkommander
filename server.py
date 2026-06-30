@@ -677,6 +677,18 @@ def _job_out_dir(job: dict, params: dict) -> Path:
     p = RENDER_DIR / job["id"]; p.mkdir(parents=True, exist_ok=True); return p
 
 
+def _unique_path(folder: Path, stem: str, suffix: str) -> Path:
+    """Kollisionsfreier Pfad in `folder`: `stem+suffix`, sonst `stem-2`, `stem-3`, …
+    Verhindert Dopplungen UND Überschreiben (jede Bearbeitung bleibt erhalten)."""
+    cand = folder / f"{stem}{suffix}"
+    if not cand.exists():
+        return cand
+    n = 2
+    while (folder / f"{stem}-{n}{suffix}").exists():
+        n += 1
+    return folder / f"{stem}-{n}{suffix}"
+
+
 COMFY_HOST = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
 COMFY_DIR = Path(os.environ.get("COMFY_DIR", str(HOME / "ComfyUI")))
 _comfy_proc = None
@@ -746,6 +758,17 @@ async def _job_flux(job: dict, params: dict, upload: Path | None) -> list[Path]:
         m = re.search(r"flux_(\d+)_", imgs[0].name)
         if m:
             job["seed"] = int(m.group(1))
+    # img2img-EDIT (Original vorhanden): Ergebnis sortiert neben das Original umbenennen
+    # (<original-stem>__<tool>.png), Kollisionen hochzählen. Reine txt2img-Generierung behält
+    # den flux_<seed>-Namen (kein _out_name gesetzt).
+    out_name = params.get("_out_name")
+    if out_name and imgs:
+        renamed = []
+        for ix, img in enumerate(imgs):
+            stem = out_name if ix == 0 else f"{out_name}-{ix + 1}"
+            dst = _unique_path(job_out, stem, img.suffix or ".png")
+            img.rename(dst); renamed.append(dst)
+        imgs = renamed
 
     # Hi-Res-Refine: jedes Basisbild 2x hochskalieren (UltraSharp) fuer Enterprise-
     # Schaerfe. (Voller Latent-Refine-Pass folgt, wenn VRAM-Budget verifiziert.)
@@ -980,12 +1003,15 @@ async def _run_env(cmd: list[str], env: dict | None = None, timeout: int = 1800)
 
 
 async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str,
-                          job: dict | None = None, out_dir: str | None = None) -> list[Path]:
+                          job: dict | None = None, out_dir: str | None = None,
+                          out_name: str | None = None) -> list[Path]:
     """Schickt einen Workflow an ComfyUI, wartet, holt Ergebnisbilder.
     Setzt (wenn `job` übergeben) laufend job['note']/job['progress'], damit das
     Frontend echte Phasen ("ComfyUI startet…", "Schritt X/Y") + Fortschritt zeigt.
     `out_dir` (= params['_out_dir']) legt das Ergebnis NEBEN die Quelldatei (In-Place-Edit);
-    fehlt es, landet es im Default RENDER_DIR/<job> (wie zuvor)."""
+    fehlt es, landet es im Default RENDER_DIR/<job> (wie zuvor).
+    `out_name` (= params['_out_name']) ist der gewünschte Datei-Stem (z.B. „Foto__kontext")
+    → liegt sortiert neben dem Original; Kollisionen werden hochgezählt (keine Dopplung)."""
     import urllib.parse
     import urllib.request
 
@@ -1047,7 +1073,14 @@ async def _comfy_run_wait(workflow: dict, job_id: str, prefix: str,
                     q = urllib.parse.urlencode({"filename": img["filename"],
                         "subfolder": img.get("subfolder", ""), "type": img.get("type", "output")})
                     raw = urllib.request.urlopen(f"http://127.0.0.1:8188/view?{q}", timeout=60).read()
-                    dest = job_out / f"{prefix}_{img['filename']}"
+                    suffix = Path(img["filename"]).suffix or ".png"
+                    if out_name:
+                        # Gewünschter Stem (z.B. „Foto__kontext"); bei mehreren Bildern -2/-3,
+                        # bei Kollision mit Bestand ebenfalls hochzählen → nie überschreiben/doppeln.
+                        stem = out_name if not saved else f"{out_name}-{len(saved) + 1}"
+                        dest = _unique_path(job_out, stem, suffix)
+                    else:
+                        dest = job_out / f"{prefix}_{img['filename']}"
                     dest.write_bytes(raw); saved.append(dest)
             if saved:
                 _note("Ergebnis wird gespeichert…", 1.0)
@@ -1115,7 +1148,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
                               "console_log_level": 1}},
             "18": {"class_type": "SaveImage", "inputs": {"images": ["32", 0], "filename_prefix": "faceswap"}},
         }
-        return await _comfy_run_wait(wf, job["id"], "reactor", job, params.get("_out_dir"))
+        return await _comfy_run_wait(wf, job["id"], "reactor", job, params.get("_out_dir"), params.get("_out_name"))
 
     if engine == "supir":
         # SUPIR_Upscale (ComfyUI-SUPIR): All-in-One-Node, liefert direkt IMAGE → eigener Tail.
@@ -1138,7 +1171,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
                        "encoder_tile_size_pixels": 512, "decoder_tile_size_latent": 64}},
             "18": {"class_type": "SaveImage", "inputs": {"images": ["21", 0], "filename_prefix": "supir"}},
         }
-        return await _comfy_run_wait(wf, job["id"], "supir", job, params.get("_out_dir"))
+        return await _comfy_run_wait(wf, job["id"], "supir", job, params.get("_out_dir"), params.get("_out_name"))
     # Inpaint: Prompt verstaerken, damit FLUX-Fill ein EIGENSTAENDIGES Objekt malt
     # (sonst neigt es zu "Umgebung fortsetzen"). Nur fuer inpaint, nicht andere Engines.
     eff_prompt = prompt
@@ -1252,7 +1285,7 @@ async def _job_power(job: dict, params: dict, upload: Path | None, engine: str) 
 
     wf["17"] = {"class_type": "VAEDecode", "inputs": {"samples": ["16", 0], "vae": ["12", 0]}}
     wf["18"] = {"class_type": "SaveImage", "inputs": {"images": ["17", 0], "filename_prefix": engine}}
-    return await _comfy_run_wait(wf, job["id"], engine, job, params.get("_out_dir"))
+    return await _comfy_run_wait(wf, job["id"], engine, job, params.get("_out_dir"), params.get("_out_name"))
 
 
 def _ksampler(model_n, pos_n, neg_n, latent_n, seed, steps, denoise):
@@ -1460,6 +1493,12 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
             out_override = _safe(out_root, out_path)
         except Exception:  # noqa: BLE001
             out_override = None
+    # Ziel-Dateiname: bei Bild-EDIT (Original vorhanden) „<original-stem>__<tool>" → liegt direkt
+    # neben dem Original und sortiert mit ihm. Bei reiner GENERIERUNG (kein Upload) None → der
+    # Engine-Default-Name greift. Kollisionen werden beim Speichern hochgezählt (keine Dopplung).
+    out_name = None
+    if image is not None and image.filename:
+        out_name = f"{Path(image.filename).stem}__{tool}"
     params = {"prompt": prompt, "steps": steps, "count": count,
               "strength": strength, "model": model,
               "quality": quality, "aspect": aspect, "_mask_server": mask_server,
@@ -1467,7 +1506,8 @@ async def render(tool: str = Form(...), prompt: str = Form(""),
               "scale_by": scale_by, "cn_strength": cn_strength, "cn_end": cn_end,
               "fps": fps, "start": start, "duration": duration, "pages": pages,
               "rotate": rotate, "lang": lang, "maxpx": maxpx, "imgfmt": imgfmt, "docfmt": docfmt,
-              "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None}
+              "seed": (seed.strip() or None), "_out_dir": str(out_override) if out_override else None,
+              "_out_name": out_name}
     # Generisch ALLE weiteren Form-Felder einlesen (Erweiterbarkeit: neue Tool-Felder
     # brauchen KEINE Signatur-Änderung — _job_cli substituiert sie über tooldef.fields).
     if request is not None:
