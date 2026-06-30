@@ -1890,14 +1890,46 @@ body.pv-active{overflow:hidden}
 
 /* LINKER Stack: Toolbox (oben) + Info + Histogramm — vertikal gestapelt, kompakt, Matrix-Style.
    Endet über dem Filmstrip. Im no-chrome-Modus (Tab) weg. */
+/* ══ MOSAIK (Masonry): Glas-Kacheln am linken Rand statt Scroll-Wurst ══
+   CSS-Multicol packt die Kacheln dicht in 2 schmale Spalten (break-inside:avoid hält jede
+   Kachel zusammen). Translucent + Matrix-Schimmer. Bei schmalem Viewport 1 Spalte. */
 .pv-lstack{position:absolute; top:64px; left:14px; bottom:var(--pv-strip-h); z-index:var(--z-local-9);
-  width:248px; display:flex; flex-direction:column; gap:10px; align-items:stretch;
-  overflow-y:auto; overflow-x:visible; scrollbar-width:thin; pointer-events:none}
-.pv-lstack>*{pointer-events:auto}
-/* Keine Box im Stack schrumpft → Höhenänderung einer Box verschiebt die anderen NICHT
-   (kein Springen beim EXIF-Nachladen). Wird alles zusammen zu hoch, scrollt der ganze Stack. */
-.pv-lstack>.pv-toolbox, .pv-lstack>.pv-info, .pv-lstack>.pv-panel{flex:0 0 auto}
+  width:456px; max-width:42vw; overflow-x:visible; overflow-y:hidden; pointer-events:none}
+/* Flex-Spalten-Wrap statt CSS-Multicol: Boxen stapeln in Spalte 1 von oben; ist sie voll
+   (feste lstack-Höhe), wrappt die nächste Box in Spalte 2. Vorteil ggü. Multicol: Kinder
+   respektieren ihre max-height + interne Scroll-Bodies (Toolbox bleibt gedeckelt). */
+.pv-mosaic{height:100%; display:flex; flex-flow:column wrap; align-content:flex-start; gap:10px}
+.pv-mosaic>*{pointer-events:auto; width:218px; flex:0 0 auto}
+@media (max-width:1180px){ .pv-lstack{width:228px} }
 .pv-nochrome .pv-lstack{opacity:0; pointer-events:none; transition:opacity .25s ease}
+
+/* ── Einheitliche Glas-Kachel (alle Boxen im Mosaik) ── */
+.pv-tile{position:relative; display:block; border-radius:11px; overflow:hidden;
+  background:linear-gradient(155deg, rgba(13,32,36,.62), rgba(6,16,15,.72));
+  border:1px solid #1d6e6e55; backdrop-filter:blur(9px) saturate(1.15);
+  -webkit-backdrop-filter:blur(9px) saturate(1.15);
+  box-shadow:0 6px 26px #0008, 0 0 0 1px #5fe3d80a, inset 0 0 22px #0f3a3d12}
+/* Matrix-Schimmer: feine Scanlines (sehr dezent) — Bild bleibt der Star. */
+.pv-tile::before{content:''; position:absolute; inset:0; pointer-events:none; z-index:var(--z-content);
+  background:repeating-linear-gradient(0deg, #5fe3d805 0, #5fe3d805 1px, transparent 1px, transparent 3px);
+  opacity:.5; mix-blend-mode:screen}
+.pv-tile:hover{border-color:#5fe3d855; box-shadow:0 8px 30px #000a, 0 0 18px #1d6e6e33, inset 0 0 22px #0f3a3d18}
+.pv-tile>*{position:relative; z-index:var(--z-local-2)}
+.pv-tile-h{display:flex; align-items:center; gap:8px; padding:7px 8px 7px 12px; cursor:default;
+  border-bottom:1px solid #1d6e6e33; background:linear-gradient(180deg,#0f262a55,transparent)}
+.pv-tile-t{flex:1; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--cyan); text-shadow:0 0 8px #5fe3d844;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pv-tile-acts{flex:0 0 auto; display:flex; gap:1px}
+.pv-tile-min, .pv-tile-x{width:22px; height:22px; display:flex; align-items:center; justify-content:center;
+  background:transparent; border:none; color:var(--ash); font-size:12px; cursor:pointer; border-radius:5px; transition:.12s; line-height:1}
+.pv-tile-min:hover{color:var(--cyan); background:#5fe3d818}
+.pv-tile-x:hover{color:var(--ember); background:#e0734a22}
+.pv-tile-body{padding:9px 11px 11px; transition:max-height .26s ease, opacity .2s ease, padding .26s ease}
+/* Eingeklappt: nur der Kopf bleibt, Body faltet sauber weg. */
+.pv-tile.collapsed .pv-tile-body{max-height:0 !important; padding-top:0; padding-bottom:0; opacity:0; overflow:hidden}
+.pv-tile.collapsed .pv-tile-min{transform:rotate(180deg)}
+.pv-tile.collapsed .pv-tile-h{border-bottom-color:transparent}
 
 /* RECHTER Stack: das große Viewport-Widget (Karte; später Timeline/Places). Endet über dem
    Filmstrip, nimmt den restlichen Platz rechts. */
@@ -1910,10 +1942,9 @@ body.pv-active{overflow:hidden}
 /* Info-Box: KEIN Scroll — voller EXIF-Inhalt sichtbar (content-Höhe). Steht als LETZTES
    im Stack, damit ihr async-Nachladen nichts darunter verschiebt. min-height reserviert den
    typischen Platz, damit auch die Box selbst beim Wechsel kaum springt. */
-.pv-info{flex:0 0 auto; min-height:54px;
-  background:rgba(6,12,13,.62); border:1px solid var(--bd); border-right:2px solid var(--cyan);
-  border-radius:11px; padding:13px 15px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 10px 34px #000a;
-  animation:pv-fade-in .2s ease}
+/* .pv-info/.pv-panel sind jetzt .pv-tile (Glas + Border kommen von dort) — hier nur Layout. */
+.pv-info{min-height:0; animation:pv-fade-in .2s ease}
+.pv-info .pv-tile-body{padding:11px 13px}
 .pv-info-row{display:flex; justify-content:space-between; gap:18px; padding:4px 0; font-size:12.5px;
   font-family:'JetBrains Mono',monospace; border-bottom:1px solid #1d6e6e1f}
 .pv-info-row:last-child{border-bottom:none}
@@ -1926,11 +1957,9 @@ body.pv-active{overflow:hidden}
   border-radius:999px; padding:2px 9px; font-family:'JetBrains Mono',monospace}
 .pv-info-aimark{font-size:9px; color:var(--gold); opacity:.7; letter-spacing:.05em}
 
-/* Histogramm-Panel — Kind des linken Stacks, content-Höhe (Canvas voll sichtbar, kein Abschnitt). */
-.pv-panel{flex:0 0 auto; display:flex; flex-direction:column; gap:10px;
-  background:rgba(6,12,13,.62); border:1px solid var(--bd); border-radius:13px;
-  padding:14px; backdrop-filter:blur(16px) saturate(1.1); box-shadow:0 12px 40px #000b;
-  animation:pv-fade-in .2s ease}
+/* Histogramm-Panel — jetzt .pv-tile (Glas von dort). flex nur wenn offen sichtbar. */
+.pv-panel{animation:pv-fade-in .2s ease}
+.pv-panel .pv-tile-body{display:flex; flex-direction:column; gap:10px}
 .pv-panel-h{font-family:'Cinzel',serif; color:var(--cyan); font-size:13px; letter-spacing:.14em;
   text-transform:uppercase; padding-bottom:8px; border-bottom:1px solid var(--bd)}
 .pv-hist-cv{width:100%; height:auto; background:#06100f; border-radius:8px}
@@ -2211,14 +2240,14 @@ body.pv-active{overflow:hidden}
 /* ── PV-Toolbox (Werkzeug-Widget, oben im linken Stack, collapsible) ── */
 /* Kind des linken Stacks: Höhe folgt dem INHALT (flex:0 0 auto, schrumpft NICHT → kein Springen
    der Boxen darunter). „Mehr" scrollt im eigenen Body; wird der ganze Stack zu hoch, scrollt er. */
-.pv-toolbox{flex:0 0 auto; min-height:0; display:flex; flex-direction:column;
-  background:rgba(6,12,13,.66); backdrop-filter:blur(16px) saturate(1.1);
-  border:1px solid var(--cyan-dim); border-radius:14px;
-  box-shadow:0 20px 60px #000b, 0 0 30px #5fe3d81a;
+/* Toolbox ist jetzt .pv-tile (Glas/Border/Shadow von dort). Hier nur Layout + open/zu-Animation.
+   Höhe gedeckelt → ihr Body scrollt intern, statt das ganze Mosaik in die Länge zu ziehen. */
+.pv-toolbox{min-height:0; max-height:min(560px, calc(100vh - 88px - var(--pv-strip-h)));
+  display:flex; flex-direction:column;
   transition:transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
-  transform-origin:top left; overflow:hidden}
-.pv-toolbox:not(.open){flex:0 0 auto; transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none;
-  max-height:0; margin:0; border:none}
+  transform-origin:top left}
+.pv-toolbox:not(.open){transform:scaleX(0) scaleY(0.8); opacity:0; pointer-events:none;
+  max-height:0; margin:0 !important; border:none; padding:0}
 .pv-toolbox.open{transform:none; opacity:1}
 .pv-toolbox.open.collapsed .pv-tb-body{max-height:0; padding-top:0; padding-bottom:0; opacity:0; overflow:hidden}
 .pv-toolbox.open.collapsed .pv-tb-collapse{transform:rotate(180deg)}
@@ -2233,7 +2262,7 @@ body.pv-active{overflow:hidden}
   line-height:1}
 .pv-tb-collapse:hover{color:var(--cyan)}
 
-.pv-tb-body{flex:0 1 auto; overflow-y:auto; overflow-x:hidden; padding:8px 10px 10px;
+.pv-tb-body{flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:8px 10px 10px;
   scrollbar-width:thin; transition:max-height .28s cubic-bezier(.2,.8,.2,1)}
 .pv-tb-body::-webkit-scrollbar{width:5px}
 .pv-tb-body::-webkit-scrollbar-thumb{background:var(--bd); border-radius:3px}

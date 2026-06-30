@@ -3932,14 +3932,21 @@ function pvToolPanelOpen(id){
   const c=pvCur(); if(!c) return;
   const meta=PV_TOOL_PROMPT[id]; const tool=PV_IMAGE_TOOLS.find(t=>t.id===id);
   let el=$('#pv-toolpanel');
-  if(!el){ el=document.createElement('div'); el.id='pv-toolpanel'; el.className='pv-toolpanel';
+  if(!el){ el=document.createElement('div'); el.id='pv-toolpanel'; el.className='pv-toolpanel pv-tile';
     ($('[data-pv-lstack]')||$('[data-pv-rstack]')||$('#photo-viewer')).prepend(el); }
-  el.innerHTML=`<div class="pv-tp-h"><span>${tool?tool.icon:'✨'} ${esc(tool?tool.label:id)}</span>
-      <button class="pv-tp-x" title="Schließen (Esc)">✕</button></div>
-    <textarea class="pv-tp-prompt" rows="3" placeholder="${esc(meta.prompt)}"></textarea>
-    <div class="pv-tp-bar">
-      <span class="pv-tp-status"></span>
-      <button class="pv-tp-go">✨ Anwenden</button>
+  el.className='pv-toolpanel pv-tile'+(pvTileCol('ki')?' collapsed':'');
+  el.innerHTML=`<div class="pv-tile-h pv-tp-h" data-tilehead="ki">
+      <span class="pv-tile-t">${tool?tool.icon:'✨'} ${esc(tool?tool.label:id)}</span>
+      <span class="pv-tile-acts">
+        <button class="pv-tile-min" data-pv="tilemin" data-tilekey="ki" title="Ein-/Ausklappen">▾</button>
+        <button class="pv-tile-x pv-tp-x" title="Schließen (Esc)">✕</button>
+      </span></div>
+    <div class="pv-tile-body">
+      <textarea class="pv-tp-prompt" rows="3" placeholder="${esc(meta.prompt)}"></textarea>
+      <div class="pv-tp-bar">
+        <span class="pv-tp-status"></span>
+        <button class="pv-tp-go">✨ Anwenden</button>
+      </div>
     </div>`;
   PV.toolPanel=id;
   const ta=el.querySelector('.pv-tp-prompt'); ta.focus();
@@ -3947,6 +3954,7 @@ function pvToolPanelOpen(id){
     if(ev.key==='Enter' && (ev.ctrlKey||ev.metaKey)){ ev.preventDefault(); run(); }
     if(ev.key==='Escape'){ pvToolPanelClose(); } };
   el.querySelector('.pv-tp-x').onclick=pvToolPanelClose;
+  el.querySelector('.pv-tile-min').onclick=()=>{ const c2=!pvTileCol('ki'); pvTileSetCol('ki',c2); el.classList.toggle('collapsed',c2); };
   function run(){
     const prompt=ta.value.trim();
     if(!prompt){ ta.focus(); el.querySelector('.pv-tp-status').textContent='Bitte etwas eingeben.'; return; }
@@ -4160,19 +4168,23 @@ function cmdPhotoViewerRender(){
       </div>
     </header>
 
-    <!-- LINKS: vertikaler Widget-Stack — Toolbox oben, Info + Histogramm darunter (kompakt). -->
-    <div class="pv-lstack" data-pv-lstack>
-      <aside class="pv-toolbox${PV.toolboxOpen?' open':''}${PV.toolboxCollapsed?' collapsed':''}" data-pv-toolbox>
-        <div class="pv-tb-header">
-          <span class="pv-tb-title">Werkzeuge</span>
-          <button class="pv-tb-collapse" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
+    <!-- LINKS: MOSAIK aus Glas-Kacheln (Masonry, translucent, Matrix-Schimmer). Jede Kachel
+         hat einen einheitlichen Kopf mit ▾ (einklappen) + ✕ (ausblenden). Reihenfolge: Toolbox,
+         KI-Panel (wird per pvToolPanelOpen vorn eingefügt), Histogramm, Info(EXIF zuletzt → kein
+         Springen beim Nachladen). -->
+    <div class="pv-lstack pv-mosaic" data-pv-lstack>
+      <aside class="pv-tile pv-toolbox${PV.toolboxOpen?' open':''}${pvTileCol('tools')?' collapsed':''}" data-pv-toolbox data-tile="tools">
+        <div class="pv-tile-h" data-tilehead="tools">
+          <span class="pv-tile-t">⚙ Werkzeuge</span>
+          <span class="pv-tile-acts">
+            <button class="pv-tile-min" data-pv="tbcollapse" title="Ein-/Ausklappen">▾</button>
+            <button class="pv-tile-x" data-pv="tbtoggle" title="Ausblenden (W)">✕</button>
+          </span>
         </div>
-        <div class="pv-tb-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
+        <div class="pv-tb-body pv-tile-body">${pvToolboxBody(rate, reject, rejectCount)}</div>
       </aside>
-      <aside class="pv-panel" data-pv-panel style="display:${PV.showPanel?'flex':'none'}"></aside>
-      <!-- Info(EXIF) als LETZTES Element: lädt async nach, sein Höhen-Wachstum verschiebt nichts
-           darunter → kein „Springen" der Boxen beim Bildwechsel. -->
-      <div class="pv-info" data-pv-info style="display:${PV.showInfo?'block':'none'}"></div>
+      <aside class="pv-tile pv-panel${pvTileCol('hist')?' collapsed':''}" data-pv-panel data-tile="hist" style="display:${PV.showPanel?'flex':'none'}"></aside>
+      <div class="pv-tile pv-info${pvTileCol('info')?' collapsed':''}" data-pv-info data-tile="info" style="display:${PV.showInfo?'block':'none'}"></div>
     </div>
 
     <!-- RECHTS: das große Viewport-Widget (Karte; später Timeline/Places) — endet über dem Filmstrip. -->
@@ -4212,7 +4224,7 @@ function cmdPhotoViewerWire(el){
   stage.onpointerleave=()=>{ PV._mx=PV._my=null; const lp=$('#photo-viewer [data-pv-loupe]'); if(lp) lp.style.display='none'; };
   stage.ondblclick=(ev)=>pvZoomCycle(ev.clientX, ev.clientY);   // Doppelklick zoomt auf den Klickpunkt
 
-  el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv); });
+  el.querySelectorAll('[data-pv]').forEach(b=> b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv, b); });
   // Bewertungs-Sterne (Bottom-Bar): Klick setzt, Hover zeigt Vorschau (.hot bis zum Cursor).
   const rateBox=el.querySelector('.pv-rate');
   if(rateBox){
@@ -4368,8 +4380,8 @@ function pvSyncSlideBtn(){
   if(b){ b.classList.toggle('on', !!PV.slideshow); b.innerHTML = PV.slideshow?'⏸ Pause':'▶ Diashow'; }
 }
 
-// ── Aktionen ──
-function cmdPvAction(act){
+// ── Aktionen ── (btn = das geklickte Element, für daten wie data-tilekey)
+function cmdPvAction(act, btn){
   if(act==='close') return cmdPhotoViewerClose();
   if(act==='zoom'){ return pvZoomCycle(); }
   if(act==='info'){ PV.showInfo=!PV.showInfo; cmdPhotoViewerRender(); return; }
@@ -4386,12 +4398,20 @@ function cmdPvAction(act){
   if(act==='next') return pvGo(+1);
   if(act==='chrome') return pvToggleChrome();
   if(act==='download'){ const a=document.createElement('a'); a.href=pvRawUrl()+'&download=1'; a.download=''; a.click(); return; }
+  // ── Mosaik-Kacheln: generisches Ein-/Ausklappen (▾) + Ausblenden (✕) ──
+  if(act==='tilemin'){ const key=btn&&btn.dataset.tilekey;
+    const c2=!pvTileCol(key); pvTileSetCol(key, c2);
+    const tile=(key==='ki') ? $('#pv-toolpanel') : $('#photo-viewer [data-tile="'+key+'"]');
+    if(tile) tile.classList.toggle('collapsed', c2); return; }
+  if(act==='tilehide'){ const key=btn&&btn.dataset.tilekey;
+    if(key==='info'){ PV.showInfo=false; cmdPhotoViewerRender(); }
+    else if(key==='hist'){ pvTogglePanel('hist'); }          // toggelt PV.showPanel → aus
+    return; }
   // ── Toolbox ──
   if(act==='tbtoggle'){ pvToggleToolbox(); return; }
-  if(act==='tbcollapse'){ PV.toolboxCollapsed=!PV.toolboxCollapsed;
-    localStorage.setItem('pvToolboxCollapsed', PV.toolboxCollapsed?'1':'0');   // Zustand merken
+  if(act==='tbcollapse'){ const c2=!pvTileCol('tools'); pvTileSetCol('tools', c2);
     const tb=$('#photo-viewer [data-pv-toolbox]');
-    if(tb) tb.classList.toggle('collapsed', PV.toolboxCollapsed); return; }
+    if(tb) tb.classList.toggle('collapsed', c2); return; }
   // ── Zoom-Stufen direkt ──
   if(act==='zoom-fit'){ pvFit(); return; }
   if(act==='zoom-100'){ pvZoomTo(1,'100'); return; }
@@ -4632,7 +4652,32 @@ function cmdPvRenderInfo(){
   const exifHtml = rows.length
     ? rows.map(r=>`<div class="pv-info-row"><span>${r[0]}</span><b>${esc(String(r[1]))}</b></div>`).join('')
     : (kiHtml?'':`<div class="pv-info-row"><span>Keine Aufnahme-Daten</span></div>`);
-  el.innerHTML = kiHtml + exifHtml;
+  // Einheitlicher Mosaik-Kopf (▾ einklappen · ✕ ausblenden) + Body als eigenes Element,
+  // damit das Collapse nur den Inhalt faltet (Kopf bleibt sichtbar).
+  el.innerHTML = pvTileHead('info','ⓘ Info') + `<div class="pv-tile-body">${kiHtml + exifHtml}</div>`;
+  el.classList.toggle('collapsed', pvTileCol('info'));
+  pvWireTileHead(el);
+}
+// Einheitlicher Glas-Kachel-Kopf: Titel + ▾ (einklappen) + ✕ (ausblenden). `key` steuert beides
+// über den generischen data-pv="tile…"-Wire-Handler.
+function pvTileHead(key, title){
+  return `<div class="pv-tile-h" data-tilehead="${key}">
+    <span class="pv-tile-t">${title}</span>
+    <span class="pv-tile-acts">
+      <button class="pv-tile-min" data-pv="tilemin" data-tilekey="${key}" title="Ein-/Ausklappen">▾</button>
+      <button class="pv-tile-x" data-pv="tilehide" data-tilekey="${key}" title="Ausblenden">✕</button>
+    </span></div>`;
+}
+// Eingeklappt-Zustand einer Kachel (pro Bild-Viewer-Sitzung, persistent in localStorage).
+function pvTileCol(key){ return localStorage.getItem('pvTileCol_'+key)==='1'; }
+function pvTileSetCol(key, v){ localStorage.setItem('pvTileCol_'+key, v?'1':'0'); }
+// Tile-Kopf-Buttons (▾/✕) eines async nachgerenderten Containers verdrahten — diese Boxen
+// entstehen NACH cmdPhotoViewerWire, müssen ihre data-pv-Klicks also selbst anschließen.
+function pvWireTileHead(container){
+  if(!container) return;
+  container.querySelectorAll('.pv-tile-h [data-pv]').forEach(b=>{
+    b.onclick=(ev)=>{ ev.stopPropagation(); cmdPvAction(b.dataset.pv, b); };
+  });
 }
 
 // ── Sekundär-Panel (Histogramm / Geo / Lupe) ──
@@ -4660,7 +4705,9 @@ async function cmdPvLoadHist(){
 }
 function cmdPvDrawHist(){
   const panel=$('#photo-viewer [data-pv-panel]'); if(!panel||PV.showPanel!=='hist') return;
-  panel.innerHTML=`<div class="pv-panel-h">Histogramm</div><canvas class="pv-hist-cv" width="300" height="150"></canvas>`;
+  panel.innerHTML=pvTileHead('hist','▦ Histogramm')+`<div class="pv-tile-body"><canvas class="pv-hist-cv" width="300" height="150"></canvas></div>`;
+  panel.classList.toggle('collapsed', pvTileCol('hist'));
+  pvWireTileHead(panel);
   const cv=panel.querySelector('.pv-hist-cv'); if(!cv||!PV.hist) return;
   const ctx=cv.getContext('2d'), W=cv.width, H=cv.height; ctx.clearRect(0,0,W,H);
   const h=PV.hist, bins=(h.lum||[]).length||1;
