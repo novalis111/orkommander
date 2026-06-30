@@ -1197,14 +1197,43 @@ function cmdFavMenu(i){
   const list=$('#fm-list');
 
   let cur=0;                                  // Cursor über die SICHTBAREN, navigierbaren Zeilen
-  const navRows=()=>[...list.querySelectorAll('.fm-nav:not([hidden])')]
-    .filter(r=> !r.closest('.fm-grp.col') && !r.closest('.fm-layer.col'));   // in zu-Schicht/-Ordner → nicht navigierbar
+  // Navigierbar ist jede sichtbare .fm-nav-Zeile, deren INHALT erreichbar ist:
+  //   • Schicht-/Ordner-Header sind IMMER erreichbar (über sie klappt man auf) —
+  //     der „col"-Zustand der eigenen Schicht/Gruppe zählt für den Header NICHT.
+  //   • normale Zeilen + Tree-Knoten sind tabu, sobald ein VORFAHRE eingeklappt ist
+  //     (zu-Schicht, zu-Ordner oder eine nicht-offene .fm-tree).
+  const navRows=()=>[...list.querySelectorAll('.fm-nav:not([hidden])')].filter(r=>{
+    const isLayerH=r.classList.contains('fm-layer-h');
+    const isGrpH=r.classList.contains('fm-grp-h');
+    // Header: nur der EIGENE Container darf „col" sein — Vorfahren darüber dennoch prüfen.
+    let p=isLayerH ? r.closest('.fm-layer')?.parentElement
+        : isGrpH  ? r.closest('.fm-grp')?.parentElement
+        : r.parentElement;
+    for(; p && p!==list; p=p.parentElement){
+      // Bei aktivem Filter klappt fm-filterhit eine col-Schicht/-Gruppe faktisch auf → erreichbar.
+      const openByFilter=p.classList.contains('fm-filterhit');
+      if(p.classList.contains('fm-layer') && p.classList.contains('col') && !openByFilter) return false;
+      if(p.classList.contains('fm-grp') && p.classList.contains('col') && !openByFilter) return false;
+      if(p.classList.contains('fm-tree') && !p.classList.contains('open')) return false;
+    }
+    return true;
+  });
   const mark=()=>{ const rs=navRows(); cur=Math.max(0,Math.min(cur, rs.length-1));
-    list.querySelectorAll('.fm-row.on').forEach(r=>r.classList.remove('on'));
+    list.querySelectorAll('.on').forEach(r=>r.classList.remove('on'));   // ALLE (auch Layer-/Ordner-Header, nicht nur .fm-row)
     rs[cur]?.classList.add('on'); rs[cur]?.scrollIntoView({block:'nearest'}); };
+  // Stabile Identität einer Nav-Zeile (überlebt render()) → Cursor danach wiederfinden.
+  const rowKey=(r)=> r ? (r.dataset.laytoggle? 'L:'+r.dataset.laytoggle
+      : r.dataset.grptoggle? 'G:'+r.dataset.grptoggle
+      : r.classList.contains('fm-fav')? 'F:'+r.dataset.froot+'|'+r.dataset.fpath
+      : r.dataset.jump!=null? 'J:'+r.dataset.jump : '') : '';
+  // Nach einem render(): Cursor auf die Zeile mit gegebenem Key setzen (oder Index halten).
+  const markTo=(key)=>{ if(key){ const rs=navRows(); const ix=rs.findIndex(r=>rowKey(r)===key); if(ix>=0) cur=ix; } mark(); };
 
   const persist=()=>_fmLayersSet(layers);
   const jump=(root,path)=>{ m.remove(); sideGo(root, path||''); };
+  let _focusKey='';   // welche Zeile nach dem nächsten render() den Cursor tragen soll
+  // Mutieren + neu zeichnen, Cursor auf der angegebenen Zeile (Key) halten.
+  const rerender=(key)=>{ _focusKey=key||''; render(); };
 
   // ── Renderer: zeichnet die ganze geschichtete Liste neu (nach jeder CRUD-Mutation) ──────
   async function render(){
@@ -1282,7 +1311,7 @@ function cmdFavMenu(i){
       layer('mnt','Mountpoints','🧭', mntBody);
     wire();
     if(q.value.trim()) applyFilter();      // Re-Render mitten im Filter → Filter neu anwenden
-    mark();
+    markTo(_focusKey);                       // Cursor nach Re-Render auf der gemerkten Zeile halten
   }
 
   // ── Verdrahtung aller interaktiven Zeilen nach jedem Render ────────────────────────────
@@ -1296,7 +1325,7 @@ function cmdFavMenu(i){
     // Favoriten-Ordner-Header: auf/zu, umbenennen, auflösen
     list.querySelectorAll('[data-grptoggle]').forEach(h=>h.onclick=(ev)=>{
       if(ev.target.closest('.fm-tool')) return;
-      ev.stopPropagation(); favFolderToggle(h.dataset.grptoggle); render();
+      ev.stopPropagation(); favFolderToggle(h.dataset.grptoggle); rerender('G:'+h.dataset.grptoggle);
     });
     list.querySelectorAll('[data-grpren]').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation();
       const g=b.closest('.fm-grp'); _inlineEdit(g.querySelector('[data-grplabel]'), (val)=>{ if(val){ favFolderRename(g.dataset.grp, val); } render(); }); });
@@ -1307,7 +1336,7 @@ function cmdFavMenu(i){
       const root=r.dataset.froot, path=r.dataset.fpath;
       r.onclick=(ev)=>{ if(ev.target.closest('.fm-tool')) return; jump(root, path); };
       r.querySelector('[data-favren]').onclick=(ev)=>{ ev.stopPropagation();
-        _inlineEdit(r.querySelector('.fm-nm'), (val)=>{ if(val){ favRenameByKey(root,path,val); } render(); }); };
+        _inlineEdit(r.querySelector('.fm-nm'), (val)=>{ if(val){ favRenameByKey(root,path,val); } rerender('F:'+root+'|'+path); }); };
       r.querySelector('[data-favdel]').onclick=(ev)=>{ ev.stopPropagation();
         favDeleteByKey(root,path); render(); };
       r.querySelector('[data-favmove]').onclick=(ev)=>{ ev.stopPropagation(); _moveMenu(r, root, path); };
@@ -1426,25 +1455,89 @@ function cmdFavMenu(i){
   }
 
   q.oninput=()=>{ applyFilter(); cur=0; mark(); };
+
+  // Cursor auf eine bestimmte Zeile (per Key) setzen, ohne neu zu rendern.
+  const moveTo=(key)=>{ const rs=navRows(); const ix=rs.findIndex(r=>rowKey(r)===key); if(ix>=0){ cur=ix; mark(); } };
+
   q.onkeydown=(ev)=>{
     const rs=navRows();
-    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); }
-    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); }
-    else if(ev.key==='ArrowRight'){ const r=rs[cur];   // → öffnet Schicht/Ordner/Mount unter Cursor
-      if(r && r.dataset.laytoggle){ ev.preventDefault(); layers[r.dataset.laytoggle]=true; persist(); r.closest('.fm-layer').classList.remove('col'); mark(); }
-      else if(r && r.dataset.grptoggle){ const g=r.closest('.fm-grp'); if(g.classList.contains('col')){ ev.preventDefault(); favFolderToggle(r.dataset.grptoggle); render(); } }
-      else if(r && r.classList.contains('fm-mount-h') && !r.classList.contains('fm-exp')){ ev.preventDefault(); _toggleMtree(r); } }
-    else if(ev.key==='ArrowLeft'){ const r=rs[cur];    // ← schließt
-      if(r && r.dataset.laytoggle){ ev.preventDefault(); layers[r.dataset.laytoggle]=false; persist(); r.closest('.fm-layer').classList.add('col'); mark(); }
-      else if(r && r.dataset.grptoggle){ const g=r.closest('.fm-grp'); if(!g.classList.contains('col')){ ev.preventDefault(); favFolderToggle(r.dataset.grptoggle); render(); } } }
-    else if(ev.key==='Enter'){ ev.preventDefault(); const r=rs[cur]; if(!r) return;
-      if(r.dataset.laytoggle){ r.click(); } else if(r.dataset.grptoggle){ favFolderToggle(r.dataset.grptoggle); render(); }
-      else if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); } }
-    else if(ev.key==='F2'){ const r=rs[cur];   // F2 = umbenennen (Favorit oder Ordner)
-      if(r && r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favren]').click(); }
-      else if(r && r.dataset.grptoggle){ ev.preventDefault(); r.querySelector('[data-grpren]')?.click(); } }
-    else if(ev.key==='Delete'){ const r=rs[cur];   // Entf = löschen (Favorit)
-      if(r && r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favdel]').click(); } }
+    const r=rs[cur];
+    const k=ev.key;
+
+    if(k==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rs.length-1); mark(); return; }
+    if(k==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); return; }
+
+    // ── → : aufklappen ODER ins erste Kind absteigen ─────────────────────────────────────
+    if(k==='ArrowRight'){
+      if(!r) return;
+      // Schicht-Header
+      if(r.dataset.laytoggle){ const lay=r.closest('.fm-layer'); ev.preventDefault();
+        if(lay.classList.contains('col')){ layers[r.dataset.laytoggle]=true; persist(); lay.classList.remove('col'); mark(); }
+        else { const i2=rs.indexOf(r); const kid=rs.slice(i2+1).find(x=>lay.contains(x)); if(kid){ cur=rs.indexOf(kid); mark(); } }
+        return; }
+      // Favoriten-Ordner-Header
+      if(r.dataset.grptoggle){ const g=r.closest('.fm-grp'); ev.preventDefault();
+        if(g.classList.contains('col')){ favFolderToggle(r.dataset.grptoggle); rerender('G:'+r.dataset.grptoggle); }
+        else { const i2=rs.indexOf(r); const kid=rs.slice(i2+1).find(x=>g.contains(x)); if(kid){ cur=rs.indexOf(kid); mark(); } }
+        return; }
+      // Mount-Header: Tree laden/auf, sonst ins erste Kind
+      if(r.classList.contains('fm-mount-h')){ ev.preventDefault();
+        if(!r.classList.contains('fm-exp')){ const key=rowKey(r); _toggleMtree(r).then(()=>moveTo(key)); }
+        else { const mn=r.closest('.fm-mount'); const i2=rs.indexOf(r); const kid=rs.slice(i2+1).find(x=>mn.contains(x)); if(kid){ cur=rs.indexOf(kid); mark(); } }
+        return; }
+      // Tree-Unterordner mit has_sub
+      if(r.classList.contains('fm-tdir')){ const sub=r.parentElement.querySelector(':scope > .fm-tree');
+        const hasSub=!r.querySelector('.fm-chev').classList.contains('fm-chev-none');
+        if(hasSub){ ev.preventDefault();
+          if(!sub.classList.contains('open')){ const key=rowKey(r); _toggleMtree(r, sub).then(()=>moveTo(key)); }
+          else { const i2=rs.indexOf(r); const kid=rs.slice(i2+1).find(x=>sub.contains(x)); if(kid){ cur=rs.indexOf(kid); mark(); } }
+        }
+        return; }
+      return;
+    }
+
+    // ── ← : zuklappen ODER zum Eltern-Header aufsteigen ──────────────────────────────────
+    if(k==='ArrowLeft'){
+      if(!r) return;
+      if(r.dataset.laytoggle){ const lay=r.closest('.fm-layer');
+        if(!lay.classList.contains('col')){ ev.preventDefault(); layers[r.dataset.laytoggle]=false; persist(); lay.classList.add('col'); mark(); }
+        return; }
+      if(r.dataset.grptoggle){ const g=r.closest('.fm-grp');
+        if(!g.classList.contains('col')){ ev.preventDefault(); favFolderToggle(r.dataset.grptoggle); rerender('G:'+r.dataset.grptoggle); }
+        else { ev.preventDefault(); const lay=g.closest('.fm-layer'); const h=lay.querySelector(':scope > .fm-layer-h'); cur=rs.indexOf(h); mark(); }   // Ordner zu → hoch zur Schicht
+        return; }
+      if(r.classList.contains('fm-mount-h')){ const mn=r.closest('.fm-mount');
+        if(r.classList.contains('fm-exp')){ ev.preventDefault(); _toggleMtree(r); moveTo(rowKey(r)); }
+        else { ev.preventDefault(); const lay=mn.closest('.fm-layer'); cur=rs.indexOf(lay.querySelector(':scope > .fm-layer-h')); mark(); }   // hoch zur Mount-Schicht
+        return; }
+      // Tree-Knoten oder normale Kind-Zeile → zum nächsthöheren Header/Eltern springen
+      ev.preventDefault();
+      const sub=r.classList.contains('fm-tdir') ? r.parentElement.querySelector(':scope > .fm-tree') : null;
+      if(sub && sub.classList.contains('open')){ _toggleMtree(r, sub); moveTo(rowKey(r)); return; }
+      const parentHeader = r.closest('.fm-tnode')?.parentElement?.closest('.fm-tnode')?.querySelector(':scope > .fm-tdir')
+        || r.closest('.fm-mount')?.querySelector(':scope > .fm-mount-h')
+        || r.closest('.fm-grp')?.querySelector(':scope > .fm-grp-h')
+        || r.closest('.fm-layer')?.querySelector(':scope > .fm-layer-h');
+      const pix=rs.indexOf(parentHeader); if(pix>=0){ cur=pix; mark(); }
+      return;
+    }
+
+    // ── Enter : Header togglen · Sprung-Zeile anspringen ─────────────────────────────────
+    if(k==='Enter'){ ev.preventDefault(); if(!r) return;
+      if(r.dataset.laytoggle){ const lay=r.closest('.fm-layer'); layers[r.dataset.laytoggle]=!(layers[r.dataset.laytoggle]!==false); persist(); lay.classList.toggle('col', layers[r.dataset.laytoggle]===false); mark(); }
+      else if(r.dataset.grptoggle){ favFolderToggle(r.dataset.grptoggle); rerender('G:'+r.dataset.grptoggle); }
+      else if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); }
+      return; }
+
+    // ── F2 umbenennen · Entf löschen (Favorit/Ordner) ───────────────────────────────────
+    if(k==='F2'){ if(!r) return;
+      if(r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favren]').click(); }
+      else if(r.dataset.grptoggle){ ev.preventDefault(); r.querySelector('[data-grpren]')?.click(); }
+      return; }
+    if(k==='Delete'){ if(!r) return;
+      if(r.classList.contains('fm-fav')){ ev.preventDefault(); r.querySelector('[data-favdel]').click(); }
+      else if(r.dataset.grptoggle){ ev.preventDefault(); r.querySelector('[data-grpdel]')?.click(); }
+      return; }
   };
 
   // Convenience-Aktionen unten — sofort verdrahtet (außerhalb der async-Liste)
