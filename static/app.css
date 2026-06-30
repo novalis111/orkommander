@@ -1878,9 +1878,13 @@ body.pv-active{overflow:hidden}
 /* Info-Panel RECHTS (Toolbox liegt jetzt links) — max-width begrenzt, scrollt bei langem Inhalt. */
 /* Filmstrip-Höhe als Variable (Modus/Größe-abhängig) — beide Seiten-Stacks enden DARÜBER,
    damit nichts hinter dem Filmstrip verschwindet. --film-h kommt aus der Größenstufe. */
-.pv{--pv-strip-h:124px}
-.pv:has(.pv-bottom-empty){--pv-strip-h:14px}                  /* Filmstrip aus → Stacks bis fast unten */
-.pv-film-sz-s{--pv-strip-h:104px} .pv-film-sz-m{--pv-strip-h:140px} .pv-film-sz-l{--pv-strip-h:200px}
+/* Filmstrip-Höhe am .pv-ROOT setzen (CSS-Vars vererben abwärts — .pv kann sie NICHT von der
+   tief verschachtelten .pv-film erben). :has() liest die Größenstufe vom Filmstrip-Element. */
+.pv{--pv-strip-h:150px}
+.pv:has(.pv-film-sz-s){--pv-strip-h:118px}
+.pv:has(.pv-film-sz-m){--pv-strip-h:154px}
+.pv:has(.pv-film-sz-l){--pv-strip-h:210px}
+.pv:has(.pv-bottom-empty){--pv-strip-h:16px}                  /* Filmstrip aus → Stacks bis fast unten */
 
 /* LINKER Stack: Toolbox (oben) + Info + Histogramm — vertikal gestapelt, kompakt, Matrix-Style.
    Endet über dem Filmstrip. Im no-chrome-Modus (Tab) weg. */
