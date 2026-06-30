@@ -2,7 +2,7 @@
 # venv: ~/.venvs/orkommander  ·  Server: 127.0.0.1:7860 (ROOT-Präfix /orko/)
 PY ?= $(HOME)/.venvs/orkommander/bin/python
 
-.PHONY: help check lint typecheck js smoke compile fix run gates-baseline
+.PHONY: help check lint typecheck js smoke compile fix run gates-baseline check-file-sizes
 
 help:
 	@echo "orkommander make-Targets:"
@@ -15,6 +15,7 @@ help:
 	@echo "  make fix         — ruff check --fix (sichere Auto-Fixes)"
 	@echo "  make run         — Dev-Server auf 127.0.0.1:7860"
 	@echo "  make gates-baseline — pyright-Baseline NEU schreiben (bewusst)"
+	@echo "  make check-file-sizes — Dateigroessen-Gate (SOFT, informativ, kein Push-Blocker)"
 
 check:
 	@bash scripts/check.sh
@@ -42,3 +43,6 @@ run:
 
 gates-baseline:
 	@$(PY) scripts/pyright_gate.py --update-baseline
+
+check-file-sizes:
+	@$(PY) scripts/check_file_sizes.py
