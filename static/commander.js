@@ -648,6 +648,14 @@ async function cmdChatOverview(){
   document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
   m.onclick=(ev)=>{ if(ev.target===m) m.remove(); };
   m.querySelector('[data-cancel]').onclick=()=>m.remove();
+  // Tastatur-Navigation ueber die aktuell sichtbaren .fm-row[data-open]-Zeilen — Pattern
+  // aus cmdFavMenu (navRows/mark), hier schlank weil keine Layer/Gruppen: cur-Index +
+  // mark() haelt EIN .on, ArrowUp/Down wandert, Enter/Klick triggern denselben Pfad.
+  let cur=0;
+  const rows=()=>[...m.querySelectorAll('.fm-row[data-open]')];
+  const mark=()=>{ const rs=rows(); cur=Math.max(0,Math.min(cur, rs.length-1));
+    m.querySelectorAll('.on').forEach(r=>r.classList.remove('on'));
+    rs[cur]?.classList.add('on'); rs[cur]?.scrollIntoView({block:'nearest'}); };
   const render=(sessions)=>{
     const L=$('#cov-list'); if(!L) return;
     L.innerHTML=sessions.length? sessions.map(s=>{
@@ -666,6 +674,12 @@ async function cmdChatOverview(){
       p.tabs.push({type:'chat', cid, agent:r.dataset.ag||'', title:r.querySelector('.fm-nm').textContent, _seen:0});
       p.at=p.tabs.length-1; cmdRender(CMD.active);
     });
+    cur=0; mark();
+  };
+  $('#cov-q').onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rows().length-1); mark(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); rows()[cur]?.click(); }
   };
   try{ const d=await (await fetch(`${ROOT}/api/chat/sessions/all`)).json(); render(d.sessions||[]);
     let allS=d.sessions||[];
@@ -677,6 +691,7 @@ async function cmdChatOverview(){
           <span class="fm-sub">…${esc(h.snippet||'')}…</span></div>`).join('')||'<div class="fm-empty">— keine Treffer —</div>';
         L.querySelectorAll('.fm-row[data-open]').forEach(rr=>rr.onclick=()=>{ m.remove();
           const p=CMD.panes[CMD.active]; p.tabs.push({type:'chat',cid:rr.dataset.open,title:rr.querySelector('.fm-nm').textContent,_seen:0}); p.at=p.tabs.length-1; cmdRender(CMD.active); });
+        cur=0; mark();
       }catch(e){}
     };
   }catch(e){ $('#cov-list').innerHTML=`<div class="errbox">nicht ladbar: ${esc(''+e)}</div>`; }
@@ -692,7 +707,7 @@ async function cmdChatPicker(i){
   let enabled=true; try{ enabled=(await (await fetch(`${ROOT}/api/chat/sessions?root=${ctxRoot}&path=`)).json()).enabled!==false; }catch(e){}
   if(!enabled){ toast('🔒','Chats deaktiviert','ENABLE_TMUX_SPAWN=true in .env setzen (RCE-Pfad, nur vertrautes Netz).',null,null,true); return; }
   document.querySelector('#chat-pick')?.remove();
-  const m=document.createElement('div'); m.id='chat-pick'; m.className='cmd-pal-ov';
+  const m=document.createElement('div'); m.id='chat-pick'; m.className='cmd-pal-ov'; m.tabIndex=-1;
   m.innerHTML=`<div class="cp-box fm-box">
     <div class="fm-head" style="padding:12px 12px 4px"><b style="color:var(--cyan);font-size:13px">💬 KI-Chat starten</b>
       <div style="font-size:11px;color:var(--ash);margin-top:3px">im Ordner: ${esc(ctxRoot)}/${esc(ctxPath||'')}</div></div>
@@ -705,6 +720,20 @@ async function cmdChatPicker(i){
     if(r.dataset.cancel){ m.remove(); return; }
     m.remove(); cmdChatStart(i, ctxRoot, ctxPath, r.dataset.ag);
   });
+  // Kein Suchfeld hier → Dialog selbst fokussierbar, traegt die Pfeiltasten-Navigation
+  // (kein input.focus() wie in cmdFavMenu/cmdChatOverview vorhanden, sonst identisches Pattern).
+  let cur=0;
+  const rows=()=>[...m.querySelectorAll('.fm-row[data-ag]')];
+  const mark=()=>{ const rs=rows(); cur=Math.max(0,Math.min(cur, rs.length-1));
+    m.querySelectorAll('.on').forEach(r=>r.classList.remove('on'));
+    rs[cur]?.classList.add('on'); rs[cur]?.scrollIntoView({block:'nearest'}); };
+  mark();
+  m.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); cur=Math.min(cur+1, rows().length-1); mark(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); cur=Math.max(cur-1, 0); mark(); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); rows()[cur]?.click(); }
+  };
+  m.focus();
 }
 async function cmdChatStart(i, root, path, agentId){
   try{
@@ -2386,7 +2415,7 @@ function cmdPlaceMenu(m, x, y){
 }
 function showMenu(x,y,items){
   let m=$('#cmd-menu'); if(m) m.remove();
-  m=document.createElement('div'); m.id='cmd-menu'; m.className='cmd-menu';
+  m=document.createElement('div'); m.id='cmd-menu'; m.className='cmd-menu'; m.tabIndex=-1;
   // Item-Formate: ['—',null]=Separator · [label, fn, hint?, 'danger'?]=Aktion · [label+' ▸', [subitems]]=Submenu
   const isSub = it => Array.isArray(it[1]);
   m.innerHTML=items.map((it,i)=>{
@@ -2400,26 +2429,59 @@ function showMenu(x,y,items){
   // Randsicher positionieren: ECHTE Maße messen, dann clampen/flippen (statt Höhe zu raten).
   // So ist das Menü an JEDEM Punkt voll benutzbar — auch unten-rechts in Galerie/Liste.
   cmdPlaceMenu(m, x, y);
+  const openSub=(mi, it)=>{
+    m.querySelectorAll('.cmd-submenu').forEach(s=>s.remove());
+    m.querySelectorAll('.cmd-mi.sub-open').forEach(s=>s.classList.remove('sub-open'));
+    mi.classList.add('sub-open');   // Träger bleibt hervorgehoben, solange Submenu offen
+    const sub=document.createElement('div'); sub.className='cmd-menu cmd-submenu';
+    sub.innerHTML=it[1].map((s,si)=> s[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-si="${si}">${s[0]}</div>`).join('');
+    mi.appendChild(sub);
+    // Submenu randsicher: horizontal UND vertikal flippen anhand echter Maße
+    const mr=mi.getBoundingClientRect(), sr=sub.getBoundingClientRect();
+    if(mr.right+sr.width>innerWidth-8) sub.classList.add('flip-left');
+    if(mr.top+sr.height>innerHeight-8) sub.style.top=(innerHeight-8-sr.height-mr.top)+'px';
+    sub.querySelectorAll('.cmd-mi').forEach(si2=>si2.onclick=(ev)=>{ ev.stopPropagation(); const fn=it[1][+si2.dataset.si][1]; m.remove(); if(fn)fn(); });
+    return sub;
+  };
   m.querySelectorAll(':scope > .cmd-mi').forEach(mi=>{
     const it=items[+mi.dataset.i];
     if(isSub(it)){
-      mi.onmouseenter=()=>{ m.querySelectorAll('.cmd-submenu').forEach(s=>s.remove());
-        m.querySelectorAll('.cmd-mi.sub-open').forEach(s=>s.classList.remove('sub-open'));
-        mi.classList.add('sub-open');   // Träger bleibt hervorgehoben, solange Submenu offen
-        const sub=document.createElement('div'); sub.className='cmd-menu cmd-submenu';
-        sub.innerHTML=it[1].map((s,si)=> s[0]==='—'?'<div class="cmd-sep"></div>':`<div class="cmd-mi" data-si="${si}">${s[0]}</div>`).join('');
-        mi.appendChild(sub);
-        // Submenu randsicher: horizontal UND vertikal flippen anhand echter Maße
-        const mr=mi.getBoundingClientRect(), sr=sub.getBoundingClientRect();
-        if(mr.right+sr.width>innerWidth-8) sub.classList.add('flip-left');
-        if(mr.top+sr.height>innerHeight-8) sub.style.top=(innerHeight-8-sr.height-mr.top)+'px';
-        sub.querySelectorAll('.cmd-mi').forEach(si2=>si2.onclick=(ev)=>{ ev.stopPropagation(); const fn=it[1][+si2.dataset.si][1]; m.remove(); if(fn)fn(); }); };
+      mi.onmouseenter=()=>openSub(mi, it);
       mi.onclick=(ev)=>ev.stopPropagation();   // Klick auf Submenu-Träger selbst tut nichts
     } else {
       mi.onclick=()=>{ const fn=it[1]; m.remove(); if(fn)fn(); };
     }
   });
   setTimeout(()=>document.addEventListener('click', ()=>{ const x=$('#cmd-menu'); if(x)x.remove(); }, {once:true}), 0);
+  // ── Tastatur: ArrowUp/Down wandert über Top-Level-Items (Separatoren übersprungen),
+  //   ArrowRight öffnet ein Submenu (statt nur onmouseenter), ArrowLeft schließt es wieder,
+  //   Enter aktiviert, Escape schließt (overlayEsc) — analog zum Strg+D-Cockpit-Pattern.
+  overlayEsc(m, ()=>{ m.remove(); return true; });
+  const topRows=()=>[...m.querySelectorAll(':scope > .cmd-mi')];
+  let cur=-1, subCur=-1, subEl=null;
+  const markTop=()=>{ topRows().forEach((r,n)=>r.classList.toggle('on', n===cur && subEl===null)); };
+  const markSub=()=>{ if(!subEl) return; [...subEl.querySelectorAll('.cmd-mi')].forEach((r,n)=>r.classList.toggle('on', n===subCur)); };
+  m.onkeydown=(ev)=>{ ev.stopPropagation();
+    const rows=topRows();
+    if(ev.key==='ArrowDown'){ ev.preventDefault();
+      if(subEl){ const sr=[...subEl.querySelectorAll('.cmd-mi')]; subCur=Math.min(subCur+1, sr.length-1); markSub(); }
+      else { cur=Math.min(cur+1, rows.length-1); markTop(); }
+      return; }
+    if(ev.key==='ArrowUp'){ ev.preventDefault();
+      if(subEl){ const sr=[...subEl.querySelectorAll('.cmd-mi')]; subCur=Math.max(subCur-1, 0); markSub(); }
+      else { cur=Math.max(cur-1, 0); markTop(); }
+      return; }
+    if(ev.key==='ArrowRight'){ ev.preventDefault(); if(subEl || cur<0) return;
+      const mi=rows[cur], it=items[+mi.dataset.i];
+      if(isSub(it)){ subEl=openSub(mi, it); subCur=0; markSub(); } return; }
+    if(ev.key==='ArrowLeft'){ ev.preventDefault(); if(!subEl) return;
+      subEl.remove(); m.querySelectorAll('.cmd-mi.sub-open').forEach(s=>s.classList.remove('sub-open'));
+      subEl=null; subCur=-1; markTop(); return; }
+    if(ev.key==='Enter'){ ev.preventDefault();
+      if(subEl){ const sr=[...subEl.querySelectorAll('.cmd-mi')]; sr[subCur]?.click(); return; }
+      if(cur>=0) rows[cur]?.click(); return; }
+  };
+  m.focus();
 }
 
 // ---- Tool-Aktionen (Bild/Datei als Input, In-Place-Ziel mitgeben) ----
@@ -3377,8 +3439,38 @@ async function treeRenderLevel(container, path, depth){
     const go=()=>{ sideGo(TREE.root, d.rel); if(d.has_sub && !TREE.expanded.has(TREE.root+':'+d.rel)) toggle(); };
     row.querySelector('.tree-nm').onclick=go;
     row.querySelector('.tree-fi').onclick=go;
+    row.oncontextmenu=(ev)=>{ ev.preventDefault(); ev.stopPropagation(); cmdTreeMenu(ev, TREE.root, d.rel, d.name); };
     if(exp) await treeRenderLevel(kids, d.rel, depth+1);
   }
+}
+// Rechtsklick-Menü für Baum-Zeilen: Total-Commander-Erwartung (Umbenennen/Löschen/Neuer
+// Ordner/Als Favorit), bislang nur bei Pane-Listenzeilen verfügbar. Arbeitet auf root/rel
+// (nicht auf tab(i)), da der Baum unabhängig vom aktiven Pane navigierbar ist.
+function cmdTreeMenu(ev, root, rel, name){
+  const items=[
+    ['✎ Umbenennen', async()=>{
+      const nn=prompt('Neuer Name:', name); if(!nn || nn===name) return;
+      try{ await _fsPost('rename', {root, path:rel, newname:nn}); }
+      catch(err){ return toast('⚠️','Umbenennen fehlgeschlagen', ''+err, null,null,true); }
+      toast('✎','Umbenannt', nn, null,null,false); renderTree();
+    }],
+    ['📁 Neuer Unterordner', async()=>{
+      const n=prompt('Ordnername:'); if(!n) return;
+      try{ await _fsPost('mkdir', {root, path:(rel?rel+'/':'')+n}); }
+      catch(err){ return toast('⚠️','Anlegen fehlgeschlagen', ''+err, null,null,true); }
+      toast('📁','Ordner erstellt', n, null,null,false);
+      TREE.expanded.add(root+':'+rel); _treeSaveExpanded(); renderTree();
+    }],
+    ['★ Als Favorit merken', ()=>{ cmdFavAdd(root, rel); if(TREE.open) renderTree(); }],
+    ['—', null],
+    ['🗑 Löschen', async()=>{
+      if(!confirm('Ordner löschen?\n'+rel)) return;
+      try{ await _fsPost('delete', {root, path:rel}); }
+      catch(err){ return toast('⚠️','Löschen fehlgeschlagen', ''+err, null,null,true); }
+      toast('🗑','Gelöscht', name, null,null,false); renderTree();
+    }, null, 'danger'],
+  ];
+  showMenu(ev.clientX, ev.clientY, items);
 }
 // Ordner-Icons für den Baum (offen/geschlossen) — klar als Ordner erkennbar
 const TREE_ICO={
