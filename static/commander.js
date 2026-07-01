@@ -2600,7 +2600,10 @@ function cmdConfirmTransfer(verb, items, other, onOk){
   const go=()=>{ m.remove(); onOk(); };
   $('#xfer-ok').onclick=go;
   $('#xfer-ok').focus();
-  m.addEventListener('keydown',(ev)=>{ if(ev.key==='Enter'){ ev.preventDefault(); go(); } }, true);
+  // stopPropagation: sonst bubbelt jede Taste (nicht nur Enter) zum globalen Pane-Handler
+  // hoch, waehrend der Dialog offen ist — der Fokus-Guard in cmdKeys erkennt einen fokussierten
+  // <button> nicht (prueft nur INPUT/TEXTAREA/contentEditable/.CodeMirror).
+  m.addEventListener('keydown',(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'){ ev.preventDefault(); go(); } }, true);
 }
 async function cmdRename(i, e){
   if(tab(i).root.startsWith('prov_')){
@@ -2722,6 +2725,11 @@ function cmdKeys(ev){
   if($('#cmd-help')){ if(ev.key==='Escape'||ev.key==='?'){ $('#cmd-help').remove(); } return; }  // Hilfe offen
   if($('#scrim').classList.contains('open')) return;
   if($('#cmd-view')) return;        // Viewer/Editor offen -> Commander-Tasten aus
+  // Upload-Modal offen -> Commander-Tasten aus. Nötig weil #up-drop (die Drop-Zone) ein
+  // fokussierbares div mit tabindex ist, kein INPUT/TEXTAREA — der Fokus-Guard weiter unten
+  // (Tag-Name-Check) erkennt es NICHT, sonst würde z.B. Backspace/F2/Pfeiltasten gleichzeitig
+  // im Hintergrund-Pane UND im Modal wirken (Race analog zum gefixten Strg+D-Bubbling-Bug).
+  if($('#up-modal')) return;
   // Fokus-Guard: in Eingabefeldern (input/textarea/CodeMirror/contenteditable) NICHT abfangen
   const a=document.activeElement;
   if(a && (a.tagName==='INPUT' || a.tagName==='TEXTAREA' || a.isContentEditable || a.closest('.CodeMirror'))) return;
@@ -2770,8 +2778,6 @@ function cmdKeys(ev){
   if(mod && k===' ' && e && e.dir && !e.up){ ev.preventDefault(); cmdFolderSize(i, e); return; }  // Strg+Space = Ordnergröße
   if(ev.altKey && k==='Enter' && e && !e.up){ ev.preventDefault(); cmdProps(i, e); return; }      // Alt+Enter = Eigenschaften
   if(k==='F2' && e && !e.up){ ev.preventDefault(); cmdRenameInline(i, t.cur); return; }
-  if(mod && (k==='a'||k==='A')){ ev.preventDefault();
-    t.sel=new Set(t.entries.map((x,ix)=>ix).filter(ix=>!t.entries[ix].up)); cmdRender(i); return; }
   if(mod && (k==='f'||k==='F')){ ev.preventDefault(); cmdFilterOpen(i); return; }
   const grid = cmdView_(t)==='kacheln' || cmdView_(t)==='galerie';
   const cols = grid ? cmdCols(i) : 1;   // Spaltenzahl aus gerendertem Grid (Grid-aware Nav)
@@ -3009,7 +3015,7 @@ function toolGallery(){
   el.innerHTML=`<div class="tg-box"><div class="tg-top"><span class="tg-title">⚒ Werkzeuge</span>
     <span class="tg-sub">${curImg?'für <b>'+esc(curImg.name)+'</b>':'Datei im Werkzeug wählen'}</span>
     <button class="tg-x" title="Schließen (Esc)">✕</button></div>${sections}</div>`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); el.tabIndex=-1;
   el.onclick=(ev)=>{ if(ev.target===el || ev.target.closest('.tg-x')) el.remove(); };
   overlayEsc(el, ()=>el.remove());
   el.querySelectorAll('.tg-tool').forEach(b=>b.onclick=()=>{
@@ -3022,6 +3028,25 @@ function toolGallery(){
     if(needsFile && c2 && !c2.up && c2.kind==='image'){ cmdToTool(tool.id, i, c2); }
     else { window.cmdOutTarget={root:t2.root, path:t2.path}; openTool(tool); }
   });
+  // Grid-Cursor: Buttons sind zwar nativ per Tab erreichbar, aber ohne sichtbaren Cursor
+  // schwer zu ueberblicken bei vielen Werkzeugen — Pfeiltasten wandern spaltenweise wie im
+  // Datei-Grid (cmdCols-Pattern), Enter aktiviert die aktuell markierte Kachel.
+  const btns=()=>[...el.querySelectorAll('.tg-tool')];
+  let gCur=0;
+  const markT=()=>{ const bs=btns(); gCur=Math.max(0,Math.min(gCur,bs.length-1));
+    bs.forEach((b,n)=>b.classList.toggle('on', n===gCur)); bs[gCur]?.scrollIntoView({block:'nearest'}); };
+  const colsIn=(sec)=>{ const cs=getComputedStyle(sec); const n=(cs.gridTemplateColumns.match(/\S+/g)||[]).length; return n||1; };
+  markT();
+  el.onkeydown=(ev)=>{ ev.stopPropagation();
+    const bs=btns(); if(!bs.length) return;
+    const sec=bs[gCur]?.closest('.tg-grid'); const cols=sec?colsIn(sec):1;
+    if(ev.key==='ArrowRight'){ ev.preventDefault(); gCur=Math.min(gCur+1,bs.length-1); markT(); }
+    else if(ev.key==='ArrowLeft'){ ev.preventDefault(); gCur=Math.max(gCur-1,0); markT(); }
+    else if(ev.key==='ArrowDown'){ ev.preventDefault(); gCur=Math.min(gCur+cols,bs.length-1); markT(); }
+    else if(ev.key==='ArrowUp'){ ev.preventDefault(); gCur=Math.max(gCur-cols,0); markT(); }
+    else if(ev.key==='Enter'){ ev.preventDefault(); bs[gCur]?.click(); }
+  };
+  el.focus();
 }
 
 // Strg+F / / : Quick-Filter öffnen (non-destruktiv)
@@ -5008,6 +5033,12 @@ function cmdPvSearch(ctx){
     <div class="psr-hint">Bilder müssen KI-getaggt sein (✨). „⟳ Index“ baut die Suche über die Captions dieses Ordners.</div>
     <div class="psr-results" id="psr-results"></div></div>`;
   el.classList.add('open'); const q=$('#psr-q'); q.focus();
+  // Tastatur-Cursor über die Trefferliste — Pattern aus cmdSearch (cs-hit/sel), hier auf
+  // .psr-hit uebertragen (fehlte komplett: nur Maus-Klick, kein ArrowUp/Down/Enter-Open).
+  let sel=0;
+  const hitRows=()=>[...$('#psr-results').querySelectorAll('.psr-hit')];
+  const markSel=()=>{ const rs=hitRows(); sel=Math.max(0,Math.min(sel, rs.length-1));
+    rs.forEach((r,n)=>r.classList.toggle('sel', n===sel)); rs[sel]?.scrollIntoView({block:'nearest'}); };
   const run=async()=>{ const term=q.value.trim(); const box=$('#psr-results');
     if(!term){ box.innerHTML=''; return; }
     box.innerHTML='<div class="psr-load">Suche läuft …</div>';
@@ -5023,10 +5054,16 @@ function cmdPvSearch(ctx){
         cmdPhotoClose(); const ix=PV.list.findIndex(x=>x.rel===rel);
         if(ix>=0){ PV.idx=ix; } else { PV.list.push({root,rel}); PV.idx=PV.list.length-1; }
         pvResetView(); PV.exif=PV.hist=PV.meta=null; cmdPhotoViewerRender(); });
+      sel=0; markSel();
     }catch(e){ box.innerHTML='<div class="psr-empty">Suche fehlgeschlagen (LLM konfiguriert?).</div>'; }
   };
   let deb=null; q.oninput=()=>{ clearTimeout(deb); deb=setTimeout(run,350); };
-  q.onkeydown=(ev)=>{ if(ev.key==='Enter'){ clearTimeout(deb); run(); } if(ev.key==='Escape'){ cmdPhotoClose(); } };
+  q.onkeydown=(ev)=>{ ev.stopPropagation();
+    if(ev.key==='Enter'){ clearTimeout(deb); if(hitRows().length){ hitRows()[sel]?.click(); } else run(); return; }
+    if(ev.key==='Escape'){ cmdPhotoClose(); return; }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); sel=Math.min(sel+1, hitRows().length-1); markSel(); return; }
+    if(ev.key==='ArrowUp'){ ev.preventDefault(); sel=Math.max(sel-1, 0); markSel(); return; }
+  };
   $('#psr-x').onclick=cmdPhotoClose;
   $('#psr-idx').onclick=async()=>{ const btn=$('#psr-idx'); btn.textContent='⟳ …'; btn.disabled=true;
     try{ const fd=new FormData(); fd.append('root',root); fd.append('path',dir);
@@ -5289,8 +5326,31 @@ function cmdPhotoViewerKeys(ev){
   if(!PV.open) return false;
   // Sucht-Overlay offen? -> dessen Esc-Handler greift, hier nichts.
   if($('#photo-search') && $('#photo-search').classList.contains('open')) return false;
-  if($('.pv-confirm')) { if(ev.key==='Escape'){ $('.pv-confirm').remove(); } return true; }
+  if($('.pv-confirm')) { if(ev.key==='Escape'){
+    // .pv-save-dlg braucht den finish(null)/resetFn()-Pfad (Klick auf Abbrechen), sonst bleibt
+    // der Bearbeitungszustand inkonsistent stehen (Dialog weg, aber kein Reset) — identisches
+    // Bubbling/Skip-Muster wie der gefixte Strg+D-Bug, hier als "Escape umgeht die Cancel-Logik".
+    const cancelBtn=$('.pv-save-dlg #pv-cf-cancel'); if(cancelBtn){ cancelBtn.click(); } else { $('.pv-confirm').remove(); }
+  } return true; }
   if($('#pv-help')){ if(ev.key==='Escape'||ev.key==='?'){ $('#pv-help').remove(); } return true; }   // Hilfe offen
+  // Zuschneide-Modus: Pfeiltasten verschieben (Shift = Größe ändern), Enter = zuschneiden+
+  // speichern, Escape = abbrechen — sonst war der Rahmen NUR per Maus-Pointerdown/-move
+  // bedienbar (kein Tastatur-Pfad überhaupt, siehe pvCropStart).
+  if(PV.cropActive){
+    const box=$('#pv-cbox'); if(!box) return false;
+    const step=ev.shiftKey?10:4;
+    if(ev.key==='Escape'){ ev.preventDefault(); $('#pv-cx')?.click(); return true; }
+    if(ev.key==='Enter'){ ev.preventDefault(); $('#pv-cdo')?.click(); return true; }
+    if(ev.key==='ArrowLeft'){ ev.preventDefault();
+      if(ev.altKey){ box.style.width=Math.max(30,box.offsetWidth-step)+'px'; } else { box.style.left=Math.max(0,box.offsetLeft-step)+'px'; } return true; }
+    if(ev.key==='ArrowRight'){ ev.preventDefault();
+      if(ev.altKey){ box.style.width=(box.offsetWidth+step)+'px'; } else { box.style.left=(box.offsetLeft+step)+'px'; } return true; }
+    if(ev.key==='ArrowUp'){ ev.preventDefault();
+      if(ev.altKey){ box.style.height=Math.max(30,box.offsetHeight-step)+'px'; } else { box.style.top=Math.max(0,box.offsetTop-step)+'px'; } return true; }
+    if(ev.key==='ArrowDown'){ ev.preventDefault();
+      if(ev.altKey){ box.style.height=(box.offsetHeight+step)+'px'; } else { box.style.top=(box.offsetTop+step)+'px'; } return true; }
+    return true;   // sonstige Tasten im Crop-Modus schlucken (keine Bild-Navigation dahinter)
+  }
   const k=ev.key, mod=ev.ctrlKey||ev.metaKey;
   if(mod) return false;   // Strg+... der App überlassen (Undo etc.)
   const P=(fn)=>{ ev.preventDefault(); fn(); return true; };
