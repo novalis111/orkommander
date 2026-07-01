@@ -2493,6 +2493,13 @@ async function cmdToTool(toolId, i, e){
   const t=tab(i); const tool=TOOLS.find(x=>x.id===toolId);
   if(!tool){ toast('ℹ️','Nicht verfügbar', toolId, null,null,true); return; }
   if(tool.ready===false){ toast('🔌','Werkzeug nicht bereit', tool.hint || (tool.title+' — Modell lädt'), null,null,true); return; }
+  // KI-Werkzeuge verarbeiten nur EINE Datei (das Tool-Panel ist ein Single-File-Formular) —
+  // bei Mehrfachauswahl vorher transparent machen, statt die restlichen markierten Dateien
+  // stillschweigend zu ignorieren.
+  if(t.sel.size>1){
+    const ok=confirm(`${t.sel.size} Dateien markiert — "${tool.title}" bearbeitet nur "${e.name}".\nDie restlichen ${t.sel.size-1} markierten Dateien werden NICHT bearbeitet.\n\nTrotzdem mit "${e.name}" fortfahren?`);
+    if(!ok) return;
+  }
   // Quelle bevorzugt aus dem Eintrag (e.root, z.B. Viewer-Bild aus anderem Root), sonst aktiver Tab.
   const srcRoot = e.root || t.root;
   const srcDir = e.rel ? e.rel.split('/').slice(0,-1).join('/') : t.path;
@@ -2540,6 +2547,40 @@ async function cmdPaste(i){
   cmdLoad(i); cmdLoad(1-i);
   toast('📋', wasCut?'Verschoben':'Eingefügt', t.root+'/'+t.path, null,null,false);
 }
+// Kollisions-Check vor einem Transfer: welche der zu übertragenden Namen existieren am Ziel
+// bereits? Fragt EINMAL (Überschreiben/Überspringen/Umbenennen als Kopie), gilt für ALLE
+// Kollisionen dieses Transfers — vorher wich der Server bei jeder Kollision still auf ein
+// _copy-Suffix aus, ohne den Nutzer zu informieren.
+async function _transferConflictMode(dstRoot, dstDir, items){
+  let existing;
+  try{ existing=new Set((await (await fetch(`${ROOT}/api/fs/list?root=${dstRoot}&path=${encodeURIComponent(dstDir||'')}`)).json()).entries.map(e=>e.name)); }
+  catch(e){ return 'rename'; }   // Ziel nicht listbar (z.B. neu) → keine Kollision möglich
+  const names=items.map(rel=>rel.split('/').pop());
+  if(!names.some(n=>existing.has(n))) return 'rename';   // keine Kollision → Server-Default reicht
+  return new Promise(res=>{
+    document.querySelector('#conflict-dlg')?.remove();
+    const m=document.createElement('div'); m.id='conflict-dlg'; m.className='orko-ask';
+    const collisions=names.filter(n=>existing.has(n));
+    const list=collisions.slice(0,6).map(n=>'• '+esc(n)).join('<br>') + (collisions.length>6?`<br>… +${collisions.length-6} weitere`:'');
+    m.innerHTML=`<div class="oa-box" style="width:min(460px,92vw)">
+      <div class="oa-h"><span>⚠ Namenskonflikt</span></div>
+      <div style="padding:6px 4px 10px">
+        <div style="font-size:13px;color:var(--parch);margin-bottom:8px">${collisions.length} Datei(en) existieren am Ziel bereits:</div>
+        <div class="xfer-list">${list}</div>
+      </div>
+      <div class="oa-bar"><button class="oa-x" id="cf-skip">Überspringen</button>
+        <button class="oa-x" id="cf-rename">Als Kopie</button>
+        <button class="oa-send" id="cf-overwrite">Überschreiben</button></div></div>`;
+    document.body.appendChild(m); overlayEsc(m, ()=>{ m.remove(); res('skip'); return true; });
+    m.onclick=(ev)=>{ if(ev.target===m){ m.remove(); res('skip'); } };
+    const done=(v)=>{ m.remove(); res(v); };
+    $('#cf-skip').onclick=()=>done('skip');
+    $('#cf-rename').onclick=()=>done('rename');
+    $('#cf-overwrite').onclick=()=>done('overwrite');
+    $('#cf-overwrite').focus();
+    m.addEventListener('keydown',(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'){ ev.preventDefault(); done('overwrite'); } }, true);
+  });
+}
 // Pane-zu-Pane Drag-Drop: Nutzlast {root,rels,fromPane} in Ziel-Pane i (copy bei Strg/Alt)
 async function cmdDropTransfer(payload, i, copy){
   const dst=tab(i); const rels=(payload.rels||[]).filter(Boolean);
@@ -2552,10 +2593,11 @@ async function cmdDropTransfer(payload, i, copy){
   if(payload.root.startsWith('prov_')){
     return toast('🔗','Aus externer Quelle','Einträge externer Dienste lassen sich nicht ins Dateisystem verschieben/kopieren.',null,null,true);
   }
+  const onConflict=await _transferConflictMode(dst.root, dst.path, rels);
   toast('⏳', copy?'Kopiere…':'Verschiebe…', rels.length+' Element(e)', null,null,true);
   try{
     for(const rel of rels)
-      await _fsPost('move', {src_root:payload.root, src_path:rel, dst_root:dst.root, dst_dir:dst.path, copy:copy?'1':'0'});
+      await _fsPost('move', {src_root:payload.root, src_path:rel, dst_root:dst.root, dst_dir:dst.path, copy:copy?'1':'0', on_conflict:onConflict});
   }catch(err){ return toast('⚠️',(copy?'Kopieren':'Verschieben')+' fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(0); cmdLoad(1);
   toast('🗂️', copy?'Kopiert':'Verschoben', `${rels.length} → ${dst.root}:/${dst.path}`, null,null,false);
@@ -2570,10 +2612,11 @@ async function cmdTransferSel(i, copy){
   // TC-Bestätigungsdialog: Ziel zeigen, bestätigen vor dem Transfer
   const verb = copy?'Kopieren':'Verschieben';
   cmdConfirmTransfer(verb, items, other, async ()=>{
+    const onConflict=await _transferConflictMode(other.root, other.path, items);
     const prog=toast('⏳', copy?'Kopiere…':'Verschiebe…', `${items.length} → ${other.root}:/${other.path||''}`, null,null,false);
     try{
       for(const rel of items)
-        await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0'});
+        await _fsPost('move', {src_root:t.root, src_path:rel, dst_root:other.root, dst_dir:other.path, copy:copy?'1':'0', on_conflict:onConflict});
     }catch(err){ prog?.remove(); toast('⚠️', verb+' fehlgeschlagen', ''+err, null,null,true); return; }
     prog?.remove();
     cmdLoad(i); cmdLoad(1-i);
@@ -2614,6 +2657,31 @@ async function cmdRename(i, e){
   catch(err){ return toast('⚠️','Umbenennen fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(i); toast('✎','Umbenannt', nn, null,null,false);
 }
+// Gestylter Löschen-Bestätigungsdialog (statt rohem confirm()) — analog zu cmdConfirmTransfer,
+// weist auf den Papierkorb hin (Strg+Z macht rückgängig). Promise<boolean>.
+function cmdConfirmDelete(names){
+  return new Promise(res=>{
+    document.querySelector('#del-dlg')?.remove();
+    const m=document.createElement('div'); m.id='del-dlg'; m.className='orko-ask';
+    const list=names.slice(0,8).map(n=>'• '+esc(n)).join('<br>') + (names.length>8?`<br>… +${names.length-8} weitere`:'');
+    m.innerHTML=`<div class="oa-box" style="width:min(460px,92vw)">
+      <div class="oa-h"><span>🗑 Löschen</span></div>
+      <div style="padding:6px 4px 10px">
+        <div style="font-size:13px;color:var(--parch);margin-bottom:8px">${names.length} Element(e) löschen:</div>
+        <div class="xfer-list">${list}</div>
+        <div style="font-size:11px;color:var(--ash);margin-top:8px">Landet im Papierkorb — Strg+Z macht es rückgängig.</div>
+      </div>
+      <div class="oa-bar"><button class="oa-x" id="del-cancel">Abbrechen</button><span class="oa-sp"></span>
+        <button class="oa-send" id="del-ok">🗑 Löschen</button></div></div>`;
+    document.body.appendChild(m); overlayEsc(m, ()=>{ m.remove(); res(false); return true; });
+    m.onclick=(ev)=>{ if(ev.target===m){ m.remove(); res(false); } };
+    const done=(v)=>{ m.remove(); res(v); };
+    $('#del-cancel').onclick=()=>done(false);
+    $('#del-ok').onclick=()=>done(true);
+    $('#del-ok').focus();
+    m.addEventListener('keydown',(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'){ ev.preventDefault(); done(true); } }, true);
+  });
+}
 async function cmdDeleteSel(i){
   const t=tab(i); const sel=[...t.sel].map(idx=>t.entries[idx]); if(!sel.length) return;
   const items=sel.map(e=>e.rel);
@@ -2623,7 +2691,7 @@ async function cmdDeleteSel(i){
     const names=sel.map(e=>e.name).join(', ');
     const ok=prompt(`⚠ UNWIDERRUFLICH in der externen Quelle löschen:\n${names}\n\nKein Papierkorb, kein Undo! Zum Bestätigen LÖSCHEN eintippen:`);
     if(ok!=='LÖSCHEN') return toast('✋','Abgebrochen','Nicht bestätigt',null,null,false);
-  } else if(!confirm('Löschen?\n'+items.join('\n'))) return;
+  } else if(!await cmdConfirmDelete(sel.map(e=>e.name))) return;
   try{ for(const rel of items) await _fsPost('delete', {root:t.root, path:rel}); }
   catch(err){ return toast('⚠️','Löschen fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(i); toast('🗑', isProv?'In Quelle gelöscht':'Gelöscht', `${items.length} Element(e)`, null,null,false);
@@ -2697,14 +2765,27 @@ async function cmdProps(i, e){
   $('#props-copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(d.abspath);
     toast('📋','Pfad kopiert', d.abspath, null,null,false); }catch(e){ prompt('Pfad:', d.abspath); } m.remove(); };
 }
-// Rechtsklick im Leerraum: Ordner-Aktionen
+// Rechtsklick im Leerraum: Ordner-Aktionen. Ordner-KI-Aktionen (Steckbrief/Größen-Report/
+// Duplikate/Namen säubern) gelten fuer den AKTUELLEN Ordner selbst — dieselben Werkzeuge,
+// die bei Rechtsklick auf einen Unterordner (cmdMenu) verfuegbar sind, fehlten hier bislang.
 function cmdEmptyMenu(ev, i){
+  const t=tab(i);
   const items=[
     ['📝 Neue Markdown-Datei', ()=>cmdNewFile(i)],
     ['📁 Neuer Ordner', ()=>cmdMkdir(i)],
   ];
   if(CMD.clip) items.push([`📋 Einfügen (${CMD.clip.items.length})`, ()=>cmdPaste(i)]);
   items.push(['—', null]);
+  if(!t.root.startsWith('prov_')){
+    const hereName = t.path ? (t.path.split('/').pop()||t.path) : (({orko_data:'Heimat'}[t.root])||t.root);
+    const hereE = {name: hereName, rel: t.path||'', dir:true};
+    items.push(['🔮 Ordner-Steckbrief (Orko)', ()=>cmdFolderSteckbrief(i, hereE)]);
+    items.push(['📊 Größen-Report', ()=>cmdDirTool('dir_size_report', i, null)]);
+    items.push(['📐 Größe berechnen', ()=>cmdFolderSize(i, hereE)]);
+    items.push(['👯 Duplikate finden', ()=>cmdDirTool('dupes_find', i, null)]);
+    items.push(['🧼 Dateinamen säubern', ()=>cmdDirTool('names_clean', i, null)]);
+    items.push(['—', null]);
+  }
   items.push(['↻ Neu laden', ()=>cmdLoad(i)]);
   showMenu(ev.clientX, ev.clientY, items);
 }
@@ -2863,13 +2944,20 @@ function cmdHelpOverlay(){
   if($('#cmd-help')) { $('#cmd-help').remove(); return; }
   const rows=[
     ['↑ ↓','Cursor bewegen'],['Pos1 / Ende','erste / letzte Datei'],['Bild ↑/↓','seitenweise'],
-    ['Enter','öffnen / betreten'],['Rücktaste / ←','Ebene hoch'],['Tab','Pane wechseln'],
+    ['Enter','öffnen / betreten'],['Rücktaste / ←','Ebene hoch'],['Alt+← / Alt+→','Verzeichnis-Historie'],
+    ['Tab','Pane wechseln'],
     ['Leertaste','markieren + weiter'],['⇧ + ↑↓','Auswahl erweitern'],['Strg+A','alles markieren'],
-    ['Tippen','Schnellsprung zur Datei'],['Strg+F  /','filtern'],['F2','umbenennen (inline)'],
+    ['Strg+ + / Strg+-','Muster (de)markieren'],
+    ['Tippen','Schnellsprung zur Datei'],['Strg+F  /','filtern'],['Strg+⇧+F','Suche (Name + Inhalt, rekursiv)'],
+    ['F2','umbenennen (inline)'],['⇧+F2','Mehrfach-Umbenennen'],
     ['Strg+C / X / V','kopieren / ausschneiden / einfügen'],['F3','ansehen'],['F4','bearbeiten'],
     ['F5 / F6','kopieren / verschieben in anderen Pane'],['F7','neuer Ordner'],['F8 / Entf','löschen'],
+    ['Alt+Enter','Eigenschaften'],['Strg+Leertaste','Ordnergröße berechnen'],
     ['Strg+Enter','neuer Tab'],['Alt+W','Tab schließen'],['Alt+, / Alt+.','voriger / nächster Tab'],
     ['Alt+⇧+T','Tab wiederherstellen'],['Mittelklick','Tab schließen'],['Doppelklick','neuer Tab (Leiste)'],
+    ['F11','Pane-Vollbild'],
+    ['Strg+P','Command-Palette'],['Strg+D','Favoriten / Verzeichnis-Sprung'],['Strg+G','gehe zu Pfad'],
+    ['Strg+Z','Undo letzte Datei-Operation'],['⇧+G','Werkzeug-Galerie'],['Strg+⇧+C','Panes vergleichen'],
     ['T','Baum ein/aus'],['Strg+H','versteckte Dateien'],['Strg+B','alle Bilder (rekursiv)'],
     ['Strg+⇧+I','semantische Foto-Suche'],['?','diese Hilfe'],['Esc','schließen'],
   ];

@@ -3468,8 +3468,11 @@ async def fs_delete(root: str = Form(...), path: str = Form(...)) -> JSONRespons
 @app.post(f"{ROOT}/api/fs/move")
 async def fs_move(src_root: str = Form(...), src_path: str = Form(...),
                   dst_root: str = Form(...), dst_dir: str = Form(""),
-                  copy: int = Form(0)) -> JSONResponse:
-    """Verschieben/Kopieren (Commander-Kern, auch zwischen Wurzeln/Panes)."""
+                  copy: int = Form(0),
+                  on_conflict: str = Form("rename")) -> JSONResponse:
+    """Verschieben/Kopieren (Commander-Kern, auch zwischen Wurzeln/Panes).
+    on_conflict bei existierendem Zielnamen: rename (Default, _copy-Suffix,
+    abwärtskompatibel) | overwrite (Ziel ersetzen) | skip (nichts tun, ok:False)."""
     import shutil as _sh
     src = _safe(src_root, src_path)
     if not src.exists():
@@ -3478,7 +3481,15 @@ async def fs_move(src_root: str = Form(...), src_path: str = Form(...),
     dst_base.mkdir(parents=True, exist_ok=True)
     dst = dst_base / src.name
     if dst.exists():
-        dst = dst_base / f"{src.stem}_copy{src.suffix}"
+        if on_conflict == "skip":
+            return JSONResponse({"ok": False, "skipped": True, "name": dst.name})
+        if on_conflict == "overwrite":
+            if dst.is_dir():
+                _sh.rmtree(dst)
+            else:
+                dst.unlink()
+        else:
+            dst = dst_base / f"{src.stem}_copy{src.suffix}"
     if copy:
         (_sh.copytree if src.is_dir() else _sh.copyfile)(src, dst)
         _record_op({"type": "copy", "made_root": dst_root, "made_path": str(dst.relative_to(ROOTS[dst_root].resolve()))})
