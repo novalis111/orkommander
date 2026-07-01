@@ -1189,9 +1189,9 @@ function cmdFavMenu(i){
     <div class="fm-head"><span class="fm-q-ic">⌖</span><input id="fm-q" placeholder="Tippen filtert alles — Favorit · Verlauf · Mount…" autocomplete="off" spellcheck="false"></div>
     <div class="fm-list" id="fm-list"><div class="fm-loading">⟳ lädt …</div></div>
     <div class="fm-actions">
-      <div class="fm-row fm-act" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(hereLeaf)}" als Favorit merken</span><span class="fm-key">★</span></div>
-      <div class="fm-row fm-act" data-act="newfolderfs"><span class="fm-ic">📂</span><span class="fm-nm">Ordner anlegen (im Dateisystem) + merken…</span></div>
-      <div class="fm-row fm-act" data-act="newgroup"><span class="fm-ic">🗂</span><span class="fm-nm">Favoriten-Ordner anlegen (Gruppe)…</span></div>
+      <div class="fm-row fm-act fm-nav" data-act="add"><span class="fm-ic">＋</span><span class="fm-nm">„${esc(hereLeaf)}" als Favorit merken</span><span class="fm-key">★</span></div>
+      <div class="fm-row fm-act fm-nav" data-act="newfolderfs"><span class="fm-ic">📂</span><span class="fm-nm">Ordner anlegen (im Dateisystem) + merken…</span></div>
+      <div class="fm-row fm-act fm-nav" data-act="newgroup"><span class="fm-ic">🗂</span><span class="fm-nm">Favoriten-Ordner anlegen (Gruppe)…</span></div>
     </div></div>`;
   document.body.appendChild(m);
   overlayEsc(m, ()=>m.remove());
@@ -1205,14 +1205,17 @@ function cmdFavMenu(i){
   //     der „col"-Zustand der eigenen Schicht/Gruppe zählt für den Header NICHT.
   //   • normale Zeilen + Tree-Knoten sind tabu, sobald ein VORFAHRE eingeklappt ist
   //     (zu-Schicht, zu-Ordner oder eine nicht-offene .fm-tree).
-  const navRows=()=>[...list.querySelectorAll('.fm-nav:not([hidden])')].filter(r=>{
+  //   • die Convenience-Aktionen unten (.fm-actions, außerhalb von #fm-list) sind IMMER
+  //     erreichbar — Abbruch-Anker der Vorfahren-Prüfung ist deshalb `m` (Dialog-Wurzel),
+  //     nicht `list`, sonst überspringt ↑↓ sie und sie sind nur per Maus erreichbar.
+  const navRows=()=>[...m.querySelectorAll('.fm-nav:not([hidden])')].filter(r=>{
     const isLayerH=r.classList.contains('fm-layer-h');
     const isGrpH=r.classList.contains('fm-grp-h');
     // Header: nur der EIGENE Container darf „col" sein — Vorfahren darüber dennoch prüfen.
     let p=isLayerH ? r.closest('.fm-layer')?.parentElement
         : isGrpH  ? r.closest('.fm-grp')?.parentElement
         : r.parentElement;
-    for(; p && p!==list; p=p.parentElement){
+    for(; p && p!==m; p=p.parentElement){
       // Bei aktivem Filter klappt fm-filterhit eine col-Schicht/-Gruppe faktisch auf → erreichbar.
       const openByFilter=p.classList.contains('fm-filterhit');
       if(p.classList.contains('fm-layer') && p.classList.contains('col') && !openByFilter) return false;
@@ -1528,11 +1531,12 @@ function cmdFavMenu(i){
       return;
     }
 
-    // ── Enter : Header togglen · Sprung-Zeile anspringen ─────────────────────────────────
+    // ── Enter : Header togglen · Sprung-Zeile anspringen · Convenience-Aktion ausführen ──
     if(k==='Enter'){ ev.preventDefault(); if(!r) return;
       if(r.dataset.laytoggle){ const lay=r.closest('.fm-layer'); layers[r.dataset.laytoggle]=!(layers[r.dataset.laytoggle]!==false); persist(); lay.classList.toggle('col', layers[r.dataset.laytoggle]===false); mark(); }
       else if(r.dataset.grptoggle){ favFolderToggle(r.dataset.grptoggle); rerender('G:'+r.dataset.grptoggle); }
       else if(r.dataset.jump!=null){ const [root,...p]=r.dataset.jump.split('|'); jump(root, p.join('|')); }
+      else if(r.dataset.act){ runFmAction(r.dataset.act); }
       return; }
 
     // ── F2 umbenennen · Entf löschen (Favorit/Ordner) ───────────────────────────────────
@@ -1546,13 +1550,16 @@ function cmdFavMenu(i){
       return; }
   };
 
-  // Convenience-Aktionen unten — sofort verdrahtet (außerhalb der async-Liste)
-  m.querySelectorAll('.fm-actions .fm-row').forEach(r=>r.onclick=async()=>{
-    const a=r.dataset.act;
+  // Convenience-Aktionen unten — per Maus-Klick UND Tastatur (Enter auf der fokussierten
+  // Zeile, siehe q.onkeydown oben) erreichbar; eine Funktion für beide Wege (DRY).
+  async function runFmAction(a){
     if(a==='add'){ if(cmdFavAdd(t.root, t.path)){ layers.fav=true; persist(); } render(); if(typeof TREE!=='undefined'&&TREE.open) renderTree(); }
     else if(a==='newfolderfs'){ await _newFolderFavInline(); }
     else if(a==='newgroup'){ const id=favFolderAdd('Neuer Ordner'); layers.fav=true; persist(); await render();
       const lbl=list.querySelector(`.fm-grp[data-grp="${id}"] [data-grplabel]`); if(lbl) _inlineEdit(lbl, (val)=>{ if(val) favFolderRename(id, val); render(); }); }
+  }
+  m.querySelectorAll('.fm-actions .fm-row').forEach(r=>r.onclick=()=>{
+    runFmAction(r.dataset.act);
   });
   // Neuen FS-Ordner anlegen + merken — inline (kein blockierendes prompt)
   async function _newFolderFavInline(){
