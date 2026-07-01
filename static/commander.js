@@ -1225,7 +1225,9 @@ function cmdFavMenu(i){
     return true;
   });
   const mark=()=>{ const rs=navRows(); cur=Math.max(0,Math.min(cur, rs.length-1));
-    list.querySelectorAll('.on').forEach(r=>r.classList.remove('on'));   // ALLE (auch Layer-/Ordner-Header, nicht nur .fm-row)
+    // ALLE (auch Layer-/Ordner-Header, nicht nur .fm-row) — Suchraum wie navRows() auf `m`,
+    // sonst bleibt die .on-Klasse auf .fm-actions-Zeilen (außerhalb von list) haengen.
+    m.querySelectorAll('.on').forEach(r=>r.classList.remove('on'));
     rs[cur]?.classList.add('on'); rs[cur]?.scrollIntoView({block:'nearest'}); };
   // Stabile Identität einer Nav-Zeile (überlebt render()) → Cursor danach wiederfinden.
   const rowKey=(r)=> r ? (r.dataset.laytoggle? 'L:'+r.dataset.laytoggle
