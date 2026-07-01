@@ -769,6 +769,7 @@ function cmdRenderChat(i, box, tabbar){
     }catch(e){ toast('⚠️','Senden fehlgeschlagen',''+e,null,null,true); } };
   $(`#pc-send-${i}`).onclick=send;
   inp.onkeydown=(ev)=>{ ev.stopPropagation(); if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); send(); } };
+  attachVoiceToField(inp, ()=>({root:'', path:''}));   // Diktieren im Chat (bislang nur Upload-Notiz hatte das)
   box.querySelectorAll('.pe-btn[data-pcact]').forEach(b=>b.onclick=()=>{
     const act=b.dataset.pcact.split('-')[0];
     if(act==='stop'){ fetch(`${ROOT}/api/chat/${t.cid}/stop`,{method:'POST'}).then(()=>cmdChatPoll(i)); }
@@ -1687,6 +1688,7 @@ async function cmdPipelineAsk(i, e){
   document.body.appendChild(m); overlayEsc(m, ()=>m.remove());
   m.onclick=(ev)=>{ if(ev.target===m) m.remove(); }; $('#pipe-x').onclick=()=>m.remove();
   const inp=$('#pipe-in'); inp.focus();
+  attachVoiceToField(inp, ()=>({root:t.root, path:e?e.rel:t.path}));
   let curPlan=null;
   const plan=async()=>{
     const q=inp.value.trim(); if(!q) return;
@@ -3861,6 +3863,7 @@ async function agentSpawn(root, path){
   el.onclick=(ev)=>{ if(ev.target===el) el.remove(); };
   overlayEsc(el, ()=>el.remove());
   $('#as-x').onclick=()=>el.remove();
+  attachVoiceToField($('#as-brief'), ()=>({root, path}));
   $('#as-mission').onclick=async()=>{
     const out=$('#as-out'); out.innerHTML='<div class="casting"><div class="ring"></div>starte Mission…</div>';
     const fd=new FormData(); fd.append('root',root); fd.append('path',path||''); fd.append('agent_id',$('#as-agent').value);
