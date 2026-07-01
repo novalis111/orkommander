@@ -91,11 +91,29 @@ _load_env_file(BASE / ".env")
 ORKOPROX_URL = os.environ.get("ORKOPROX_URL", "").rstrip("/")
 ORKOPROX_KEY = os.environ.get("ORKOPROX_API_KEY", "")
 ORKOPROX_MODEL = os.environ.get("ORKOPROX_MODEL", "chat")
+ORKOPROX_WHISPER_MODEL = os.environ.get("ORKOPROX_WHISPER_MODEL", "whisper-1")
 # OneTimeSecret: einmal-lesbarer Link für sensiblen Text. Default öffentlicher Dienst,
 # self-hosted via OTS_BASE_URL. Account-Auth optional (anonyme API geht ohne).
 OTS_BASE_URL = os.environ.get("OTS_BASE_URL", "https://onetimesecret.com").rstrip("/")
 OTS_USER = os.environ.get("OTS_USER", "")
 OTS_API_KEY = os.environ.get("OTS_API_KEY", "")
+
+
+def _orkoprox_urlopen(req, timeout: int, attempts: int = 3):
+    """Gemeinsamer Low-Level-Aufruf mit Retry bei Netzwerkfehlern (URLError) — DRY-Basis
+    fuer alle orkoprox_*-Funktionen, damit Netzwerk-Robustheit konsistent ist (nicht nur
+    beim Embedding-Call, der das urspruenglich als einziger hatte)."""
+    import urllib.request
+    last_err: Exception | None = None
+    for _attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.URLError as e:
+            last_err = e
+    if last_err is not None:
+        raise last_err
+    raise RuntimeError("orkoprox-Aufruf fehlgeschlagen (kein Fehler erfasst)")
 
 
 def orkoprox_chat(messages: list[dict], model: str | None = None,
@@ -114,8 +132,7 @@ def orkoprox_chat(messages: list[dict], model: str | None = None,
         f"{ORKOPROX_URL}/v1/chat/completions", data=body,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {ORKOPROX_KEY}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read())
+    data = _orkoprox_urlopen(req, timeout)
     return data["choices"][0]["message"]["content"]
 
 
@@ -129,7 +146,7 @@ def orkoprox_transcribe(audio: bytes, filename: str, language: str = "de",
     # Multipart/form-data von Hand (keine requests-Dependency nötig)
     boundary = "----orko" + uuid.uuid4().hex
     parts = []
-    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model or 'whisper-1'}\r\n")
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model or ORKOPROX_WHISPER_MODEL}\r\n")
     if language:
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n{language}\r\n")
     pre = ("".join(parts) +
@@ -140,8 +157,7 @@ def orkoprox_transcribe(audio: bytes, filename: str, language: str = "de",
         f"{ORKOPROX_URL}/v1/audio/transcriptions", data=body,
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
                  "Authorization": f"Bearer {ORKOPROX_KEY}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read())
+    data = _orkoprox_urlopen(req, timeout)
     return (data.get("text") or "").strip()
 
 
@@ -164,19 +180,9 @@ def orkoprox_embed(texts: list[str], model: str = "embed",
             f"{ORKOPROX_URL}/v1/embeddings", data=body,
             headers={"Content-Type": "application/json",
                      "Authorization": f"Bearer {ORKOPROX_KEY}"})
-        last_err = None
-        for _attempt in range(3):
-            try:
-                with urllib.request.urlopen(req, timeout=timeout) as r:
-                    data = json.loads(r.read())
-                rows = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
-                out.extend([d["embedding"] for d in rows])
-                last_err = None
-                break
-            except urllib.error.URLError as e:
-                last_err = e
-        if last_err is not None:
-            raise last_err
+        data = _orkoprox_urlopen(req, timeout)
+        rows = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
+        out.extend([d["embedding"] for d in rows])
     return out
 
 
@@ -203,8 +209,7 @@ def orkoprox_vision(image: bytes, prompt: str, mime: str = "image/jpeg",
         f"{ORKOPROX_URL}/v1/chat/completions", data=body,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {ORKOPROX_KEY}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read())
+    data = _orkoprox_urlopen(req, timeout)
     return data["choices"][0]["message"]["content"]
 
 
@@ -2179,7 +2184,8 @@ async def provider_summarize(root: str = Form(...), path: str = Form(...)) -> JS
     ]
     loop = asyncio.get_event_loop()
     try:
-        answer = await loop.run_in_executor(None, lambda: orkoprox_chat(msgs, max_tokens=700))
+        answer = await loop.run_in_executor(
+            None, lambda: orkoprox_chat(msgs, model="long_context", max_tokens=700))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"LLM-Fehler: {str(e)[:120]}")
     return JSONResponse({"summary": answer})
@@ -3577,10 +3583,9 @@ async def fs_batch_rename(root: str = Form(...), pairs: str = Form(...)) -> JSON
     return JSONResponse({"ok": True, "renamed": len(plan)})
 
 
-def _img_data_url(fp: Path, px: int = 384) -> str | None:
-    """Bild → kleines base64-JPEG-Data-URL (token-sparend für Vision). None bei Fehler."""
+def _img_thumb_bytes(fp: Path, px: int = 384) -> bytes | None:
+    """Bild → kleines JPEG-Thumbnail als Rohbytes (token-sparend für Vision). None bei Fehler."""
     try:
-        import base64
         import io
 
         from PIL import Image
@@ -3589,7 +3594,7 @@ def _img_data_url(fp: Path, px: int = 384) -> str | None:
             im = im.convert("RGB")
             im.thumbnail((px, px), Image.LANCZOS)
             buf = io.BytesIO(); im.save(buf, "JPEG", quality=80)
-        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        return buf.getvalue()
     except Exception:  # noqa: BLE001
         return None
 
@@ -3607,24 +3612,22 @@ async def fs_ai_rename(root: str = Form(...), paths: str = Form(...), instructio
     if len(rels) > 60:
         raise HTTPException(400, "Zu viele Bilder für einen KI-Lauf (max 60)")
     instr = (instruction or "").strip() or "Vergib einen kurzen, beschreibenden Dateinamen nach Bildinhalt."
-    sys_prompt = ("Du benennst Bilddateien. Antworte mit EINEM kurzen Dateinamen OHNE Endung, "
-                  "nur Kleinbuchstaben/Ziffern/Unterstrich, keine Umlaute, max 50 Zeichen, KEINE Erklärung. "
-                  "Folge der Nutzer-Vorgabe. Wenn das Bild nicht zur Vorgabe passt, antworte exakt mit SKIP.")
+    prompt_prefix = ("Du benennst Bilddateien. Antworte mit EINEM kurzen Dateinamen OHNE Endung, "
+                      "nur Kleinbuchstaben/Ziffern/Unterstrich, keine Umlaute, max 50 Zeichen, KEINE Erklärung. "
+                      "Folge der Nutzer-Vorgabe. Wenn das Bild nicht zur Vorgabe passt, antworte exakt mit SKIP.")
     out = []
     for rel in rels:
         fp = _safe(root, rel)
         if not fp.is_file() or _is_blocked(fp):
             continue
         ext = fp.suffix
-        data_url = _img_data_url(fp)
-        if not data_url:
+        thumb = _img_thumb_bytes(fp)
+        if not thumb:
             continue
         try:
-            msg = [{"role": "system", "content": sys_prompt},
-                   {"role": "user", "content": [
-                       {"type": "text", "text": f"Vorgabe: {instr}\nAktueller Name: {fp.name}"},
-                       {"type": "image_url", "image_url": {"url": data_url}}]}]
-            raw = orkoprox_chat(msg, max_tokens=40, timeout=60).strip()
+            vprompt = f"{prompt_prefix}\nVorgabe: {instr}\nAktueller Name: {fp.name}"
+            raw = orkoprox_vision(thumb, vprompt, mime="image/jpeg", model="vision_x",
+                                  max_tokens=40, timeout=60).strip()
             import re as _re
             base = _re.sub(r"[^a-z0-9_]+", "_", raw.lower()).strip("_")[:50]
             if not base or raw.upper().startswith("SKIP"):

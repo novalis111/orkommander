@@ -1810,11 +1810,12 @@ function cmdMultiRename(i){
     const fd=new FormData(); fd.append('root',t.root); fd.append('instruction',$('#mr-instr').value);
     fd.append('paths', JSON.stringify(imgs.map(e=>e.rel)));
     try{ const r=await fetch(`${ROOT}/api/fs/ai-rename`,{method:'POST',body:fd});
-      if(!r.ok) throw new Error(r.status); const d=await r.json();
+      if(!r.ok){ const er=await r.json().catch(()=>({})); throw new Error(er.detail||er.error||('HTTP '+r.status)); }
+      const d=await r.json();
       aiRows=d.suggestions.filter(s=>s.newname).map(s=>({path:s.path, old:s.old, newname:s.newname}));
       renderPrev();
       if(!aiRows.length) $('#mr-prev').innerHTML='<div class="mr-empty">Orko hat keine passenden Bilder gefunden.</div>';
-    }catch(e){ $('#mr-prev').innerHTML='<div class="errbox">KI-Benennung fehlgeschlagen</div>'; }
+    }catch(e){ $('#mr-prev').innerHTML=`<div class="errbox">KI-Benennung fehlgeschlagen: ${esc(''+(e.message||e))}</div>`; }
   });
   const calc=()=>{
     const pat=$('#mr-pat').value, find=$('#mr-find').value, repl=$('#mr-repl').value, start=parseInt($('#mr-start').value)||1;
