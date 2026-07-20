@@ -1,9 +1,30 @@
 [project]
 name = "orkommander"
-version = "0.1.0"
+version = "1.0.0"
 description = "Selbst-gehosteter KI-Dateimanager (Total Commander × KI) — Vanilla-JS-Cockpit über Linux-Tools."
-requires-python = ">=3.11"
 readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11"
+keywords = ["file-manager", "total-commander", "ai", "self-hosted", "fastapi"]
+classifiers = [
+  "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Framework :: FastAPI",
+  "Topic :: System :: Filesystems",
+]
+dependencies = [
+  "fastapi>=0.100.0",
+  "uvicorn>=0.20.0",
+  "pillow>=10.0.0",
+  "python-multipart>=0.0.6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff>=0.5.0",
+  "pyright>=1.1.300",
+]
 
 # ---------------------------------------------------------------------------
 # Pre-Push-Gates (Owner-Direktive 2026-06-29, ENTERPRISE GRADE)

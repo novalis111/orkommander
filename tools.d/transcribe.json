@@ -10,7 +10,7 @@
   "timeout": 3600,
   "cmd": [
     "{py}",
-    "/home/ingo/orko/scripts/transcribe_local_gpu.py",
+    "scripts/transcribe_local_gpu.py",
     "{input}",
     "--out",
     "{outfile}"

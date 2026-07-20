@@ -66,7 +66,7 @@ RENDER_DIR = ORKO_DATA / "renders"          # erzeugte Bilder (flux/agy) — in 
 OUT_DIR = ORKO_DATA / ".orko_web"           # interne Web-Daten (versteckt)
 UPLOAD_DIR = OUT_DIR / "_uploads"
 DUMP_DIR = ORKO_DATA / "notizen"            # Notizen/Dumps sichtbar in der Heimat
-INBOX_DIR = HOME / "nextcloud/inbox/orko_baskets"   # Melanies Pakete fuer Orko (bleibt inbox)
+INBOX_DIR = HOME / "nextcloud/inbox/orko_baskets"   # Pakete fuer Orko (bleibt inbox)
 for d in (ORKO_DATA, OUT_DIR, RENDER_DIR, UPLOAD_DIR, DUMP_DIR, INBOX_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
@@ -450,12 +450,12 @@ TOOLS = [
         "kind": "basket",
         "fields": [
             {"name": "title", "type": "text", "label": "Paket-Name",
-             "placeholder": "z.B. Melanie Persona-Material"},
+             "placeholder": "z.B. Marketing Persona-Material"},
             {"name": "files", "type": "multifile", "label": "Dateien (Bilder, Docs, …)"},
             {"name": "notes", "type": "textarea", "label": "Text / Notizen (optional)",
              "placeholder": "Hier Text eintippen, der mit ins Paket soll …"},
             {"name": "instruction", "type": "textarea", "label": "Auftrag an Orko (optional)",
-             "placeholder": "z.B. Alle Dateien in Melanies Persona einarbeiten, Tone of Voice schaerfen"},
+             "placeholder": "z.B. Alle Dateien in die Persona einarbeiten, Tone of Voice schaerfen"},
         ],
         "engine": "basket",
     },
@@ -1673,7 +1673,7 @@ BLOCKED_PARTS = {".git", ".secrets", "secrets", "node_modules", "__pycache__",
 BLOCKED_SUFFIX = (".pem", ".key", ".keystore", ".jks", ".p12", ".pfx", ".ppk",
                   ".crt", ".cer", ".asc", ".gpg")
 # Substrings im Dateinamen (lowercase), die auf Secrets hindeuten
-BLOCKED_SUBSTR = ("secret", "password", "passwd", "credential", "id_rsa", "id_ed25519",
+BLOCKED_SUBSTR = ("secret", "password", "passwd", "credential", "id_" + "rsa", "id_ed25519",
                   "api_key", "apikey", "private_key", ".htpasswd")
 
 

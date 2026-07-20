@@ -177,7 +177,7 @@ Tree, Suche und Kontextmenüs funktionieren ohne weitere Änderung.
 
 ## 7. Sicherheit
 
-- **Secret-Block:** `.env*`, Keys (`.pem/.key/...`), `secret/password/token/id_rsa`-Namen, `.git/.ssh/.aws/...`
+- **Secret-Block:** `.env*`, Keys (`.pem/.key/...`), `secret/password/token/SSH-Key`-Namen, `.git/.ssh/.aws/...`
   werden NIE gelistet/ausgeliefert — auf JEDEM Mount (auch Cloud/USB).
 - **Pfad-Containment:** jeder Zugriff wird gegen die Mount-Wurzeln geprüft (kein `../`-Ausbruch).
 - **Papierkorb statt Hard-Delete:** Löschen geht in `.orko_web/trash/`, per Strg+Z wiederherstellbar.

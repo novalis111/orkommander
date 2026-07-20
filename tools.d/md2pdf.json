@@ -9,7 +9,7 @@
   "timeout": 300,
   "cmd": [
     "bash",
-    "/home/ingo/orko/scripts/render_pdf.sh",
+    "scripts/render_pdf.sh",
     "{input}",
     "--out-dir",
     "{out}"

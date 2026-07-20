@@ -4,7 +4,7 @@ repo: orkommander
 created: '2026-06-29'
 updated: '2026-06-29'
 status: completed
-owner: ingo
+owner: maintainer
 external_blockers: []
 wrap_2026-06-29: >-
   Welle 1 (Foto-Cockpit) GRÜN + live deployt (orkommander.service, 127.0.0.1:7860).
@@ -179,7 +179,7 @@ waves:
     name: Enterprise-Mantel + NICE-Hochzug
     inventur: >-
       Bestehende Tests: Parallel-Runner-Muster im Repo. Chrome-MCP verfuegbar
-      (Page-idx orkommander). PII in Plugin-JSON (/home/ingo-Pfade in diarize.json)
+      (Page-idx orkommander). PII in Plugin-JSON (/home/<user>-Pfade in diarize.json)
       noch drin -> scrubben. KEINE durchgaengige Test-Coverage der neuen Panes.
     dry_anker:
       mode: erweitert
@@ -195,7 +195,7 @@ waves:
       - 'OSS-Scrub: keine internen Pfade/PII in Sidecars/Captions/semantic.db/Plugin-JSON; .cache gitignored'
     smoke_skript:
       - 'make test (Parallel-Runner) gruen; Coverage-Report >=80% Branch neue Module'
-      - 'python-Scan: kein /home/ingo + keine interne URL/IP in tools.d/*.json + static/* + docs/'
+      - 'python-Scan: kein /home/<user> + keine interne URL/IP in tools.d/*.json + static/* + docs/'
     doctrine_fit: >-
       Hier wird "gleich richtig" eingezogen. Hebt die organischen ~191 Feature-PT
       ehrlich auf ~470 (kein Luftnummer). NICE-Hochzug (Sterne/Export/Sparkline).

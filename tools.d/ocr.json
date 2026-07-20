@@ -10,7 +10,7 @@
   "timeout": 600,
   "cmd": [
     "{py}",
-    "/home/ingo/orko/scripts/ocr_images.py",
+    "scripts/ocr_images.py",
     "--file",
     "{input}",
     "--out-dir",

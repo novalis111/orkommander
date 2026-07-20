@@ -2719,7 +2719,7 @@ async function cmdNewFile(i){
   catch(err){ return toast('⚠️','Datei fehlgeschlagen', ''+err, null,null,true); }
   cmdLoad(i); toast('📝','Datei erstellt', res.name||n, null,null,false);
 }
-// Deeplink zum aktuellen Ordner in die Zwischenablage (teilbar im LAN, z.B. an Melanie)
+// Deeplink zum aktuellen Ordner in die Zwischenablage (teilbar im LAN)
 async function cmdCopyLink(i){
   // Vollen Zustand spiegeln (beide Panes + aktiver Pane + markierte Datei), dann den Hash teilen.
   cmdUpdateHash();
